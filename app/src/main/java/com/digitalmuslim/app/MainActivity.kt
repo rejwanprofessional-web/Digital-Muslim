@@ -71,9 +71,6 @@ class MainActivity : ComponentActivity() {
         }
         setContent { DigitalMuslimApp() }
         PrayerNotificationScheduler.scheduleNext(this)
-        val widgetManager = android.appwidget.AppWidgetManager.getInstance(this)
-        val widgetIds = widgetManager.getAppWidgetIds(android.content.ComponentName(this, DigitalMuslimWidgetProvider::class.java))
-        DigitalMuslimWidgetProvider.refresh(this, widgetManager, widgetIds)
     }
 }
 
@@ -585,9 +582,6 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                             onCheckedChange = { value ->
                                 checked = checked.toMutableMap().apply { put(prayer, value) }
                                 prefs.edit().putBoolean("${dateKey}_${prayer}", value).apply()
-                                val widgetManager = android.appwidget.AppWidgetManager.getInstance(context)
-                                val widgetIds = widgetManager.getAppWidgetIds(android.content.ComponentName(context, DigitalMuslimWidgetProvider::class.java))
-                                DigitalMuslimWidgetProvider.refresh(context, widgetManager, widgetIds)
                             }
                         )
                     }
