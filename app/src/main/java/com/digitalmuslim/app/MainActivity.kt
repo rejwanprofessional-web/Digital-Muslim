@@ -325,6 +325,8 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val upiId = "8101531164@axisbank"
+    val copiedMessage = tx("UPI ID copied", "UPI ID কপি হয়েছে")
+    val noUpiMessage = tx("No UPI app found", "কোনও UPI অ্যাপ পাওয়া যায়নি")
     Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tx("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন"), fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
         Text(tx("If you find this project useful, consider supporting its development. Your contribution will help us improve and expand Digital Muslim.",
@@ -339,7 +341,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                 Text(upiId, color = DmColors.primary, fontWeight = FontWeight.Medium, fontSize = 16.sp)
                 OutlinedButton(onClick = {
                     clipboard.setText(AnnotatedString(upiId))
-                    Toast.makeText(context, tx("UPI ID copied", "UPI ID কপি হয়েছে"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
                 }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.ContentCopy, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tx("Copy UPI ID", "UPI ID কপি করুন"))
                 }
@@ -347,7 +349,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                     val uri = android.net.Uri.parse("upi://pay?pa=$upiId&pn=REZ&tn=Support%20Digital%20Muslim&cu=INR")
                     val intent = Intent(Intent.ACTION_VIEW, uri)
                     if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
-                    else Toast.makeText(context, tx("No UPI app found", "কোনও UPI অ্যাপ পাওয়া যায়নি"), Toast.LENGTH_LONG).show()
+                    else Toast.makeText(context, noUpiMessage, Toast.LENGTH_LONG).show()
                 }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.FavoriteBorder, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tx("Support via UPI", "UPI-এর মাধ্যমে সহায়তা করুন"))
                 }
