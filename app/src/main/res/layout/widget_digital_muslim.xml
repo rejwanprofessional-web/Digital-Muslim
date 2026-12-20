@@ -5,15 +5,15 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:paddingStart="8dp"
-    android:paddingTop="7dp"
+    android:paddingTop="5dp"
     android:paddingEnd="8dp"
-    android:paddingBottom="7dp"
+    android:paddingBottom="5dp"
     android:background="@drawable/widget_panel">
 
     <!-- Compact system header -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="18dp"
+        android:layout_height="16dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
         <TextView
@@ -46,7 +46,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="1dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
         <TextView
@@ -74,10 +74,10 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="54dp"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="2dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="6dp"
+        android:padding="5dp"
         android:background="@drawable/widget_inner">
         <LinearLayout
             android:layout_width="0dp"
@@ -90,7 +90,7 @@
                 android:layout_height="wrap_content"
                 android:text="পরবর্তী নামাজ"
                 android:textColor="#FFFFC66E"
-                android:textSize="9sp"
+                android:textSize="8sp"
                 android:fontFamily="monospace"
                 android:textStyle="bold" />
             <TextView
@@ -99,7 +99,7 @@
                 android:layout_height="wrap_content"
                 android:text="ফজর"
                 android:textColor="#FFFFFFFF"
-                android:textSize="21sp"
+                android:textSize="18sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_countdown"
@@ -107,7 +107,7 @@
                 android:layout_height="wrap_content"
                 android:text="সময় বাকি"
                 android:textColor="#FF9BC6D7"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
         </LinearLayout>
         <LinearLayout
             android:layout_width="88dp"
@@ -140,12 +140,12 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="3dp"
         android:orientation="vertical"
         android:paddingStart="7dp"
         android:paddingEnd="7dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
         android:background="@drawable/widget_inner">
         <LinearLayout
             android:layout_width="match_parent"
@@ -244,7 +244,7 @@
     <!-- Five prayer times share the available width evenly -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="32dp"
+        android:layout_height="28dp"
         android:layout_marginTop="4dp"
         android:orientation="horizontal"
         android:gravity="center"
