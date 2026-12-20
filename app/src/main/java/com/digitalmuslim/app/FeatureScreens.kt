@@ -330,6 +330,15 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
     val prefs = remember { context.getSharedPreferences("prayer_notifications", Context.MODE_PRIVATE) }
     var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
     var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
+    var adhanUri by remember { mutableStateOf(prefs.getString("adhan_uri", null)) }
+    var adhanEnabled by remember { mutableStateOf(prefs.getBoolean("adhan_enabled", false)) }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            adhanUri = uri.toString()
+            prefs.edit().putString("adhan_uri", adhanUri).apply()
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         enabled = granted
         prefs.edit().putBoolean("enabled", granted).apply()
@@ -362,6 +371,23 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
             }
         }
         Card {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tx("Play Adhan audio", "আযানের অডিও চালান"), fontWeight = FontWeight.SemiBold)
+                        Text(if (adhanUri.isNullOrBlank()) tx("Choose an audio file from your device.", "আপনার ডিভাইস থেকে একটি অডিও ফাইল নির্বাচন করুন।") else tx("Adhan audio file selected.", "আযানের অডিও ফাইল নির্বাচন করা হয়েছে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = adhanEnabled, enabled = !adhanUri.isNullOrBlank(), onCheckedChange = {
+                        adhanEnabled = it
+                        prefs.edit().putBoolean("adhan_enabled", it).apply()
+                    })
+                }
+                OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(tx("Choose Adhan audio", "আযানের অডিও নির্বাচন করুন"))
+                }
+            }
+        }
+        Card {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(tx("Device alarm tone", "ফোনের অ্যালার্ম টোন"), fontWeight = FontWeight.SemiBold)
@@ -374,8 +400,8 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
                 })
             }
         }
-        Text(tx("This version uses the phone's alarm tone, not a recorded Adhan. Android alarm permissions and battery restrictions may affect delivery. Open the app after changing location or calculation settings to refresh the next alert.",
-            "এই সংস্করণে রেকর্ড করা আযান নয়, ফোনের ডিফল্ট অ্যালার্ম টোন ব্যবহার হয়। Android-এর অ্যালার্ম অনুমতি ও ব্যাটারি সীমাবদ্ধতার কারণে নোটিফিকেশনের সময় বদলাতে পারে। অবস্থান বা হিসাবের সেটিংস বদলালে পরবর্তী নোটিফিকেশন আপডেট করতে অ্যাপ খুলুন।"),
+        Text(tx("Select your own Adhan audio file to play at prayer time. If no file is selected, the phone alarm tone is used. Android battery restrictions may affect delivery. Open the app after changing location or calculation settings to refresh the next alert.",
+            "নামাজের সময়ে চালানোর জন্য নিজের আযানের অডিও ফাইল নির্বাচন করুন। ফাইল নির্বাচন না করলে ফোনের অ্যালার্ম টোন ব্যবহার হবে। Android-এর ব্যাটারি সীমাবদ্ধতায় নোটিফিকেশন প্রভাবিত হতে পারে। অবস্থান বা হিসাবের সেটিংস বদলালে পরবর্তী নোটিফিকেশন আপডেট করতে অ্যাপ খুলুন।"),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
