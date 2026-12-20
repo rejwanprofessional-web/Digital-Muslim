@@ -119,6 +119,15 @@ private fun moduleSubtitle(title: String, bn: Boolean): String = if (!bn) when(t
     else -> "তথ্য সংরক্ষণ ও পুনরুদ্ধার"
 }
 
+private fun android.content.Context.findComponentActivity(): ComponentActivity? {
+    var current: android.content.Context = this
+    while (current is android.content.ContextWrapper) {
+        if (current is ComponentActivity) return current
+        current = current.baseContext
+    }
+    return current as? ComponentActivity
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DigitalMuslimApp() {
@@ -126,7 +135,7 @@ private fun DigitalMuslimApp() {
     val prefs = remember { context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE) }
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", "light") ?: "light") }
     var language by remember { mutableStateOf(prefs.getString("language", "bn") ?: "bn") }
-    var selected by remember { mutableStateOf((context as? ComponentActivity)?.intent?.getStringExtra("open_screen") ?: "Home") }
+    var selected by remember { mutableStateOf(context.findComponentActivity()?.intent?.getStringExtra("open_screen") ?: "Home") }
     var showExitConfirmation by remember { mutableStateOf(false) }
     BackHandler {
         if (selected != "Home") {
