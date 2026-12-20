@@ -252,37 +252,6 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun RamadanScreen(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("ramadan_tracker", Context.MODE_PRIVATE) }
-    val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-    var fasting by remember { mutableStateOf(prefs.getBoolean("fast_$today", false)) }
-    var taraweeh by remember { mutableStateOf(prefs.getBoolean("taraweeh_$today", false)) }
-    var suhoor by remember { mutableStateOf(prefs.getString("suhoor", "04:15") ?: "04:15") }
-    var iftar by remember { mutableStateOf(prefs.getString("iftar", "17:45") ?: "17:45") }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tx("Ramadan Planner", "রমজান পরিকল্পনা"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(tx("Personal Ramadan log. Times are editable examples, not calculated local timetables.", "ব্যক্তিগত রমজান হিসাব। সময়গুলো পরিবর্তনযোগ্য উদাহরণ, স্থানীয়ভাবে গণনা করা সময় নয়।"))
-        Card {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tx("Today's plan", "আজকের পরিকল্পনা"), fontWeight = FontWeight.Bold)
-                OutlinedTextField(suhoor, { suhoor = it; prefs.edit().putString("suhoor", it).apply() }, label = { Text(tx("Suhoor time", "সেহরির সময়")) }, singleLine = true)
-                OutlinedTextField(iftar, { iftar = it; prefs.edit().putString("iftar", it).apply() }, label = { Text(tx("Iftar time", "ইফতারের সময়")) }, singleLine = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tx("Fast completed", "রোজা সম্পন্ন"), Modifier.weight(1f))
-                    Checkbox(fasting, { fasting = it; prefs.edit().putBoolean("fast_$today", it).apply() })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tx("Taraweeh attended", "তারাবিহ আদায়"), Modifier.weight(1f))
-                    Checkbox(taraweeh, { taraweeh = it; prefs.edit().putBoolean("taraweeh_$today", it).apply() })
-                }
-            }
-        }
-        Text(tx("Your Ramadan records stay on this device. Use your local mosque timetable for Suhoor and Iftar. A fasting checkbox is a personal record, not a religious judgement.", "রমজানের তথ্য এই ডিভাইসেই সংরক্ষিত থাকে। সেহরি ও ইফতারের জন্য স্থানীয় মসজিদের সময়সূচি অনুসরণ করুন। রোজার চেকবক্সটি ব্যক্তিগত হিসাব, শরয়ি সিদ্ধান্ত নয়।"))
-    }
-}
-
-@Composable
 fun HijriCalendarScreen(modifier: Modifier = Modifier) {
     val now = Calendar.getInstance()
     val h = civilHijri(now.get(Calendar.YEAR), now.get(Calendar.MONTH)+1, now.get(Calendar.DAY_OF_MONTH))
@@ -315,12 +284,12 @@ private fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
 @Composable
 fun BackupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var message by remember { mutableStateOf("Create a local backup of appearance, prayer tracker, Tasbih, Ramadan and location settings.") }
+    var message by remember { mutableStateOf("Create a local backup of appearance, prayer tracker, Tasbih and location settings.") }
     var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
             val root = JSONObject()
-            listOf("appearance","prayer_tracker","tasbih","ramadan_tracker","prayer_location").forEach { name ->
+            listOf("appearance","prayer_tracker","tasbih","prayer_location").forEach { name ->
                 val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
                 val obj = JSONObject()
                 prefs.all.forEach { (k,v) -> obj.put(k, v) }
