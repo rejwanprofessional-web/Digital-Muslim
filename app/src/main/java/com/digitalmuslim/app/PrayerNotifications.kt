@@ -89,7 +89,15 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val prayer = intent.getStringExtra("prayer_name") ?: "Prayer"
         val bangla = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("language", "bn") == "bn"
         val sound = prefs.getBoolean("sound", true)
-        val channelId = if (sound) CHANNEL_SOUND else CHANNEL_SILENT
+        val adhanUri = prefs.getString("adhan_uri", null)
+        val playAdhan = prefs.getBoolean("adhan_enabled", false) && !adhanUri.isNullOrBlank()
+        if (playAdhan) {
+            val serviceIntent = Intent(context, AdhanPlaybackService::class.java).putExtra("audio_uri", adhanUri)
+            try {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(serviceIntent) else context.startService(serviceIntent)
+            } catch (_: Exception) { }
+        }
+        val channelId = if (sound && !playAdhan) CHANNEL_SOUND else CHANNEL_SILENT
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         createChannel(context, manager, channelId, sound)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channelId) else Notification.Builder(context)
