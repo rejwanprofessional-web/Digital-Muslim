@@ -42,8 +42,8 @@ private val LocalDmPalette = androidx.compose.runtime.staticCompositionLocalOf {
     DmPalette("light", "Classic Ivory", Color(0xFF174C3C), Color(0xFFB49A62), Color(0xFFF7F6F1), Color.White, Color(0xFF242A26))
 }
 private val DmColors: DmPalette @Composable get() = LocalDmPalette.current
-private val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
-@Composable private fun tx(english: String, bangla: String): String =
+val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
+@Composable fun tx(english: String, bangla: String): String =
     if (LocalDmLanguage.current == "bn") bangla else english
 
 private val themeOptions = listOf(
