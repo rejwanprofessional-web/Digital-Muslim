@@ -6,13 +6,13 @@ import android.content.Context
 import android.widget.RemoteViews
 
 /**
- * Known-good recovery baseline based on the diagnostic widget confirmed visible on-device.
- * Keep this deliberately simple until launcher rendering is stable.
+ * Stage 1: stable RemoteViews HUD shell.
+ * Prayer-time calculations and live gauge updates are added in later tested stages.
  */
 class DigitalMuslimWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val views = RemoteViews(context.packageName, R.layout.widget_digital_muslim)
-        views.setTextViewText(R.id.widget_test_message, "DIGITAL MUSLIM\nWIDGET TEST OK")
+        views.setTextViewText(R.id.widget_test_message, "DIGITAL MUSLIM")
         ids.forEach { manager.updateAppWidget(it, views) }
     }
 }
