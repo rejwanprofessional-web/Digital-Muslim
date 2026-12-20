@@ -44,3 +44,21 @@ GitHub Actions builds a debug APK using JDK 17 and Android SDK 35. A successful 
 - Configure a secure release keystore and generate a signed release APK.
 
 This repository is under active development. Prayer-time calculations are estimates and should be checked against a trusted local timetable.
+
+## Signed release APK setup
+
+The release workflow is prepared but will remain skipped until repository signing secrets are configured.
+
+1. Create a release keystore on your own computer and keep a secure offline copy:
+   `keytool -genkeypair -v -keystore digital-muslim-release.jks -alias digital-muslim -keyalg RSA -keysize 2048 -validity 10000`
+2. In PowerShell, encode the keystore:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes(".\\digital-muslim-release.jks"))`
+3. In GitHub repository **Settings → Secrets and variables → Actions → Secrets**, add:
+   - `DM_KEYSTORE_BASE64`
+   - `DM_KEYSTORE_PASSWORD`
+   - `DM_KEY_ALIAS`
+   - `DM_KEY_PASSWORD`
+4. Under **Variables**, add `RELEASE_SIGNING_READY` with value `true`.
+5. Open **Actions → Android Build → Run workflow**. The signed release APK will be uploaded as `digital-muslim-release-apk`.
+
+Never paste keystore passwords or the keystore contents into chat or commit them to the repository. Losing the keystore can prevent future updates from being signed with the same app identity.
