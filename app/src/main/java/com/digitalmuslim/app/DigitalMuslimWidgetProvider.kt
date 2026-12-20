@@ -107,10 +107,25 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             val trackerPrefs = context.getSharedPreferences("prayer_tracker", Context.MODE_PRIVATE)
             val todayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(now)
             val trackerNames = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+            val completedCount = trackerNames.count { prayer -> trackerPrefs.getBoolean("${todayKey}_${prayer}", false) }
             val trackerStatus = trackerNames.joinToString("   ") { prayer ->
                 val done = trackerPrefs.getBoolean("${todayKey}_${prayer}", false)
                 "${if (done) "✓" else "○"} ${prayerName(prayer, bn)}"
             }
+            val ringDrawables = intArrayOf(
+                R.drawable.widget_prayer_ring_0,
+                R.drawable.widget_prayer_ring_1,
+                R.drawable.widget_prayer_ring_2,
+                R.drawable.widget_prayer_ring_3,
+                R.drawable.widget_prayer_ring_4,
+                R.drawable.widget_prayer_ring_5
+            )
+            val progressDigits = if (bn) "০১২৩৪৫৬৭৮৯" else "0123456789"
+            fun localizedNumber(value: Int): String = value.toString().map { digit -> if (bn) progressDigits[digit.digitToInt()] else digit }.joinToString("")
+            views.setImageViewResource(R.id.widget_prayer_ring, ringDrawables[completedCount])
+            views.setTextViewText(R.id.widget_ring_count, "${localizedNumber(completedCount)}/৫".let { if (bn) it else "${completedCount}/5" })
+            views.setTextViewText(R.id.widget_ring_caption, if (bn) "সম্পন্ন" else "DONE")
+            views.setTextViewText(R.id.widget_ring_status, if (bn) "আজকের অগ্রগতি ${localizedNumber(completedCount * 20)}%" else "TODAY'S PROGRESS ${completedCount * 20}%")
             views.setTextViewText(R.id.widget_tracker, trackerStatus)
             val timeIds = listOf(R.id.widget_fajr, R.id.widget_dhuhr, R.id.widget_asr, R.id.widget_maghrib, R.id.widget_isha)
             val labelIds = listOf(R.id.widget_fajr_label, R.id.widget_dhuhr_label, R.id.widget_asr_label, R.id.widget_maghrib_label, R.id.widget_isha_label)
