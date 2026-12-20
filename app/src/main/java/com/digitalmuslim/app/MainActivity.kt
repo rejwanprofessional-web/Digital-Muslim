@@ -637,16 +637,16 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
                 )
             )
         }
-        amountField("Cash in hand", cash) { cash = it }
-        amountField("Bank balances", bank) { bank = it }
-        amountField("Gold value", gold) { gold = it }
-        amountField("Silver value", silver) { silver = it }
-        amountField("Business stock / trade inventory", business) { business = it }
-        amountField("Eligible investments", investments) { investments = it }
-        amountField("Money owed to you (receivables)", receivables) { receivables = it }
+        amountField(tx("Cash in hand", "নগদ অর্থ"), cash) { cash = it }
+        amountField(tx("Bank balances", "ব্যাংকে জমা অর্থ"), bank) { bank = it }
+        amountField(tx("Gold value", "স্বর্ণের বর্তমান মূল্য"), gold) { gold = it }
+        amountField(tx("Silver value", "রুপার বর্তমান মূল্য"), silver) { silver = it }
+        amountField(tx("Business stock / trade inventory", "ব্যবসার পণ্য ও মজুত"), business) { business = it }
+        amountField(tx("Eligible investments", "যাকাতযোগ্য বিনিয়োগ"), investments) { investments = it }
+        amountField(tx("Money owed to you (receivables)", "আপনার পাওনা অর্থ"), receivables) { receivables = it }
         Text(tx("Deductions and Nisab", "বাদ ও নিসাব"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        amountField("Eligible short-term liabilities", liabilities) { liabilities = it }
-        amountField("Nisab threshold in INR (enter current value)", nisab) { nisab = it }
+        amountField(tx("Eligible short-term liabilities", "বাদযোগ্য স্বল্পমেয়াদি দায়"), liabilities) { liabilities = it }
+        amountField(tx("Nisab threshold in INR (enter current value)", "নিসাবের পরিমাণ (বর্তমান রুপিতে)"), nisab) { nisab = it }
         Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tx("Calculation summary", "হিসাবের সারাংশ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
