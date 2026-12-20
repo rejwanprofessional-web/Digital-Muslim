@@ -250,15 +250,26 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = DmColors.primary), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(tx("Prayer times", "নামাজের সময়"), color = Color.White.copy(alpha=.78f), fontSize = 12.sp)
-                        Text(tx("View today's schedule", "আজকের নামাজের সময় দেখুন"), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text(tx("Open prayer timetable", "নামাজের সময়সূচি খুলুন"), color = Color.White.copy(alpha=.78f), fontSize = 12.sp)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = DmColors.primary),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .55f))
+            ) {
+                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(tx("TODAY • PRAYER SCHEDULE", "আজকের নামাজের সময়"), color = DmColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(tx("Your day, guided by prayer.", "নামাজের সময়েই সাজুক আপনার দিন।"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 25.sp)
+                        Text(tx("Open prayer timetable", "নামাজের সময়সূচি খুলুন"), color = Color.White.copy(alpha=.76f), fontSize = 12.sp)
                     }
-                    IconButton(onClick = { onModule("Prayer Times") }) {
-                        Icon(Icons.Outlined.ArrowForward, contentDescription = null, tint = Color.White)
+                    Box(
+                        Modifier.size(54.dp).background(DmColors.accent.copy(alpha = .18f), RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IconButton(onClick = { onModule("Prayer Times") }) {
+                            Icon(Icons.Outlined.ArrowForward, contentDescription = null, tint = DmColors.accent)
+                        }
                     }
                 }
             }
@@ -318,11 +329,31 @@ private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, 
 @Composable
 private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val bn = LocalDmLanguage.current == "bn"
-    Card(modifier = modifier.height(88.dp).clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-        shape = RoundedCornerShape(14.dp), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp), border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha=.07f))) {
-        Row(Modifier.fillMaxSize().padding(horizontal=13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(22.dp))
-            Text(moduleLabel(module.title, bn), fontWeight = FontWeight.Medium, color = DmColors.onSurface, fontSize = 14.sp)
+    Card(
+        modifier = modifier.height(104.dp).clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = DmColors.surface),
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .42f))
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.Start
+        ) {
+            Box(
+                Modifier.size(38.dp).background(DmColors.accent.copy(alpha = .22f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(21.dp))
+            }
+            Text(
+                moduleLabel(module.title, bn),
+                fontWeight = FontWeight.SemiBold,
+                color = DmColors.onSurface,
+                fontSize = 14.sp,
+                maxLines = 1
+            )
         }
     }
 }
