@@ -61,7 +61,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         "KARACHI" -> 18.0 to 18.0
         else -> 18.0 to 17.0
     }
-    val times = remember(lat, lon, method, hanafi) {
+    val times = remember(lat, lon, method, hanafi, highLatitudeRule) {
         calculatePrayerTimes(Date(), lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0, highLatitudeRule)
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
