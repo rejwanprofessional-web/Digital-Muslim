@@ -37,7 +37,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val prefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
             val lat = (prefs.getString("lat", "22.19") ?: "22.19").toDoubleOrNull() ?: 22.19
-            val lon = (prefs.getString("lon", "88.42") ?: "88.42").toDoubleOrNull() ?: 88.88
+            val lon = (prefs.getString("lon", "88.42") ?: "88.42").toDoubleOrNull() ?: 88.42
             val method = prefs.getString("method", "MWL") ?: "MWL"
             val hanafi = prefs.getBoolean("hanafi", true)
             val highRule = prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED"
@@ -123,9 +123,17 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_sunrise, sunrise)
             views.setTextViewText(R.id.widget_weather, if (bn) "আবহাওয়া লোড হচ্ছে…" else "Weather loading…")
             val launch = Intent(context, MainActivity::class.java)
+                .putExtra("open_screen", "Prayer Times")
             val pi = android.app.PendingIntent.getActivity(context, 7100, launch,
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
             views.setOnClickPendingIntent(R.id.widget_root, pi)
+
+            val trackerLaunch = Intent(context, MainActivity::class.java)
+                .putExtra("open_screen", "Prayer Tracker")
+            val trackerPi = android.app.PendingIntent.getActivity(context, 7101, trackerLaunch,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            views.setOnClickPendingIntent(R.id.widget_tracker, trackerPi)
+
             ids.forEach { manager.updateAppWidget(it, views) }
 
             Thread {
