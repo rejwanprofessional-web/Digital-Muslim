@@ -243,7 +243,7 @@ private fun DigitalMuslimApp() {
                     confirmButton = {
                         TextButton(onClick = {
                             showExitConfirmation = false
-                            finish()
+                            (context as? ComponentActivity)?.finish()
                         }) { Text(tx("Exit", "বের হোন")) }
                     },
                     dismissButton = {
