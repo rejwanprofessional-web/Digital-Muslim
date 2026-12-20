@@ -4,131 +4,237 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="16dp"
+    android:padding="14dp"
     android:background="@drawable/widget_panel">
 
+    <!-- Date and location -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/widget_hijri" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="11 Rajab 1448 AH"
-                android:textColor="#FFF9EF" android:fontFamily="@font/kalpurush" android:textStyle="bold" android:textSize="18sp" />
-            <TextView android:id="@+id/widget_date" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Monday, 21 December"
-                android:textColor="#D8D1E8" android:fontFamily="@font/kalpurush" android:textSize="13sp" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/widget_hijri"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="১১ রজব ১৪৪৮ হিজরি"
+                android:textColor="#FFFFF8"
+                android:fontFamily="@font/kalpurush"
+                android:textStyle="bold"
+                android:textSize="18sp" />
+            <TextView
+                android:id="@+id/widget_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="সোমবার, ২১ ডিসেম্বর"
+                android:textColor="#D8D0E9"
+                android:fontFamily="@font/kalpurush"
+                android:textSize="13sp" />
         </LinearLayout>
-        <TextView android:id="@+id/widget_location" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="Jaynagar, WB"
-            android:textColor="#FFF9EF" android:fontFamily="@font/kalpurush" android:textSize="12sp"
-            android:paddingHorizontal="12dp" android:paddingVertical="8dp"
+        <TextView
+            android:id="@+id/widget_location"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="জয়নগর"
+            android:textColor="#FFF8E9"
+            android:fontFamily="@font/kalpurush"
+            android:textSize="12sp"
+            android:paddingHorizontal="11dp"
+            android:paddingVertical="7dp"
             android:background="@drawable/widget_chip" />
     </LinearLayout>
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:layout_marginTop="14dp" android:padding="14dp"
+    <!-- Main prayer focus -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="12dp"
+        android:padding="13dp"
         android:background="@drawable/widget_inner">
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/widget_next_title" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="NEXT PRAYER"
-                android:textColor="#F2C982" android:fontFamily="@font/kalpurush" android:textSize="10sp" android:textStyle="bold" />
-            <TextView android:id="@+id/widget_next_name" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Fajr"
-                android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold" />
-            <TextView android:id="@+id/widget_countdown" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="1h 20m remaining"
-                android:textColor="#E6D5F5" android:fontFamily="@font/kalpurush" android:textSize="12sp" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/widget_next_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="পরবর্তী নামাজ"
+                android:textColor="#F1CB8C"
+                android:fontFamily="@font/kalpurush"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/widget_next_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ফজর"
+                android:textColor="#FFFFFF"
+                android:fontFamily="@font/kalpurush"
+                android:textSize="25sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/widget_countdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="১ ঘণ্টা ২০ মিনিট বাকি"
+                android:textColor="#DED5EF"
+                android:fontFamily="@font/kalpurush"
+                android:textSize="12sp" />
         </LinearLayout>
-        <TextView android:id="@+id/widget_clock" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="02:52"
-            android:textColor="#FFFFFF" android:textSize="32sp" android:textStyle="bold"
-            android:padding="10dp" android:background="@drawable/widget_clock_ring" />
-        <TextView android:id="@+id/widget_next_time" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="04:51"
-            android:textColor="#FFFFFF" android:textSize="15sp"
-            android:layout_marginStart="8dp" />
-    </LinearLayout>
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:layout_marginTop="10dp" android:paddingHorizontal="12dp" android:paddingVertical="8dp"
-        android:background="@drawable/widget_inner">
-        <TextView android:id="@+id/widget_tahajjud_label" android:layout_width="0dp"
-            android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="TAHAJJUD ENDS" android:textColor="#F2C982" android:fontFamily="@font/kalpurush"
-            android:textSize="12sp" android:textStyle="bold" />
-        <TextView android:id="@+id/widget_tahajjud_time" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="04:51"
-            android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" />
-    </LinearLayout>
-
-    <TextView android:id="@+id/widget_tracker" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:text="○ Fajr   ○ Dhuhr   ○ Asr   ○ Maghrib   ○ Isha"
-        android:textColor="#F0C77F" android:textSize="11sp" android:fontFamily="@font/kalpurush"
-        android:gravity="center" android:paddingHorizontal="4dp" android:paddingVertical="10dp"
-        android:background="@drawable/widget_chip" android:layout_marginTop="12dp" />
-    
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:layout_marginTop="10dp" android:paddingHorizontal="6dp" android:paddingVertical="8dp"
-        android:background="@drawable/widget_inner">
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-            <TextView android:id="@+id/widget_fajr_label" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Fajr" android:textColor="#D8D1E8" android:fontFamily="@font/kalpurush" android:textSize="11sp"/>
-            <TextView android:id="@+id/widget_fajr" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="04:52" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-            <TextView android:id="@+id/widget_dhuhr_label" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Dhuhr" android:textColor="#DDE9E4" android:textSize="11sp"/>
-            <TextView android:id="@+id/widget_dhuhr" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="11:35" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-            <TextView android:id="@+id/widget_asr_label" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Asr" android:textColor="#DDE9E4" android:textSize="11sp"/>
-            <TextView android:id="@+id/widget_asr" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="03:21" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-            <TextView android:id="@+id/widget_maghrib_label" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Maghrib" android:textColor="#DDE9E4" android:textSize="11sp"/>
-            <TextView android:id="@+id/widget_maghrib" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="04:58" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
-        </LinearLayout>
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
-            <TextView android:id="@+id/widget_isha_label" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Isha" android:textColor="#DDE9E4" android:textSize="11sp"/>
-            <TextView android:id="@+id/widget_isha" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="06:17" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:background="@drawable/widget_clock_ring">
+            <TextView
+                android:id="@+id/widget_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="02:52"
+                android:textColor="#FFFFFF"
+                android:fontFamily="@font/kalpurush"
+                android:textSize="25sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/widget_next_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="সময় ০৪:৫১"
+                android:textColor="#F2D6A5"
+                android:fontFamily="@font/kalpurush"
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="center_vertical"
-        android:layout_marginTop="12dp" android:paddingHorizontal="12dp" android:paddingVertical="9dp"
+    <!-- Night prayer cutoff -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="9dp"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="9dp"
         android:background="@drawable/widget_inner">
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:text="SUNRISE" android:textColor="#D8D1E8"
-            android:textSize="11sp" android:fontFamily="@font/kalpurush" />
-        <TextView android:id="@+id/widget_sunrise" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="06:11" android:textColor="#FFF9EF"
-            android:textSize="14sp" android:textStyle="bold" android:fontFamily="@font/kalpurush" />
+        <TextView
+            android:id="@+id/widget_tahajjud_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="তাহাজ্জুদের শেষ সময়"
+            android:textColor="#EBD09A"
+            android:fontFamily="@font/kalpurush"
+            android:textSize="12sp" />
+        <TextView
+            android:id="@+id/widget_tahajjud_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="০৪:৫১"
+            android:textColor="#FFFFFF"
+            android:fontFamily="@font/kalpurush"
+            android:textSize="16sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
-    <TextView android:id="@+id/widget_weather" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:text="Temperature 27°C • Humidity 65%"
-        android:textColor="#A9E4ED" android:textSize="13sp" android:textStyle="bold"
-        android:gravity="center" android:paddingTop="12dp" />
+    <!-- Daily prayer tracker -->
+    <TextView
+        android:id="@+id/widget_tracker"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="○ ফজর   ○ যোহর   ○ আসর   ○ মাগরিব   ○ ইশা"
+        android:textColor="#F3D18E"
+        android:textSize="12sp"
+        android:fontFamily="@font/kalpurush"
+        android:gravity="center"
+        android:maxLines="2"
+        android:paddingHorizontal="7dp"
+        android:paddingVertical="10dp"
+        android:background="@drawable/widget_chip"
+        android:layout_marginTop="10dp" />
+
+    <!-- Five prayer times -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="10dp"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="10dp"
+        android:background="@drawable/widget_inner">
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_fajr_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ফজর" android:textColor="#D8D0E9" android:fontFamily="@font/kalpurush" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_fajr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="০৪:৫২" android:textColor="#FFFFFF" android:fontFamily="@font/kalpurush" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_dhuhr_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="যোহর" android:textColor="#D8D0E9" android:fontFamily="@font/kalpurush" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_dhuhr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="১১:৩৫" android:textColor="#FFFFFF" android:fontFamily="@font/kalpurush" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_asr_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="আসর" android:textColor="#D8D0E9" android:fontFamily="@font/kalpurush" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_asr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="০৩:২১" android:textColor="#FFFFFF" android:fontFamily="@font/kalpurush" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_maghrib_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="মাগরিব" android:textColor="#D8D0E9" android:fontFamily="@font/kalpurush" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_maghrib" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="০৪:৫৮" android:textColor="#FFFFFF" android:fontFamily="@font/kalpurush" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_isha_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ইশা" android:textColor="#D8D0E9" android:fontFamily="@font/kalpurush" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_isha" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="০৬:১৭" android:textColor="#FFFFFF" android:fontFamily="@font/kalpurush" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Sunrise and live weather -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="9dp"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="9dp"
+        android:background="@drawable/widget_inner">
+        <TextView
+            android:id="@+id/widget_sunrise_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="সূর্যোদয়"
+            android:textColor="#D8D0E9"
+            android:fontFamily="@font/kalpurush"
+            android:textSize="11sp" />
+        <TextView
+            android:id="@+id/widget_sunrise"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="7dp"
+            android:text="০৬:১১"
+            android:textColor="#FFF8E9"
+            android:fontFamily="@font/kalpurush"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/widget_weather"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="তাপমাত্রা ২৭°C • আর্দ্রতা ৬৫%"
+            android:textColor="#BDEAF0"
+            android:fontFamily="@font/kalpurush"
+            android:textSize="11sp"
+            android:gravity="end"
+            android:paddingStart="8dp" />
+    </LinearLayout>
 </LinearLayout>
