@@ -250,31 +250,136 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("prayer_tracker", android.content.Context.MODE_PRIVATE) }
     val prayers = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
-    val todayKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
-    var checked by remember(todayKey) { mutableStateOf(prayers.associateWith { prefs.getBoolean("${todayKey}_$it", false) }) }
+    var selectedDate by remember { mutableStateOf(java.util.Calendar.getInstance()) }
+    val dateKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(selectedDate.time)
+    val dateLabel = java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(selectedDate.time)
+    val today = java.util.Calendar.getInstance()
+    val isTodayOrPast = !selectedDate.after(today)
+    var checked by remember(dateKey) {
+        mutableStateOf(prayers.associateWith { prefs.getBoolean("${dateKey}_$it", false) })
+    }
+    var qaza by remember(dateKey) {
+        mutableStateOf(prayers.associateWith { prefs.getBoolean("${dateKey}_${it}_qaza", false) })
+    }
+    var note by remember(dateKey) {
+        mutableStateOf(prefs.getString("${dateKey}_note", "") ?: "")
+    }
+
+    val monthCalendar = (selectedDate.clone() as java.util.Calendar).apply {
+        set(java.util.Calendar.DAY_OF_MONTH, 1)
+    }
+    val monthDays = monthCalendar.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+    val currentMonth = today.get(java.util.Calendar.MONTH) == selectedDate.get(java.util.Calendar.MONTH) &&
+        today.get(java.util.Calendar.YEAR) == selectedDate.get(java.util.Calendar.YEAR)
+    val daysToCount = if (currentMonth) today.get(java.util.Calendar.DAY_OF_MONTH) else if (
+        selectedDate.before(today) && selectedDate.get(java.util.Calendar.MONTH) == today.get(java.util.Calendar.MONTH) &&
+        selectedDate.get(java.util.Calendar.YEAR) == today.get(java.util.Calendar.YEAR)
+    ) today.get(java.util.Calendar.DAY_OF_MONTH) else monthDays
+    var monthCompleted = 0
+    var monthQaza = 0
+    for (day in 1..daysToCount) {
+        val dayCalendar = (monthCalendar.clone() as java.util.Calendar).apply {
+            set(java.util.Calendar.DAY_OF_MONTH, day)
+        }
+        val key = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(dayCalendar.time)
+        prayers.forEach { prayer ->
+            if (prefs.getBoolean("${key}_$prayer", false)) monthCompleted++
+            if (prefs.getBoolean("${key}_${prayer}_qaza", false)) monthQaza++
+        }
+    }
+
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Prayer Tracker", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
-        Text("Mark each prayer after completing it. Your selections are saved on this device.", color = Color.Gray, fontSize = 13.sp)
+        Text("Your prayer records are saved locally on this device.", color = Color.Gray, fontSize = 13.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(onClick = {
+                    selectedDate = (selectedDate.clone() as java.util.Calendar).apply {
+                        add(java.util.Calendar.DAY_OF_MONTH, -1)
+                    }
+                }) { Text("‹ Previous") }
+                Text(dateLabel, color = DeepGreen, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                TextButton(
+                    enabled = !selectedDate.after(today),
+                    onClick = {
+                        selectedDate = (selectedDate.clone() as java.util.Calendar).apply {
+                            add(java.util.Calendar.DAY_OF_MONTH, 1)
+                        }
+                    }
+                ) { Text("Next ›") }
+            }
+        }
         prayers.forEach { prayer ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(prayer, modifier = Modifier.weight(1f), color = DeepGreen, fontWeight = FontWeight.SemiBold)
-                    Checkbox(checked = checked[prayer] == true, onCheckedChange = { value ->
-                        checked = checked.toMutableMap().apply { put(prayer, value) }
-                        prefs.edit().putBoolean("${todayKey}_$prayer", value).apply()
-                    })
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(prayer, modifier = Modifier.weight(1f), color = DeepGreen, fontWeight = FontWeight.SemiBold)
+                        Text("Prayed", color = Color.Gray, fontSize = 12.sp)
+                        Checkbox(
+                            checked = checked[prayer] == true,
+                            enabled = isTodayOrPast,
+                            onCheckedChange = { value ->
+                                checked = checked.toMutableMap().apply { put(prayer, value) }
+                                prefs.edit().putBoolean("${dateKey}_$prayer", value).apply()
+                            }
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Qaza completed", modifier = Modifier.weight(1f), color = Color.Gray, fontSize = 12.sp)
+                        Checkbox(
+                            checked = qaza[prayer] == true,
+                            enabled = isTodayOrPast,
+                            onCheckedChange = { value ->
+                                qaza = qaza.toMutableMap().apply { put(prayer, value) }
+                                prefs.edit().putBoolean("${dateKey}_${prayer}_qaza", value).apply()
+                            }
+                        )
+                    }
                 }
             }
         }
-        Text("Completed: ${checked.values.count { it }} / 5", color = DeepGreen, fontWeight = FontWeight.Bold)
-        TextButton(onClick = {
-            checked = prayers.associateWith { false }
-            prefs.edit().apply { prayers.forEach { remove("${todayKey}_$it") } }.apply()
-        }) { Text("Reset checklist") }
-        Text("Daily checklists are stored separately by date on this device. A full history view and qaza tracking are planned next.", color = Color.Gray, fontSize = 12.sp)
+        Text("Today selected: ${checked.values.count { it }} / 5 prayed  •  ${qaza.values.count { it }} qaza completed",
+            color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Monthly progress", color = DeepGreen, fontWeight = FontWeight.Bold)
+                Text("${monthCompleted} prayers marked as prayed • ${monthQaza} qaza marked completed",
+                    color = Color.DarkGray, fontSize = 12.sp)
+                Text("Based on records saved in this app. This is a personal tracker, not a religious ruling.",
+                    color = Color.Gray, fontSize = 11.sp)
+            }
+        }
+        Text("Personal note", color = DeepGreen, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(
+            value = note,
+            onValueChange = {
+                note = it
+                prefs.edit().putString("${dateKey}_note", it).apply()
+            },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Add a note for this date") },
+            minLines = 2,
+            maxLines = 4
+        )
+        TextButton(
+            enabled = isTodayOrPast,
+            onClick = {
+                checked = prayers.associateWith { false }
+                qaza = prayers.associateWith { false }
+                prefs.edit().apply {
+                    prayers.forEach {
+                        remove("${dateKey}_$it")
+                        remove("${dateKey}_${it}_qaza")
+                    }
+                }.apply()
+            }
+        ) { Text("Reset this date's prayer records") }
     }
 }
-
 @Composable
 private fun TasbihScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
