@@ -288,6 +288,63 @@ private fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
     return Triple(y, m.coerceIn(1,12), d.coerceIn(1,30))
 }
 
+
+@Composable
+fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("prayer_notifications", Context.MODE_PRIVATE) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var sound by remember { mutableStateOf(prefs.getBoolean("sound", true)) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        enabled = granted
+        prefs.edit().putBoolean("enabled", granted).apply()
+        if (granted) PrayerNotificationScheduler.scheduleNext(context) else PrayerNotificationScheduler.cancel(context)
+    }
+    fun setEnabled(value: Boolean) {
+        if (!value) {
+            enabled = false
+            prefs.edit().putBoolean("enabled", false).apply()
+            PrayerNotificationScheduler.cancel(context)
+        } else if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            enabled = true
+            prefs.edit().putBoolean("enabled", true).apply()
+            PrayerNotificationScheduler.scheduleNext(context)
+        }
+    }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(tx("Prayer Notifications", "নামাজের নোটিফিকেশন"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(tx("Daily alerts use the calculation method and location saved in Prayer Times.", "Prayer Times-এ সংরক্ষিত গণনা-পদ্ধতি ও অবস্থান অনুযায়ী প্রতিদিনের নোটিফিকেশন নির্ধারণ হবে।"), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tx("Prayer alerts", "নামাজের নোটিফিকেশন"), fontWeight = FontWeight.SemiBold)
+                    Text(tx("Fajr, Dhuhr, Asr, Maghrib and Isha.", "ফজর, যোহর, আসর, মাগরিব ও ইশার সময়ে জানাবে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = enabled, onCheckedChange = { setEnabled(it) })
+            }
+        }
+        Card {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tx("Device alarm tone", "ফোনের অ্যালার্ম টোন"), fontWeight = FontWeight.SemiBold)
+                    Text(tx("Use your phone's default alarm sound.", "ফোনের ডিফল্ট অ্যালার্মের শব্দ ব্যবহার হবে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = sound, onCheckedChange = {
+                    sound = it
+                    prefs.edit().putBoolean("sound", it).apply()
+                    if (enabled) PrayerNotificationScheduler.scheduleNext(context)
+                })
+            }
+        }
+        Text(tx("This version uses the phone's alarm tone, not a recorded Adhan. Android alarm permissions and battery restrictions may affect delivery. Open the app after changing location or calculation settings to refresh the next alert.",
+            "এই সংস্করণে রেকর্ড করা আযান নয়, ফোনের ডিফল্ট অ্যালার্ম টোন ব্যবহার হয়। Android-এর অ্যালার্ম অনুমতি ও ব্যাটারি সীমাবদ্ধতার কারণে নোটিফিকেশনের সময় বদলাতে পারে। অবস্থান বা হিসাবের সেটিংস বদলালে পরবর্তী নোটিফিকেশন আপডেট করতে অ্যাপ খুলুন।"),
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 private const val BACKUP_ITERATIONS = 180000
 
 private fun deriveBackupKey(password: String, salt: ByteArray, iterations: Int = BACKUP_ITERATIONS): ByteArray {
