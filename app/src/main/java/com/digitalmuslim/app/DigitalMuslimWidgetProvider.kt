@@ -111,6 +111,8 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(labelIds[index], prayerName(name, bn))
                 views.setTextViewText(timeIds[index], pair?.second ?: "--:--")
             }
+            val sunrise = rawTimes.firstOrNull { it.first == "Sunrise" }?.second ?: "--:--"
+            views.setTextViewText(R.id.widget_sunrise, sunrise)
             views.setTextViewText(R.id.widget_weather, if (bn) "আবহাওয়া লোড হচ্ছে…" else "Weather loading…")
             val launch = Intent(context, MainActivity::class.java)
             val pi = android.app.PendingIntent.getActivity(context, 7100, launch,
