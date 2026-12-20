@@ -41,12 +41,23 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val prefs = remember { context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE) }
     var latText by remember { mutableStateOf(prefs.getString("lat", DEFAULT_LAT.toString()) ?: DEFAULT_LAT.toString()) }
     var lonText by remember { mutableStateOf(prefs.getString("lon", DEFAULT_LON.toString()) ?: DEFAULT_LON.toString()) }
-    val lat = latText.toDoubleOrNull()?.coerceIn(-89.0, 89.0) ?: DEFAULT_LAT
-    val lon = lonText.toDoubleOrNull()?.coerceIn(-180.0, 180.0) ?: DEFAULT_LON
-    val times = remember(lat, lon) { calculatePrayerTimes(Date(), lat, lon) }
+    var method by remember { mutableStateOf(prefs.getString("method", "MWL") ?: "MWL") }
+    var hanafi by remember { mutableStateOf(prefs.getBoolean("hanafi", true)) }
+    var methodExpanded by remember { mutableStateOf(false) }
+    val lat = latText.toDoubleOrNull()?.takeIf { it in -89.0..89.0 } ?: DEFAULT_LAT
+    val lon = lonText.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: DEFAULT_LON
+    val angles = when (method) {
+        "ISNA" -> 15.0 to 15.0
+        "EGYPT" -> 19.5 to 17.5
+        "KARACHI" -> 18.0 to 18.0
+        else -> 18.0 to 17.0
+    }
+    val times = remember(lat, lon, method, hanafi) {
+        calculatePrayerTimes(Date(), lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0)
+    }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tx("Prayer Times", "নামাজের সময়"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(tx("Calculated locally for today's date using the 18° Fajr/Isha and Hanafi Asr settings.", "আজকের তারিখ অনুযায়ী ১৮° ফজর/ইশা এবং হানাফি আসর পদ্ধতিতে সময় গণনা করা হয়েছে।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 times.forEach { (name, value) ->
@@ -57,15 +68,57 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        Text(tx("Calculation method", "গণনা-পদ্ধতি"), fontWeight = FontWeight.Bold)
+        Box {
+            OutlinedButton(onClick = { methodExpanded = true }) {
+                Text(when (method) {
+                    "ISNA" -> "ISNA (15°)"
+                    "EGYPT" -> "Egyptian (19.5° / 17.5°)"
+                    "KARACHI" -> "Karachi (18° / 18°)"
+                    else -> "Muslim World League (18° / 17°)"
+                })
+            }
+            DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
+                listOf("MWL", "KARACHI", "EGYPT", "ISNA").forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(when (option) {
+                            "ISNA" -> "ISNA (15°)"
+                            "EGYPT" -> "Egyptian (19.5° / 17.5°)"
+                            "KARACHI" -> "Karachi (18° / 18°)"
+                            else -> "Muslim World League (18° / 17°)"
+                        }) },
+                        onClick = { method = option; methodExpanded = false }
+                    )
+                }
+            }
+        }
+        Text(tx("Asr calculation", "আসরের হিসাব"), fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = hanafi, onClick = { hanafi = true })
+            Text(tx("Hanafi", "হানাফি"))
+            Spacer(Modifier.width(16.dp))
+            RadioButton(selected = !hanafi, onClick = { hanafi = false })
+            Text(tx("Standard", "সাধারণ"))
+        }
         Text(tx("Location coordinates", "অবস্থানের স্থানাঙ্ক"), fontWeight = FontWeight.Bold)
         OutlinedTextField(latText, { latText = it }, label = { Text(tx("Latitude", "অক্ষাংশ")) }, singleLine = true)
         OutlinedTextField(lonText, { lonText = it }, label = { Text(tx("Longitude", "দ্রাঘিমাংশ")) }, singleLine = true)
-        Button(onClick = { prefs.edit().putString("lat", latText).putString("lon", lonText).apply() }) { Text(tx("Save location", "অবস্থান সংরক্ষণ করুন")) }
-        Text(tx("Default location: Jaynagar area, West Bengal. This is an offline astronomical estimate, not a mosque timetable. Local mosque schedules, elevation, seasonal high-latitude rules and manual adjustments may differ. Verify before relying on it for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এটি অফলাইনে জ্যোতির্বৈজ্ঞানিক হিসাব, মসজিদের সময়সূচি নয়। স্থানীয় মসজিদের সময়, উচ্চতা, ঋতুভিত্তিক নিয়ম ও সংশোধনের কারণে পার্থক্য হতে পারে। নামাজের জন্য নির্ভর করার আগে স্থানীয় সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Button(onClick = {
+            prefs.edit().putString("lat", latText).putString("lon", lonText)
+                .putString("method", method).putBoolean("hanafi", hanafi).apply()
+        }) { Text(tx("Save settings", "সেটিংস সংরক্ষণ করুন")) }
+        Text(tx("Default location: Jaynagar area, West Bengal. These are calculated estimates, not an official mosque timetable. High-latitude fallback rules, elevation and manual minute adjustments are not yet implemented. Verify timings against a trusted local timetable before relying on them for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এগুলি গণনাভিত্তিক আনুমানিক সময়, সরকারি বা স্থানীয় মসজিদের সময়সূচি নয়। উচ্চ অক্ষাংশের বিকল্প নিয়ম, উচ্চতা ও ম্যানুয়াল মিনিট সংশোধন এখনও যুক্ত হয়নি। নামাজের জন্য স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
 }
 
-private fun calculatePrayerTimes(date: Date, latitude: Double, longitude: Double): List<Pair<String, String>> {
+private fun calculatePrayerTimes(
+    date: Date,
+    latitude: Double,
+    longitude: Double,
+    fajrAngle: Double = 18.0,
+    ishaAngle: Double = 17.0,
+    asrFactor: Double = 2.0
+): List<Pair<String, String>> {
     val cal = Calendar.getInstance().apply { time = date }
     val day = cal.get(Calendar.DAY_OF_YEAR)
     val gamma = 2.0 * PI / 365.0 * (day - 1)
@@ -76,10 +129,14 @@ private fun calculatePrayerTimes(date: Date, latitude: Double, longitude: Double
     val noon = 12.0 + tz - longitude/15.0 - eqTime/60.0
     fun hourAngle(altitude: Double): Double {
         val a = Math.toRadians(altitude)
-        val c = (sin(a) - sin(lat)*sin(decl)) / (cos(lat)*cos(decl))
-        return Math.toDegrees(acos(c.coerceIn(-1.0, 1.0))) / 15.0
+        val denominator = cos(lat) * cos(decl)
+        if (abs(denominator) < 1e-9) return Double.NaN
+        val c = (sin(a) - sin(lat)*sin(decl)) / denominator
+        if (c !in -1.0..1.0) return Double.NaN
+        return Math.toDegrees(acos(c)) / 15.0
     }
     fun clock(hours: Double): String {
+        if (!hours.isFinite()) return "N/A"
         val mins = ((hours * 60.0).roundToInt() % 1440 + 1440) % 1440
         val h = mins / 60
         val m = mins % 60
@@ -87,14 +144,16 @@ private fun calculatePrayerTimes(date: Date, latitude: Double, longitude: Double
         val h12 = if (h % 12 == 0) 12 else h % 12
         return String.format(Locale.getDefault(), "%02d:%02d %s", h12, m, ampm)
     }
-    val sunrise = noon - hourAngle(-0.833)
-    val sunset = noon + hourAngle(-0.833)
-    val fajr = noon - hourAngle(-18.0)
-    val isha = noon + hourAngle(-18.0)
-    val shadowAltitude = Math.toDegrees(atan(1.0 / (2.0 + tan(abs(lat - decl)))))
+    val sunriseAngle = hourAngle(-0.833)
+    val sunrise = noon - sunriseAngle
+    val sunset = noon + sunriseAngle
+    val fajr = noon - hourAngle(-fajrAngle)
+    val isha = noon + hourAngle(-ishaAngle)
+    val shadowAltitude = Math.toDegrees(atan(1.0 / (asrFactor + tan(abs(lat - decl)))))
     val asr = noon + hourAngle(shadowAltitude)
     return listOf("Fajr" to clock(fajr), "Sunrise" to clock(sunrise), "Dhuhr" to clock(noon + 2.0/60.0),
-        "Asr (Hanafi)" to clock(asr), "Maghrib" to clock(sunset), "Isha" to clock(isha))
+        (if (asrFactor == 2.0) "Asr (Hanafi)" else "Asr (Standard)") to clock(asr),
+        "Maghrib" to clock(sunset), "Isha" to clock(isha))
 }
 
 @Composable
