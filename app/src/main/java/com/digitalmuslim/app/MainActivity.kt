@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -414,25 +415,78 @@ private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick
 }
 
 @Composable
+private const val SUPPORT_UPI_ID = "8101531164@axisbank"
+private const val SUPPORT_UPI_NAME = "REZ"
+private const val SUPPORT_UPI_URI = "upi://pay?pa=8101531164%40axisbank&pn=REZ&cu=INR"
+
+@Composable
 private fun SupportScreen(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tx("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন"), fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val qrBitmap = remember {
+        runCatching {
+            val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
+                SUPPORT_UPI_URI,
+                com.google.zxing.BarcodeFormat.QR_CODE,
+                720,
+                720
+            )
+            val bitmap = android.graphics.Bitmap.createBitmap(720, 720, android.graphics.Bitmap.Config.ARGB_8888)
+            for (y in 0 until 720) {
+                for (x in 0 until 720) {
+                    bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                }
+            }
+            bitmap.asImageBitmap()
+        }.getOrNull()
+    }
+    Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(tx("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন"), fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary, modifier = Modifier.fillMaxWidth())
         Text(tx("If you find this project useful, consider supporting its development. Your contribution will help us improve and expand Digital Muslim.",
             "অ্যাপটি আপনার উপকারে এলে এর উন্নয়নে স্বেচ্ছায় সহায়তা করতে পারেন। আপনার সহযোগিতা Digital Muslim-কে আরও উন্নত করতে সাহায্য করবে।"),
-            color = DmColors.onSurface.copy(alpha=.72f), fontSize = 14.sp, lineHeight = 21.sp)
-        Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(14.dp)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                Text(tx("Creator", "নির্মাতা"), color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp)
-                Text("Mufti Rejwan Madini", color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                Spacer(Modifier.height(14.dp))
-                Text(tx("UPI payment details will be added after verification.", "UPI-এর পেমেন্টের তথ্য যাচাই করে পরে যুক্ত করা হবে।"),
-                    color = DmColors.onSurface.copy(alpha=.72f), fontSize = 13.sp)
+            color = DmColors.onSurface.copy(alpha=.72f), fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.fillMaxWidth())
+        Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(tx("Creator", "নির্মাতা"), color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
+                Text("Mufti Rejwan Madini", color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.fillMaxWidth())
+                HorizontalDivider(color = DmColors.onSurface.copy(alpha=.10f))
+                Text(tx("Scan & Pay with any UPI app", "যেকোনো UPI অ্যাপ দিয়ে স্ক্যান করে পেমেন্ট করুন"), fontWeight = FontWeight.SemiBold, color = DmColors.onSurface)
+                if (qrBitmap != null) {
+                    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        androidx.compose.foundation.Image(
+                            bitmap = qrBitmap,
+                            contentDescription = tx("UPI payment QR code", "UPI পেমেন্ট QR কোড"),
+                            modifier = Modifier.size(232.dp).padding(8.dp)
+                        )
+                    }
+                } else {
+                    Text(tx("QR code could not be generated on this device.", "এই ডিভাইসে QR কোড তৈরি করা যায়নি।"), color = MaterialTheme.colorScheme.error)
+                }
+                Text(SUPPORT_UPI_ID, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
+                Text(tx("UPI name: REZ", "UPI নাম: REZ"), color = DmColors.onSurface.copy(alpha=.68f), fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(SUPPORT_UPI_ID)); Toast.makeText(context, tx("UPI ID copied", "UPI ID কপি হয়েছে"), Toast.LENGTH_SHORT).show() }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(tx("Copy UPI ID", "UPI ID কপি"))
+                    }
+                    Button(onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SUPPORT_UPI_URI)))
+                        }.onFailure {
+                            Toast.makeText(context, tx("No UPI app found", "কোনও UPI অ্যাপ পাওয়া যায়নি"), Toast.LENGTH_SHORT).show()
+                        }
+                    }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(tx("Pay now", "পেমেন্ট করুন"))
+                    }
+                }
             }
         }
         Text(tx("Contributions are voluntary. The app is free to use.", "সহায়তা সম্পূর্ণ স্বেচ্ছামূলক। অ্যাপটি ব্যবহার করতে কোনও অর্থ দিতে হয় না."),
-            color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        Text("Digital Muslim • 0.1.0", color = DmColors.onSurface.copy(alpha=.45f), fontSize = 11.sp)
+            color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
+        Text("Digital Muslim • 0.1.0", color = DmColors.onSurface.copy(alpha=.45f), fontSize = 11.sp, modifier = Modifier.fillMaxWidth())
     }
 }
 
