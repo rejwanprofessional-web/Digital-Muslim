@@ -120,13 +120,9 @@ private fun DigitalMuslimApp() {
     val modules = listOf(
         AppModule("Prayer Times", "", Icons.Outlined.Schedule, "worship"),
         AppModule("Prayer Tracker", "", Icons.Outlined.TaskAlt, "worship"),
-        AppModule("Quran", "", Icons.Outlined.MenuBook, "worship"),
-        AppModule("Hadith", "", Icons.Outlined.AutoStories, "worship"),
-        AppModule("Duas & Adhkar", "", Icons.Outlined.VolunteerActivism, "worship"),
         AppModule("Tasbih", "", Icons.Outlined.Fingerprint, "worship"),
         AppModule("Qibla", "", Icons.Outlined.Explore, "tools"),
         AppModule("Weather", "", Icons.Outlined.Cloud, "tools"),
-        AppModule("Ramadan", "", Icons.Outlined.NightsStay, "worship"),
         AppModule("Zakat", "", Icons.Outlined.Calculate, "tools"),
         AppModule("Hijri Calendar", "", Icons.Outlined.CalendarMonth, "tools"),
         AppModule("Backup", "", Icons.Outlined.Backup, "tools")
@@ -193,10 +189,8 @@ private fun DigitalMuslimApp() {
                     "Prayer Times" -> PrayerTimesScreen(Modifier.padding(padding))
                     "Qibla" -> QiblaScreen(Modifier.padding(padding))
                     "Weather" -> WeatherScreen(Modifier.padding(padding))
-                    "Ramadan" -> RamadanScreen(Modifier.padding(padding))
                     "Hijri Calendar" -> HijriCalendarScreen(Modifier.padding(padding))
                     "Backup" -> BackupScreen(Modifier.padding(padding))
-                    "Quran", "Hadith", "Duas & Adhkar" -> VerifiedContentInfoScreen(selected, Modifier.padding(padding))
                     else -> if (modules.any { it.title == selected }) ModulePlaceholder(selected, Modifier.padding(padding))
                     else HomeScreen(modules, Modifier.padding(padding), onModule = { selected = it })
                 }
@@ -262,7 +256,7 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                modules.filter { it.title in listOf("Prayer Tracker", "Quran", "Tasbih", "Qibla") }.chunked(2).forEach { rowModules ->
+                modules.filter { it.title in listOf("Prayer Tracker", "Tasbih", "Qibla") }.chunked(2).forEach { rowModules ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         rowModules.forEach { module -> ModuleCard(module, Modifier.weight(1f)) { onModule(module.title) } }
                         if (rowModules.size == 1) Spacer(Modifier.weight(1f))
