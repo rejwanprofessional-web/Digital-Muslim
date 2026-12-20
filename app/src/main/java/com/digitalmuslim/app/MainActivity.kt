@@ -39,7 +39,7 @@ private data class DmPalette(
     val id: String, val name: String, val primary: Color, val accent: Color,
     val background: Color, val surface: Color, val onSurface: Color
 ) {
-    fun scheme() = if (id == "dark")
+    fun scheme() = if (id == "dark" || id == "amoled")
         darkColorScheme(primary = Color(0xFFB7CDBF), secondary = accent, background = background, surface = surface, onSurface = onSurface)
     else lightColorScheme(primary = primary, secondary = accent, background = background, surface = surface, onSurface = onSurface)
 }
@@ -54,7 +54,11 @@ val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
 
 private val themeOptions = listOf(
     DmPalette("light", "Orix Violet", Color(0xFF443B69), Color(0xFFF0C77F), Color(0xFFF2F0E8), Color(0xFFFFFFFF), Color(0xFF29253D)),
-    DmPalette("dark", "Midnight Violet", Color(0xFFE2D5F5), Color(0xFFF0C77F), Color(0xFF211E35), Color(0xFF302B4D), Color(0xFFF3EFFA))
+    DmPalette("dark", "Midnight Violet", Color(0xFFE2D5F5), Color(0xFFF0C77F), Color(0xFF211E35), Color(0xFF302B4D), Color(0xFFF3EFFA)),
+    DmPalette("emerald", "Emerald Garden", Color(0xFF075B4A), Color(0xFFC5A86A), Color(0xFFEAF3ED), Color(0xFFFFFFFF), Color(0xFF183B32)),
+    DmPalette("ocean", "Ocean Blue", Color(0xFF075985), Color(0xFF45C6D8), Color(0xFFEAF4FA), Color(0xFFFFFFFF), Color(0xFF17364A)),
+    DmPalette("rose", "Rose Sand", Color(0xFF8A4054), Color(0xFFD5A66F), Color(0xFFF8EEF0), Color(0xFFFFFFFF), Color(0xFF49313A)),
+    DmPalette("amoled", "AMOLED Black", Color(0xFF9ADCFB), Color(0xFF66E0C2), Color(0xFF000000), Color(0xFF101418), Color(0xFFF2F5F7))
 )
 
 class MainActivity : ComponentActivity() {
