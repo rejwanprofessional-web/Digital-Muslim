@@ -250,7 +250,8 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("prayer_tracker", android.content.Context.MODE_PRIVATE) }
     val prayers = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
-    var checked by remember { mutableStateOf(prayers.associateWith { prefs.getBoolean(it, false) }) }
+    val todayKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+    var checked by remember(todayKey) { mutableStateOf(prayers.associateWith { prefs.getBoolean("${todayKey}_$it", false) }) }
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Prayer Tracker", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
         Text("Mark each prayer after completing it. Your selections are saved on this device.", color = Color.Gray, fontSize = 13.sp)
@@ -260,7 +261,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                     Text(prayer, modifier = Modifier.weight(1f), color = DeepGreen, fontWeight = FontWeight.SemiBold)
                     Checkbox(checked = checked[prayer] == true, onCheckedChange = { value ->
                         checked = checked.toMutableMap().apply { put(prayer, value) }
-                        prefs.edit().putBoolean(prayer, value).apply()
+                        prefs.edit().putBoolean("${todayKey}_$prayer", value).apply()
                     })
                 }
             }
@@ -268,9 +269,9 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
         Text("Completed: ${checked.values.count { it }} / 5", color = DeepGreen, fontWeight = FontWeight.Bold)
         TextButton(onClick = {
             checked = prayers.associateWith { false }
-            prefs.edit().clear().apply()
+            prefs.edit().apply { prayers.forEach { remove("${todayKey}_$it") } }.apply()
         }) { Text("Reset checklist") }
-        Text("First version: one locally stored checklist. Date-wise history and qaza tracking are planned next.", color = Color.Gray, fontSize = 12.sp)
+        Text("Daily checklists are stored separately by date on this device. A full history view and qaza tracking are planned next.", color = Color.Gray, fontSize = 12.sp)
     }
 }
 
