@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="14dp"
+    android:padding="16dp"
     android:background="@drawable/widget_panel">
 
     <LinearLayout
@@ -16,37 +16,37 @@
             android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/widget_hijri" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="11 Rajab 1448 AH"
-                android:textColor="#F4F5F2" android:textStyle="bold" android:textSize="18sp" />
+                android:textColor="#FFF9EF" android:fontFamily="@font/kalpurush" android:textStyle="bold" android:textSize="18sp" />
             <TextView android:id="@+id/widget_date" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="Monday, 21 December"
-                android:textColor="#C7D1CC" android:textSize="13sp" />
+                android:textColor="#D8D1E8" android:fontFamily="@font/kalpurush" android:textSize="13sp" />
         </LinearLayout>
         <TextView android:id="@+id/widget_location" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:text="Jaynagar, WB"
-            android:textColor="#FFFFFF" android:textSize="12sp"
+            android:textColor="#FFF9EF" android:fontFamily="@font/kalpurush" android:textSize="12sp"
             android:paddingHorizontal="12dp" android:paddingVertical="8dp"
             android:background="@drawable/widget_chip" />
     </LinearLayout>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:layout_marginTop="12dp" android:padding="12dp"
+        android:layout_marginTop="14dp" android:padding="14dp"
         android:background="@drawable/widget_inner">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/widget_next_title" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="NEXT PRAYER"
-                android:textColor="#9DDDEB" android:textSize="10sp" android:textStyle="bold" />
+                android:textColor="#F2C982" android:fontFamily="@font/kalpurush" android:textSize="10sp" android:textStyle="bold" />
             <TextView android:id="@+id/widget_next_name" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="Fajr"
                 android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold" />
             <TextView android:id="@+id/widget_countdown" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="1h 20m remaining"
-                android:textColor="#B6E7F2" android:textSize="12sp" />
+                android:textColor="#E6D5F5" android:fontFamily="@font/kalpurush" android:textSize="12sp" />
         </LinearLayout>
         <TextView android:id="@+id/widget_clock" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:text="02:52"
-            android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold"
+            android:textColor="#FFFFFF" android:textSize="32sp" android:textStyle="bold"
             android:padding="10dp" android:background="@drawable/widget_clock_ring" />
         <TextView android:id="@+id/widget_next_time" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:text="04:51"
@@ -60,7 +60,7 @@
         android:background="@drawable/widget_inner">
         <TextView android:id="@+id/widget_tahajjud_label" android:layout_width="0dp"
             android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="TAHAJJUD ENDS" android:textColor="#A9E4ED"
+            android:text="TAHAJJUD ENDS" android:textColor="#F2C982" android:fontFamily="@font/kalpurush"
             android:textSize="12sp" android:textStyle="bold" />
         <TextView android:id="@+id/widget_tahajjud_time" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:text="04:51"
@@ -69,11 +69,11 @@
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center"
-        android:layout_marginTop="12dp">
+        android:layout_marginTop="14dp">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical" android:gravity="center">
             <TextView android:id="@+id/widget_fajr_label" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="Fajr" android:textColor="#DDE9E4" android:textSize="11sp"/>
+                android:layout_height="wrap_content" android:text="Fajr" android:textColor="#D8D1E8" android:fontFamily="@font/kalpurush" android:textSize="11sp"/>
             <TextView android:id="@+id/widget_fajr" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="04:52" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
         </LinearLayout>
@@ -105,6 +105,18 @@
             <TextView android:id="@+id/widget_isha" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="06:17" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
         </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_marginTop="12dp" android:paddingHorizontal="12dp" android:paddingVertical="9dp"
+        android:background="@drawable/widget_inner">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="SUNRISE" android:textColor="#D8D1E8"
+            android:textSize="11sp" android:fontFamily="@font/kalpurush" />
+        <TextView android:id="@+id/widget_sunrise" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="06:11" android:textColor="#FFF9EF"
+            android:textSize="14sp" android:textStyle="bold" android:fontFamily="@font/kalpurush" />
     </LinearLayout>
 
     <TextView android:id="@+id/widget_weather" android:layout_width="match_parent"
