@@ -62,6 +62,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent { DigitalMuslimApp() }
         PrayerNotificationScheduler.scheduleNext(this)
+        val widgetManager = android.appwidget.AppWidgetManager.getInstance(this)
+        val widgetIds = widgetManager.getAppWidgetIds(android.content.ComponentName(this, DigitalMuslimWidgetProvider::class.java))
+        DigitalMuslimWidgetProvider.refresh(this, widgetManager, widgetIds)
     }
 }
 
