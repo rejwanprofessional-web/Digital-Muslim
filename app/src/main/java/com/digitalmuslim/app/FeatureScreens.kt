@@ -118,7 +118,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     }
 }
 
-private fun calculatePrayerTimes(
+internal fun calculatePrayerTimes(
     date: Date,
     latitude: Double,
     longitude: Double,
@@ -149,7 +149,7 @@ private fun calculatePrayerTimes(
         val m = mins % 60
         val ampm = if (h < 12) "AM" else "PM"
         val h12 = if (h % 12 == 0) 12 else h % 12
-        return String.format(Locale.getDefault(), "%02d:%02d %s", h12, m, ampm)
+        return String.format(Locale.US, "%02d:%02d %s", h12, m, ampm)
     }
     val sunriseAngle = hourAngle(-0.833)
     val sunrise = noon - sunriseAngle
