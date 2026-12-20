@@ -171,7 +171,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                     val connection = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 8000 }
                     val current = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONObject("current")
                     connection.disconnect()
-                    val weather = if (bn) "তাপমাত্রা ${current.getDouble("temperature_2m")}°C   •   আর্দ্রতা ${current.getInt("relative_humidity_2m")}%" else "Temperature ${current.getDouble("temperature_2m")}°C   •   Humidity ${current.getInt("relative_humidity_2m")}%"
+                    val weather = if (bn) "☼ ${localizedNumber(current.getDouble("temperature_2m").toInt())}° • ${localizedNumber(current.getInt("relative_humidity_2m"))}%" else "☼ ${current.getDouble("temperature_2m").toInt()}° • ${current.getInt("relative_humidity_2m")}%"
                     Handler(Looper.getMainLooper()).post {
                         views.setTextViewText(R.id.widget_weather, weather)
                         ids.forEach { manager.updateAppWidget(it, views) }
