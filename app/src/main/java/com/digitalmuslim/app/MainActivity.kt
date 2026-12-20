@@ -414,7 +414,6 @@ private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick
     }
 }
 
-@Composable
 private const val SUPPORT_UPI_ID = "8101531164@axisbank"
 private const val SUPPORT_UPI_NAME = "REZ"
 private const val SUPPORT_UPI_URI = "upi://pay?pa=8101531164%40axisbank&pn=REZ&cu=INR"
@@ -423,6 +422,8 @@ private const val SUPPORT_UPI_URI = "upi://pay?pa=8101531164%40axisbank&pn=REZ&c
 private fun SupportScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val copiedMessage = tx("UPI ID copied", "UPI ID কপি হয়েছে")
+    val noUpiMessage = tx("No UPI app found", "কোনও UPI অ্যাপ পাওয়া যায়নি")
     val qrBitmap = remember {
         runCatching {
             val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
@@ -465,7 +466,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                 Text(SUPPORT_UPI_ID, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
                 Text(tx("UPI name: REZ", "UPI নাম: REZ"), color = DmColors.onSurface.copy(alpha=.68f), fontSize = 13.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(SUPPORT_UPI_ID)); Toast.makeText(context, tx("UPI ID copied", "UPI ID কপি হয়েছে"), Toast.LENGTH_SHORT).show() }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(SUPPORT_UPI_ID)); Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show() }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(tx("Copy UPI ID", "UPI ID কপি"))
@@ -474,7 +475,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SUPPORT_UPI_URI)))
                         }.onFailure {
-                            Toast.makeText(context, tx("No UPI app found", "কোনও UPI অ্যাপ পাওয়া যায়নি"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, noUpiMessage, Toast.LENGTH_SHORT).show()
                         }
                     }, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.AccountBalanceWallet, contentDescription = null)
