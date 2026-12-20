@@ -107,8 +107,14 @@ private fun DigitalMuslimApp() {
         ) { padding ->
             when (selected) {
                 "Support" -> SupportScreen(Modifier.padding(padding))
-                "Tools" -> ModuleGrid(modules, Modifier.padding(padding))
-                else -> HomeScreen(modules, Modifier.padding(padding), onModule = { selected = "Tools" })
+                "Tools" -> ModuleGrid(modules, Modifier.padding(padding), onModule = { selected = it })
+                "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
+                "Tasbih" -> TasbihScreen(Modifier.padding(padding))
+                else -> if (modules.any { it.title == selected }) {
+                    ModulePlaceholder(selected, Modifier.padding(padding))
+                } else {
+                    HomeScreen(modules, Modifier.padding(padding), onModule = { selected = it })
+                }
             }
         }
     }
@@ -148,8 +154,7 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
 }
 
 @Composable
-private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, onModule: (String) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -228,5 +233,75 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
         Text("Contributions are voluntary. No payment is required to use the app.", color = Color.Gray, fontSize = 12.sp)
         Spacer(Modifier.weight(1f))
         Text("Digital Muslim • Version 0.1.0", color = Color.Gray, fontSize = 11.sp)
+    }
+}
+
+
+@Composable
+private fun ModulePlaceholder(title: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("This module is listed in the app plan but is not implemented yet. It will be enabled only after its data and calculations are verified.", color = Color.DarkGray, fontSize = 14.sp, lineHeight = 21.sp)
+    }
+}
+
+@Composable
+private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("prayer_tracker", android.content.Context.MODE_PRIVATE) }
+    val prayers = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+    var checked by remember { mutableStateOf(prayers.associateWith { prefs.getBoolean(it, false) }) }
+    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Prayer Tracker", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("Mark each prayer after completing it. Your selections are saved on this device.", color = Color.Gray, fontSize = 13.sp)
+        prayers.forEach { prayer ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(prayer, modifier = Modifier.weight(1f), color = DeepGreen, fontWeight = FontWeight.SemiBold)
+                    Checkbox(checked = checked[prayer] == true, onCheckedChange = { value ->
+                        checked = checked.toMutableMap().apply { put(prayer, value) }
+                        prefs.edit().putBoolean(prayer, value).apply()
+                    })
+                }
+            }
+        }
+        Text("Completed: ${checked.values.count { it }} / 5", color = DeepGreen, fontWeight = FontWeight.Bold)
+        TextButton(onClick = {
+            checked = prayers.associateWith { false }
+            prefs.edit().clear().apply()
+        }) { Text("Reset checklist") }
+        Text("First version: one locally stored checklist. Date-wise history and qaza tracking are planned next.", color = Color.Gray, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun TasbihScreen(modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE) }
+    var count by remember { mutableIntStateOf(prefs.getInt("count", 0)) }
+    var target by remember { mutableIntStateOf(prefs.getInt("target", 100)) }
+    Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Tasbih Counter", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("Target: $target", color = Color.Gray)
+        Box(Modifier.size(220.dp).background(Color.White, RoundedCornerShape(110.dp)).clickable {
+            count += 1
+            prefs.edit().putInt("count", count).apply()
+        }, contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(count.toString(), fontSize = 52.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+                Text("TAP TO COUNT", fontSize = 11.sp, color = Color.Gray)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                count = 0
+                prefs.edit().putInt("count", 0).apply()
+            }) { Text("Reset") }
+            OutlinedButton(onClick = {
+                target = if (target == 33) 100 else 33
+                prefs.edit().putInt("target", target).apply()
+            }) { Text("Target: $target") }
+        }
+        Text("Your count is saved locally on this device.", color = Color.Gray, fontSize = 12.sp)
     }
 }
