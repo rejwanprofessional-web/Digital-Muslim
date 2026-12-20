@@ -55,8 +55,21 @@
     </LinearLayout>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_marginTop="10dp" android:paddingHorizontal="12dp" android:paddingVertical="8dp"
+        android:background="@drawable/widget_inner">
+        <TextView android:id="@+id/widget_tahajjud_label" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="TAHAJJUD ENDS" android:textColor="#A9E4ED"
+            android:textSize="12sp" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_tahajjud_time" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="04:51"
+            android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center"
-        android:layout_marginTop="14dp">
+        android:layout_marginTop="12dp">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical" android:gravity="center">
             <TextView android:id="@+id/widget_fajr_label" android:layout_width="wrap_content"
