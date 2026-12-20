@@ -162,9 +162,9 @@ private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, 
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(modules) { module -> ModuleCard(module) {
-            Toast.makeText(context, "${module.title} will be added in a later development stage.", Toast.LENGTH_SHORT).show()
-        } }
+        items(modules) { module ->
+            ModuleCard(module) { onModule(module.title) }
+        }
     }
 }
 
