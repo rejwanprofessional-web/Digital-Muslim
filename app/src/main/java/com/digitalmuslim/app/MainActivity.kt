@@ -126,7 +126,7 @@ private fun DigitalMuslimApp() {
     val prefs = remember { context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE) }
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", "light") ?: "light") }
     var language by remember { mutableStateOf(prefs.getString("language", "bn") ?: "bn") }
-    var selected by remember { mutableStateOf(intent?.getStringExtra("open_screen") ?: "Home") }
+    var selected by remember { mutableStateOf((context as? ComponentActivity)?.intent?.getStringExtra("open_screen") ?: "Home") }
     var showExitConfirmation by remember { mutableStateOf(false) }
     BackHandler {
         if (selected != "Home") {
