@@ -256,7 +256,7 @@ private fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
 @Composable
 fun BackupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var message by remember { mutableStateOf("Create a local backup of appearance, prayer tracker, Tasbih, Ramadan and location settings.") }
+    var message by remember { mutableStateOf("Create a local backup of appearance, prayer tracker, Tasbih, Ramadan and location settings.") }\n    var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
             val root = JSONObject()
@@ -277,21 +277,8 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot read file")
             val root = JSONObject(raw)
             require(root.optString("app") == "Digital Muslim" && root.optInt("backup_version") == 1) { "Unsupported backup file" }
-            listOf("appearance","prayer_tracker","tasbih","ramadan_tracker","prayer_location").forEach { name ->
-                val obj = root.optJSONObject(name) ?: return@forEach
-                val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
-                obj.keys().forEach { key ->
-                    when (val value = obj.get(key)) {
-                        is Boolean -> editor.putBoolean(key, value)
-                        is Int -> editor.putInt(key, value)
-                        is Long -> editor.putLong(key, value)
-                        is Double -> editor.putFloat(key, value.toFloat())
-                        is String -> editor.putString(key, value)
-                    }
-                }
-                editor.apply()
-            }
-            message = "Backup restored. Reopen the relevant screen to refresh its values."
+            pendingRestore = root
+            message = "Backup validated. Review the confirmation before replacing local app data."
         } catch (e: Exception) { message = "Restore failed: ${e.localizedMessage}" }
     }
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -304,6 +291,37 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text("Restore backup")
         }
         Text("Restore replaces the supported local app preferences. Keep a separate copy of important data. Backup files are not encrypted; store them securely. Quran, Hadith and Dua content is not included.")
+    }
+    if (pendingRestore != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Replace local app data?") },
+            text = { Text("This backup is valid. Restoring it will replace supported settings and records on this device. Export a backup of current data first if you may need it.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val root = pendingRestore
+                    if (root != null) {
+                        listOf("appearance","prayer_tracker","tasbih","ramadan_tracker","prayer_location").forEach { name ->
+                            val obj = root.optJSONObject(name) ?: return@forEach
+                            val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+                            obj.keys().forEach { key ->
+                                when (val value = obj.get(key)) {
+                                    is Boolean -> editor.putBoolean(key, value)
+                                    is Int -> editor.putInt(key, value)
+                                    is Long -> editor.putLong(key, value)
+                                    is Double -> editor.putFloat(key, value.toFloat())
+                                    is String -> editor.putString(key, value)
+                                }
+                            }
+                            editor.apply()
+                        }
+                        message = "Backup restored. Reopen the relevant screen to refresh its values."
+                    }
+                    pendingRestore = null
+                }) { Text("Replace data") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } }
+        )
     }
 }
 
