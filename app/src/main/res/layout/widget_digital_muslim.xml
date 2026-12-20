@@ -160,13 +160,11 @@
         <FrameLayout
             android:layout_width="108dp"
             android:layout_height="108dp">
-            <ImageView
-                android:id="@+id/widget_prayer_ring"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:src="@drawable/widget_prayer_ring_0"
-                android:contentDescription="Daily prayer completion ring"
-                android:scaleType="fitCenter" />
+            <TextView android:id="@+id/widget_ring_dot_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|center_horizontal" android:text="●" android:textSize="17sp" android:textColor="#45516D" />
+            <TextView android:id="@+id/widget_ring_dot_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_vertical|end" android:text="●" android:textSize="17sp" android:textColor="#45516D" />
+            <TextView android:id="@+id/widget_ring_dot_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|center_horizontal" android:text="●" android:textSize="17sp" android:textColor="#45516D" />
+            <TextView android:id="@+id/widget_ring_dot_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_vertical|start" android:text="●" android:textSize="17sp" android:textColor="#45516D" />
+            <TextView android:id="@+id/widget_ring_dot_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end" android:layout_marginTop="15dp" android:layout_marginEnd="15dp" android:text="●" android:textSize="17sp" android:textColor="#45516D" />
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
