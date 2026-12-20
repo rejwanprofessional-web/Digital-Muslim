@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:background="@drawable/widget_panel">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/widget_hijri" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="11 Rajab 1448 AH"
+                android:textColor="#F4F5F2" android:textStyle="bold" android:textSize="18sp" />
+            <TextView android:id="@+id/widget_date" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="Monday, 21 December"
+                android:textColor="#C7D1CC" android:textSize="13sp" />
+        </LinearLayout>
+        <TextView android:id="@+id/widget_location" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="Jaynagar, WB"
+            android:textColor="#FFFFFF" android:textSize="12sp"
+            android:paddingHorizontal="12dp" android:paddingVertical="8dp"
+            android:background="@drawable/widget_chip" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_marginTop="12dp" android:padding="12dp"
+        android:background="@drawable/widget_inner">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/widget_next_title" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="NEXT PRAYER"
+                android:textColor="#9DDDEB" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_next_name" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="Fajr"
+                android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widget_countdown" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="1h 20m remaining"
+                android:textColor="#B6E7F2" android:textSize="12sp" />
+        </LinearLayout>
+        <TextView android:id="@+id/widget_clock" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="02:52"
+            android:textColor="#FFFFFF" android:textSize="30sp" android:textStyle="bold"
+            android:padding="10dp" android:background="@drawable/widget_clock_ring" />
+        <TextView android:id="@+id/widget_next_time" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="04:51"
+            android:textColor="#FFFFFF" android:textSize="15sp"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center"
+        android:layout_marginTop="14dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_fajr_label" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="Fajr" android:textColor="#DDE9E4" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_fajr" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="04:52" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_dhuhr_label" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="Dhuhr" android:textColor="#DDE9E4" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_dhuhr" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="11:35" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_asr_label" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="Asr" android:textColor="#DDE9E4" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_asr" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="03:21" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_maghrib_label" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="Maghrib" android:textColor="#DDE9E4" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_maghrib" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="04:58" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/widget_isha_label" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="Isha" android:textColor="#DDE9E4" android:textSize="11sp"/>
+            <TextView android:id="@+id/widget_isha" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="06:17" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView android:id="@+id/widget_weather" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="Temperature 27°C • Humidity 65%"
+        android:textColor="#A9E4ED" android:textSize="13sp" android:textStyle="bold"
+        android:gravity="center" android:paddingTop="12dp" />
+</LinearLayout>
