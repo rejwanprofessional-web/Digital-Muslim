@@ -485,7 +485,7 @@ private fun decryptBackup(envelope: JSONObject, password: String): JSONObject {
 fun BackupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var password by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("Set a strong password. The backup is encrypted before export.") }
+    var message by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
     val dataStores = listOf("appearance", "prayer_tracker", "tasbih", "prayer_location", "prayer_notifications")
 
@@ -507,9 +507,9 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             val envelope = encryptBackup(root.toString().toByteArray(Charsets.UTF_8), password)
             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(envelope.toString(2)) }
                 ?: error("Cannot write selected file")
-            message = "Encrypted backup exported. Keep the password safe; it cannot be recovered."
+            message = tx("Encrypted backup exported. Keep the password safe; it cannot be recovered.", "এনক্রিপ্টেড ব্যাকআপ তৈরি হয়েছে। পাসওয়ার্ড নিরাপদে রাখুন; এটি পুনরুদ্ধার করা যাবে না।")
         } catch (e: Exception) {
-            message = "Backup failed: ${e.localizedMessage ?: "Unknown error"}"
+            message = tx("Backup failed: ${e.localizedMessage ?: "Unknown error"}", "ব্যাকআপ তৈরি ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}")
         }
     }
 
@@ -523,16 +523,16 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             require(root.optInt("data_version") == 1) { "Unsupported backup data version" }
             require(dataStores.any { root.has(it) }) { "No supported app data found" }
             pendingRestore = root
-            message = "Password accepted and backup integrity verified. Confirm before restoring."
+            message = tx("Password accepted and backup integrity verified. Confirm before restoring.", "পাসওয়ার্ড সঠিক এবং ব্যাকআপ অক্ষত। পুনরুদ্ধারের আগে নিশ্চিত করুন।")
         } catch (e: Exception) {
-            message = if (e is javax.crypto.AEADBadTagException) "Wrong password or damaged backup file."
-                else "Restore validation failed: ${e.localizedMessage ?: "Unknown error"}"
+            message = if (e is javax.crypto.AEADBadTagException) tx("Wrong password or damaged backup file.", "ভুল পাসওয়ার্ড অথবা ক্ষতিগ্রস্ত ব্যাকআপ ফাইল.")
+                else tx("Restore validation failed: ${e.localizedMessage ?: "Unknown error"}", "ব্যাকআপ যাচাই ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}")
         }
     }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tx("Encrypted Backup & Restore", "এনক্রিপ্টেড ব্যাকআপ ও পুনরুদ্ধার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (message.isBlank()) tx("Set a strong password. The backup is encrypted before export.", "শক্তিশালী পাসওয়ার্ড দিন। Export করার আগে ব্যাকআপ এনক্রিপ্ট করা হবে।") else message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             value = password, onValueChange = { password = it },
             label = { Text(tx("Backup password", "ব্যাকআপ পাসওয়ার্ড")) },
@@ -578,7 +578,7 @@ fun BackupScreen(modifier: Modifier = Modifier) {
                             editor.commit()
                         }
                         PrayerNotificationScheduler.scheduleNext(context)
-                        message = "Encrypted backup restored. Reopen screens to refresh their values. Adhan audio must be selected again on this device."
+                        message = tx("Encrypted backup restored. Reopen screens to refresh their values. Adhan audio must be selected again on this device.", "এনক্রিপ্টেড ব্যাকআপ পুনরুদ্ধার হয়েছে। তথ্য আপডেট দেখতে স্ক্রিনগুলো আবার খুলুন। এই ডিভাইসে আযানের অডিও পুনরায় নির্বাচন করতে হবে।")
                     }
                     pendingRestore = null
                 }) { Text(tx("Restore data", "তথ্য ফিরিয়ে আনুন")) }
