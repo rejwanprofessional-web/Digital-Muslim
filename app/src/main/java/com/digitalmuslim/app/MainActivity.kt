@@ -54,7 +54,9 @@ private val themeOptions = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(5, 11, 44)\n        window.navigationBarColor = android.graphics.Color.rgb(5, 11, 44)\n        setContent { DigitalMuslimApp() }
+        window.statusBarColor = android.graphics.Color.rgb(5, 11, 44)
+        window.navigationBarColor = android.graphics.Color.rgb(5, 11, 44)
+        setContent { DigitalMuslimApp() }
     }
 }
 
@@ -180,7 +182,9 @@ private fun AppearanceScreen(
                             "glass" -> "Translucent, layered glass-inspired surfaces"
                             "midnight" -> "Y2K navy, electric blue and cyber cyan"
                             "forest" -> "Deep green with muted gold accents"
-                            "light" -> "Soft ivory and understated green"\n                            "ocean" -> "Deep ocean blue with bright teal highlights"\n                            "rose" -> "Dark plum with neon pink and cyan"
+                            "light" -> "Soft ivory and understated green"
+                            "ocean" -> "Deep ocean blue with bright teal highlights"
+                            "rose" -> "Dark plum with neon pink and cyan"
                             else -> "Original green and gold appearance"
                         }, color = option.onSurface.copy(alpha = .68f), fontSize = 11.sp)
                     }
