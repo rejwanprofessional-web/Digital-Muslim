@@ -77,6 +77,7 @@ private fun moduleLabel(title: String, bn: Boolean): String = if (!bn) title els
     "Ramadan" -> "রমজান"
     "Zakat" -> "যাকাত হিসাব"
     "Hijri Calendar" -> "হিজরি ক্যালেন্ডার"
+    "Prayer Alerts" -> "নামাজের নোটিফিকেশন"
     "Backup" -> "ব্যাকআপ"
     else -> title
 }
@@ -92,6 +93,7 @@ private fun moduleSubtitle(title: String, bn: Boolean): String = if (!bn) when(t
     "Ramadan" -> "Fasting planner"
     "Zakat" -> "Wealth calculator"
     "Hijri Calendar" -> "Islamic dates"
+    "Prayer Alerts" -> "Prayer notifications"
     else -> "Export and restore"
 } else when(title) {
     "Prayer Times" -> "পাঁচ ওয়াক্ত নামাজের সময়"
@@ -105,6 +107,7 @@ private fun moduleSubtitle(title: String, bn: Boolean): String = if (!bn) when(t
     "Ramadan" -> "রোজার পরিকল্পনা"
     "Zakat" -> "যাকাতের হিসাব"
     "Hijri Calendar" -> "ইসলামি তারিখ"
+    "Prayer Alerts" -> "নামাজের নোটিফিকেশন"
     else -> "তথ্য সংরক্ষণ ও পুনরুদ্ধার"
 }
 
@@ -125,6 +128,7 @@ private fun DigitalMuslimApp() {
         AppModule("Weather", "", Icons.Outlined.Cloud, "tools"),
         AppModule("Zakat", "", Icons.Outlined.Calculate, "tools"),
         AppModule("Hijri Calendar", "", Icons.Outlined.CalendarMonth, "tools"),
+        AppModule("Prayer Alerts", "", Icons.Outlined.NotificationsActive, "tools"),
         AppModule("Backup", "", Icons.Outlined.Backup, "tools")
     )
     MaterialTheme(colorScheme = palette.scheme()) {
@@ -190,6 +194,7 @@ private fun DigitalMuslimApp() {
                     "Qibla" -> QiblaScreen(Modifier.padding(padding))
                     "Weather" -> WeatherScreen(Modifier.padding(padding))
                     "Hijri Calendar" -> HijriCalendarScreen(Modifier.padding(padding))
+                    "Prayer Alerts" -> PrayerNotificationsScreen(Modifier.padding(padding))
                     "Backup" -> BackupScreen(Modifier.padding(padding))
                     else -> if (modules.any { it.title == selected }) ModulePlaceholder(selected, Modifier.padding(padding))
                     else HomeScreen(modules, Modifier.padding(padding), onModule = { selected = it })
