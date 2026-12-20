@@ -484,6 +484,7 @@ private fun decryptBackup(envelope: JSONObject, password: String): JSONObject {
 @Composable
 fun BackupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val isBangla = LocalDmLanguage.current == "bn"
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
@@ -507,9 +508,9 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             val envelope = encryptBackup(root.toString().toByteArray(Charsets.UTF_8), password)
             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(envelope.toString(2)) }
                 ?: error("Cannot write selected file")
-            message = tx("Encrypted backup exported. Keep the password safe; it cannot be recovered.", "এনক্রিপ্টেড ব্যাকআপ তৈরি হয়েছে। পাসওয়ার্ড নিরাপদে রাখুন; এটি পুনরুদ্ধার করা যাবে না।")
+            message = if (isBangla) "এনক্রিপ্টেড ব্যাকআপ তৈরি হয়েছে। পাসওয়ার্ড নিরাপদে রাখুন; এটি পুনরুদ্ধার করা যাবে না।" else "Encrypted backup exported. Keep the password safe; it cannot be recovered."
         } catch (e: Exception) {
-            message = tx("Backup failed: ${e.localizedMessage ?: "Unknown error"}", "ব্যাকআপ তৈরি ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}")
+            message = if (isBangla) "ব্যাকআপ তৈরি ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}" else "Backup failed: ${e.localizedMessage ?: "Unknown error"}"
         }
     }
 
@@ -523,10 +524,13 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             require(root.optInt("data_version") == 1) { "Unsupported backup data version" }
             require(dataStores.any { root.has(it) }) { "No supported app data found" }
             pendingRestore = root
-            message = tx("Password accepted and backup integrity verified. Confirm before restoring.", "পাসওয়ার্ড সঠিক এবং ব্যাকআপ অক্ষত। পুনরুদ্ধারের আগে নিশ্চিত করুন।")
+            message = if (isBangla) "পাসওয়ার্ড সঠিক এবং ব্যাকআপ অক্ষত। পুনরুদ্ধারের আগে নিশ্চিত করুন।" else "Password accepted and backup integrity verified. Confirm before restoring."
         } catch (e: Exception) {
-            message = if (e is javax.crypto.AEADBadTagException) tx("Wrong password or damaged backup file.", "ভুল পাসওয়ার্ড অথবা ক্ষতিগ্রস্ত ব্যাকআপ ফাইল.")
-                else tx("Restore validation failed: ${e.localizedMessage ?: "Unknown error"}", "ব্যাকআপ যাচাই ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}")
+            message = if (e is javax.crypto.AEADBadTagException) {
+                if (isBangla) "ভুল পাসওয়ার্ড অথবা ক্ষতিগ্রস্ত ব্যাকআপ ফাইল।" else "Wrong password or damaged backup file."
+            } else {
+                if (isBangla) "ব্যাকআপ যাচাই ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}" else "Restore validation failed: ${e.localizedMessage ?: "Unknown error"}"
+            }
         }
     }
 
@@ -578,7 +582,7 @@ fun BackupScreen(modifier: Modifier = Modifier) {
                             editor.commit()
                         }
                         PrayerNotificationScheduler.scheduleNext(context)
-                        message = tx("Encrypted backup restored. Reopen screens to refresh their values. Adhan audio must be selected again on this device.", "এনক্রিপ্টেড ব্যাকআপ পুনরুদ্ধার হয়েছে। তথ্য আপডেট দেখতে স্ক্রিনগুলো আবার খুলুন। এই ডিভাইসে আযানের অডিও পুনরায় নির্বাচন করতে হবে।")
+                        message = if (isBangla) "এনক্রিপ্টেড ব্যাকআপ পুনরুদ্ধার হয়েছে। তথ্য আপডেট দেখতে স্ক্রিনগুলো আবার খুলুন। এই ডিভাইসে আযানের অডিও পুনরায় নির্বাচন করতে হবে।" else "Encrypted backup restored. Reopen screens to refresh their values. Adhan audio must be selected again on this device."
                     }
                     pendingRestore = null
                 }) { Text(tx("Restore data", "তথ্য ফিরিয়ে আনুন")) }
