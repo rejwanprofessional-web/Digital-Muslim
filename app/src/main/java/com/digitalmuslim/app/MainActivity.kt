@@ -26,9 +26,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val DeepGreen = Color(0xFF063B35)
-private val SoftGold = Color(0xFFC5A45D)
-private val Page = Color(0xFFF7F5EF)
+
+private data class DmPalette(
+    val id: String, val name: String, val primary: Color, val accent: Color,
+    val background: Color, val surface: Color, val onSurface: Color, val isGlass: Boolean = false
+) {
+    fun scheme() = if (id == "midnight" || id == "forest" || isGlass)
+        darkColorScheme(primary = accent, secondary = accent, background = background, surface = surface, onSurface = onSurface)
+    else lightColorScheme(primary = primary, secondary = accent, background = background, surface = surface, onSurface = onSurface)
+}
+private val LocalDmPalette = androidx.compose.runtime.staticCompositionLocalOf {
+    DmPalette("classic", "Classic Green", Color(0xFF063B35), Color(0xFFC5A45D), Color(0xFFF7F5EF), Color.White, Color(0xFF202522))
+}
+private val DmColors: DmPalette @Composable get() = LocalDmPalette.current
+private val themeOptions = listOf(
+    DmPalette("classic", "Classic Green", Color(0xFF063B35), Color(0xFFC5A45D), Color(0xFFF7F5EF), Color.White, Color(0xFF202522)),
+    DmPalette("midnight", "Midnight Blue", Color(0xFF4F8BFF), Color(0xFF7CF7FF), Color(0xFF050B2C), Color(0xFF101A48), Color.White),
+    DmPalette("forest", "Deep Forest", Color(0xFF65C7A5), Color(0xFFD0B56D), Color(0xFF071F1B), Color(0xFF10352D), Color(0xFFF1F8F4)),
+    DmPalette("glass", "Liquid Glass", Color(0xFF8DEBFF), Color(0xFFFF65D9), Color(0xFF101A45), Color(0xAA263B78), Color.White, true),
+    DmPalette("light", "Soft Ivory", Color(0xFF315B52), Color(0xFFB28C4A), Color(0xFFFFFBF2), Color.White, Color(0xFF242424))
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +59,10 @@ private data class AppModule(val title: String, val subtitle: String, val icon: 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DigitalMuslimApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val themePrefs = remember { context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE) }
+    var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "classic") ?: "classic") }
+    val palette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
     var selected by remember { mutableStateOf("Home") }
     val modules = listOf(
         AppModule("Prayer Times", "Daily salah schedule", Icons.Default.Schedule),
@@ -58,34 +79,31 @@ private fun DigitalMuslimApp() {
         AppModule("Backup", "Export and restore", Icons.Default.Backup)
     )
 
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = DeepGreen,
-            secondary = SoftGold,
-            background = Page,
-            surface = Color.White
-        )
-    ) {
+    MaterialTheme(colorScheme = palette.scheme()) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalDmPalette provides palette) {
         Scaffold(
-            containerColor = Page,
+            containerColor = DmColors.background,
             topBar = {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Digital Muslim", fontWeight = FontWeight.Bold, color = DeepGreen)
+                            Text("Digital Muslim", fontWeight = FontWeight.Bold, color = DmColors.primary)
                             Text("A companion for everyday worship", fontSize = 11.sp, color = Color.Gray)
                         }
                     },
                     actions = {
+                        IconButton(onClick = { selected = "Appearance" }) {
+                            Icon(Icons.Default.Palette, contentDescription = "Appearance", tint = DmColors.primary)
+                        }
                         IconButton(onClick = { selected = "Support" }) {
                             Icon(Icons.Default.FavoriteBorder, contentDescription = "Support")
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Page)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = DmColors.background)
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = Color.White) {
+                NavigationBar(containerColor = DmColors.surface) {
                     listOf("Home", "Tools", "Support").forEach { item ->
                         NavigationBarItem(
                             selected = selected == item,
@@ -108,6 +126,14 @@ private fun DigitalMuslimApp() {
         ) { padding ->
             when (selected) {
                 "Support" -> SupportScreen(Modifier.padding(padding))
+                "Appearance" -> AppearanceScreen(
+                    modifier = Modifier.padding(padding),
+                    selectedTheme = themeId,
+                    onThemeSelected = { id ->
+                        themeId = id
+                        themePrefs.edit().putString("theme_id", id).apply()
+                    }
+                )
                 "Tools" -> ModuleGrid(modules, Modifier.padding(padding), onModule = { selected = it })
                 "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
                 "Tasbih" -> TasbihScreen(Modifier.padding(padding))
@@ -119,6 +145,48 @@ private fun DigitalMuslimApp() {
                 }
             }
         }
+      }
+    }
+}
+
+@Composable
+private fun AppearanceScreen(
+    modifier: Modifier = Modifier,
+    selectedTheme: String,
+    onThemeSelected: (String) -> Unit
+) {
+    Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Appearance", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+        Text("Choose how Digital Muslim looks. Your choice is saved on this device.",
+            fontSize = 13.sp, color = DmColors.onSurface.copy(alpha = .72f))
+        themeOptions.forEach { option ->
+            Card(modifier = Modifier.fillMaxWidth().clickable { onThemeSelected(option.id) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = option.surface)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).background(option.background, RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(25.dp).background(option.primary, RoundedCornerShape(8.dp)))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(option.name, color = option.onSurface, fontWeight = FontWeight.SemiBold)
+                        Text(when(option.id) {
+                            "glass" -> "Translucent, layered glass-inspired surfaces"
+                            "midnight" -> "Y2K navy, electric blue and cyber cyan"
+                            "forest" -> "Deep green with muted gold accents"
+                            "light" -> "Soft ivory and understated green"
+                            else -> "Original green and gold appearance"
+                        }, color = option.onSurface.copy(alpha = .68f), fontSize = 11.sp)
+                    }
+                    RadioButton(selected = selectedTheme == option.id, onClick = { onThemeSelected(option.id) })
+                }
+            }
+        }
+        if (selectedTheme == "glass") Text(
+            "Liquid Glass is an Android-friendly glass-inspired treatment. Its appearance can vary by device and Android version.",
+            color = DmColors.onSurface.copy(alpha = .7f), fontSize = 11.sp)
     }
 }
 
@@ -127,20 +195,20 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(12.dp))
         Card(
-            colors = CardDefaults.cardColors(containerColor = DeepGreen),
+            colors = CardDefaults.cardColors(containerColor = if (DmColors.isGlass) Color(0xAA17285D) else DmColors.primary),
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(20.dp)) {
-                Text("ASSALAMU ALAIKUM", color = SoftGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("ASSALAMU ALAIKUM", color = DmColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text("Make every day more mindful.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Make every day more mindful.", color = DmColors.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text("Your Islamic tools, thoughtfully organised.", color = Color.White.copy(alpha = .82f), fontSize = 13.sp)
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("Explore", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("Explore", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
         Spacer(Modifier.height(10.dp))
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -174,14 +242,14 @@ private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, 
 private fun ModuleCard(module: AppModule, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().height(116.dp).clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = DmColors.surface),
         shape = RoundedCornerShape(18.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.Center) {
-            Icon(module.icon, contentDescription = null, tint = DeepGreen, modifier = Modifier.size(25.dp))
+            Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(25.dp))
             Spacer(Modifier.height(9.dp))
-            Text(module.title, fontWeight = FontWeight.SemiBold, color = DeepGreen, fontSize = 14.sp)
+            Text(module.title, fontWeight = FontWeight.SemiBold, color = DmColors.primary, fontSize = 14.sp)
             Text(module.subtitle, color = Color.Gray, fontSize = 11.sp)
         }
     }
@@ -193,18 +261,18 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val upiId = "8101531164@axisbank"
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Support Digital Muslim", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("Support Digital Muslim", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
         Text(
             "If you find this project useful, consider supporting its development. Your contribution will help us improve and expand Digital Muslim.",
             color = Color.DarkGray, fontSize = 14.sp, lineHeight = 21.sp
         )
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                 Text("Creator", color = Color.Gray, fontSize = 12.sp)
-                Text("Mufti Rejwan Madini", color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Mufti Rejwan Madini", color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Spacer(Modifier.height(16.dp))
                 Text("UPI ID", color = Color.Gray, fontSize = 12.sp)
-                Text(upiId, color = DeepGreen, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(upiId, color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = {
@@ -242,7 +310,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun ModulePlaceholder(title: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
         Text("This module is listed in the app plan but is not implemented yet. It will be enabled only after its data and calculations are verified.", color = Color.DarkGray, fontSize = 14.sp, lineHeight = 21.sp)
     }
 }
@@ -291,9 +359,9 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Prayer Tracker", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("Prayer Tracker", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
         Text("Your prayer records are saved locally on this device.", color = Color.Gray, fontSize = 13.sp)
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(14.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -304,7 +372,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                         add(java.util.Calendar.DAY_OF_MONTH, -1)
                     }
                 }) { Text("‹ Previous") }
-                Text(dateLabel, color = DeepGreen, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(dateLabel, color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 TextButton(
                     enabled = !selectedDate.after(today),
                     onClick = {
@@ -316,10 +384,10 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
             }
         }
         prayers.forEach { prayer ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(prayer, modifier = Modifier.weight(1f), color = DeepGreen, fontWeight = FontWeight.SemiBold)
+                        Text(prayer, modifier = Modifier.weight(1f), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
                         Text("Prayed", color = Color.Gray, fontSize = 12.sp)
                         Checkbox(
                             checked = checked[prayer] == true,
@@ -345,17 +413,17 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
             }
         }
         Text("Today selected: ${checked.values.count { it }} / 5 prayed  •  ${qaza.values.count { it }} qaza completed",
-            color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+            color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Monthly progress", color = DeepGreen, fontWeight = FontWeight.Bold)
+                Text("Monthly progress", color = DmColors.primary, fontWeight = FontWeight.Bold)
                 Text("${monthCompleted} prayers marked as prayed • ${monthQaza} qaza marked completed",
                     color = Color.DarkGray, fontSize = 12.sp)
                 Text("Based on records saved in this app. This is a personal tracker, not a religious ruling.",
                     color = Color.Gray, fontSize = 11.sp)
             }
         }
-        Text("Personal note", color = DeepGreen, fontWeight = FontWeight.SemiBold)
+        Text("Personal note", color = DmColors.primary, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
             value = note,
             onValueChange = {
@@ -409,10 +477,10 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
         modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Zakat Calculator", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("Zakat Calculator", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
         Text("Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.",
             color = Color.Gray, fontSize = 13.sp)
-        Text("Assets", color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Assets", color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         @Composable
         fun amountField(label: String, value: String, onValueChange: (String) -> Unit) {
             OutlinedTextField(
@@ -433,21 +501,21 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
         amountField("Business stock / trade inventory", business) { business = it }
         amountField("Eligible investments", investments) { investments = it }
         amountField("Money owed to you (receivables)", receivables) { receivables = it }
-        Text("Deductions and Nisab", color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Deductions and Nisab", color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         amountField("Eligible short-term liabilities", liabilities) { liabilities = it }
         amountField("Nisab threshold in INR (enter current value)", nisab) { nisab = it }
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Calculation summary", color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Calculation summary", color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("Total entered assets: ${currency.format(gross)}")
                 Text("Net zakatable amount: ${currency.format(net)}")
                 Text(if (threshold <= 0.0) "Enter a Nisab threshold to check eligibility."
                     else if (eligible) "The entered amount meets or exceeds the entered Nisab threshold."
                     else "The entered amount is below the entered Nisab threshold.",
-                    color = if (eligible) DeepGreen else Color.DarkGray, fontWeight = FontWeight.SemiBold)
+                    color = if (eligible) DmColors.primary else Color.DarkGray, fontWeight = FontWeight.SemiBold)
                 Divider()
                 Text("Estimated Zakat at 2.5%", color = Color.Gray, fontSize = 12.sp)
-                Text(currency.format(zakat), color = DeepGreen, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(currency.format(zakat), color = DmColors.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
         }
         Text(
@@ -464,14 +532,14 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
     var count by remember { mutableIntStateOf(prefs.getInt("count", 0)) }
     var target by remember { mutableIntStateOf(prefs.getInt("target", 100)) }
     Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Tasbih Counter", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("Tasbih Counter", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
         Text("Target: $target", color = Color.Gray)
         Box(Modifier.size(220.dp).background(Color.White, RoundedCornerShape(110.dp)).clickable {
             count += 1
             prefs.edit().putInt("count", count).apply()
         }, contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(count.toString(), fontSize = 52.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+                Text(count.toString(), fontSize = 52.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
                 Text("TAP TO COUNT", fontSize = 11.sp, color = Color.Gray)
             }
         }
