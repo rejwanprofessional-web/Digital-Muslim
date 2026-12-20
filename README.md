@@ -27,7 +27,7 @@ Quran reader, Hadith collections, Dua/Adhkar library and Ramadan tracker are not
 
 ## Privacy and operation
 - No advertisements or mandatory account.
-- Prayer records, counters, notes and settings are stored locally.
+- Prayer records, counters, notes and settings are stored locally; Android cloud auto-backup is disabled.
 - Weather requests send the configured coordinates to Open-Meteo.
 - Backup files are encrypted before export. The user-selected password is not stored. Losing the password makes the backup unrecoverable.
 - The selected Adhan audio URI is device-specific and is not included in backup files; select the audio again after restoring on another device.
