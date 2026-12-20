@@ -138,7 +138,26 @@ private fun DigitalMuslimApp() {
         AppModule("Prayer Alerts", "", Icons.Outlined.NotificationsActive, "tools"),
         AppModule("Backup", "", Icons.Outlined.Backup, "tools")
     )
-    MaterialTheme(colorScheme = palette.scheme(), typography = Typography(defaultFontFamily = if (language == "bn") KalpurushFont else FontFamily.Default)) {
+    val appFont = if (language == "bn") KalpurushFont else FontFamily.Default
+    val baseTypography = Typography()
+    val appTypography = baseTypography.copy(
+        displayLarge = baseTypography.displayLarge.copy(fontFamily = appFont),
+        displayMedium = baseTypography.displayMedium.copy(fontFamily = appFont),
+        displaySmall = baseTypography.displaySmall.copy(fontFamily = appFont),
+        headlineLarge = baseTypography.headlineLarge.copy(fontFamily = appFont),
+        headlineMedium = baseTypography.headlineMedium.copy(fontFamily = appFont),
+        headlineSmall = baseTypography.headlineSmall.copy(fontFamily = appFont),
+        titleLarge = baseTypography.titleLarge.copy(fontFamily = appFont),
+        titleMedium = baseTypography.titleMedium.copy(fontFamily = appFont),
+        titleSmall = baseTypography.titleSmall.copy(fontFamily = appFont),
+        bodyLarge = baseTypography.bodyLarge.copy(fontFamily = appFont),
+        bodyMedium = baseTypography.bodyMedium.copy(fontFamily = appFont),
+        bodySmall = baseTypography.bodySmall.copy(fontFamily = appFont),
+        labelLarge = baseTypography.labelLarge.copy(fontFamily = appFont),
+        labelMedium = baseTypography.labelMedium.copy(fontFamily = appFont),
+        labelSmall = baseTypography.labelSmall.copy(fontFamily = appFont)
+    )
+    MaterialTheme(colorScheme = palette.scheme(), typography = appTypography) {
         androidx.compose.runtime.CompositionLocalProvider(LocalDmPalette provides palette, LocalDmLanguage provides language) {
             Scaffold(
                 containerColor = DmColors.background,
