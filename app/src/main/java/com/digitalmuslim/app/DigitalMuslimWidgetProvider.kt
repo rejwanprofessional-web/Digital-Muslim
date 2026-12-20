@@ -100,6 +100,9 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             val hours = remaining / 3600000L
             val minutes = (remaining % 3600000L) / 60000L
             views.setTextViewText(R.id.widget_countdown, if (bn) "${hours} ঘণ্টা ${minutes} মিনিট বাকি" else "${hours}h ${minutes}m remaining")
+            val fajrTime = prayerList.firstOrNull { it.first == "Fajr" }?.second ?: "--:--"
+            views.setTextViewText(R.id.widget_tahajjud_label, if (bn) "তাহাজ্জুদের শেষ সময়" else "TAHAJJUD ENDS")
+            views.setTextViewText(R.id.widget_tahajjud_time, fajrTime)
             val timeIds = listOf(R.id.widget_fajr, R.id.widget_dhuhr, R.id.widget_asr, R.id.widget_maghrib, R.id.widget_isha)
             val labelIds = listOf(R.id.widget_fajr_label, R.id.widget_dhuhr_label, R.id.widget_asr_label, R.id.widget_maghrib_label, R.id.widget_isha_label)
             val names = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
