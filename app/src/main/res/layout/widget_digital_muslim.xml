@@ -2,102 +2,16 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_panel"
-    android:padding="10dp">
-    <LinearLayout
+    android:background="#FF102030"
+    android:padding="12dp">
+    <TextView
+        android:id="@+id/widget_test_message"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-        <FrameLayout
-            android:layout_width="124dp"
-            android:layout_height="124dp">
-            <ImageView
-                android:id="@+id/widget_ring_image"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="Prayer interval progress gauge"
-                android:scaleType="fitCenter" />
-            <TextView
-                android:id="@+id/widget_progress_text"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="0%"
-                android:textColor="#FF48F1E8"
-                android:textSize="22sp"
-                android:textStyle="bold"
-                android:fontFamily="monospace" />
-        </FrameLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingStart="10dp">
-            <TextView
-                android:id="@+id/widget_status"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="LIVE PRAYER INTERVAL"
-                android:textColor="#FF48F1E8"
-                android:textSize="9sp"
-                android:textStyle="bold"
-                android:fontFamily="monospace"
-                android:letterSpacing="0.08" />
-            <TextView
-                android:id="@+id/widget_next_label"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="NEXT PRAYER"
-                android:textColor="#FF83AAB7"
-                android:textSize="10sp"
-                android:fontFamily="monospace"
-                android:letterSpacing="0.12" />
-            <TextView
-                android:id="@+id/widget_next_prayer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="FAJR"
-                android:textColor="#FFF3FFFF"
-                android:textSize="23sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/widget_countdown"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="04:12:08"
-                android:textColor="#FF48F1E8"
-                android:textSize="20sp"
-                android:textStyle="bold"
-                android:fontFamily="monospace" />
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="7dp"
-                android:background="#6648F1E8" />
-            <TextView
-                android:id="@+id/widget_interval"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
-                android:text="07:30 PM  ›  04:50 AM"
-                android:textColor="#FFB6D0D8"
-                android:textSize="10sp"
-                android:fontFamily="monospace" />
-            <TextView
-                android:id="@+id/widget_footer"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:text="ELAPSED TIME"
-                android:textColor="#FF648B99"
-                android:textSize="8sp"
-                android:fontFamily="monospace"
-                android:letterSpacing="0.16" />
-        </LinearLayout>
-    </LinearLayout>
+        android:gravity="center"
+        android:text="DIGITAL MUSLIM&#10;WIDGET TEST"
+        android:textColor="#FFFFFFFF"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:background="#FF17465A" />
 </FrameLayout>
