@@ -1,0 +1,143 @@
+package com.digitalmuslim.app
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.widget.RemoteViews
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+class DigitalMuslimWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        refresh(context, manager, ids)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent.action == Intent.ACTION_TIME_CHANGED ||
+            intent.action == Intent.ACTION_TIMEZONE_CHANGED) {
+            refresh(context, AppWidgetManager.getInstance(context),
+                AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java)))
+        }
+    }
+
+    companion object {
+        fun refresh(context: Context, manager: AppWidgetManager, ids: IntArray) {
+            if (ids.isEmpty()) return
+            val prefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
+            val lat = (prefs.getString("lat", "22.19") ?: "22.19").toDoubleOrNull() ?: 22.19
+            val lon = (prefs.getString("lon", "88.88") ?: "88.88").toDoubleOrNull() ?: 88.88
+            val method = prefs.getString("method", "MWL") ?: "MWL"
+            val hanafi = prefs.getBoolean("hanafi", true)
+            val highRule = prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED"
+            val bn = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("language", "bn") == "bn"
+            val now = Date()
+            val angles = when (method) {
+                "ISNA" -> 15.0 to 15.0
+                "EGYPT" -> 19.5 to 17.5
+                "KARACHI" -> 18.0 to 18.0
+                else -> 18.0 to 17.0
+            }
+            val rawTimes = calculatePrayerTimes(now, lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0, highRule)
+            val offsets = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+            val prayerList = rawTimes.filter { it.first != "Sunrise" }.map { (name, value) ->
+                val key = when {
+                    name == "Fajr" -> "fajr"
+                    name == "Dhuhr" -> "dhuhr"
+                    name.startsWith("Asr") -> "asr"
+                    name == "Maghrib" -> "maghrib"
+                    else -> "isha"
+                }
+                val offset = prefs.getInt("offset_$key", 0)
+                val adjusted = if (value == "N/A") value else try {
+                    val parsed = SimpleDateFormat("hh:mm a", Locale.US).parse(value)!!
+                    SimpleDateFormat("hh:mm a", Locale.US).format(Date(parsed.time + offset * 60000L))
+                } catch (_: Exception) { value }
+                name to adjusted
+            }
+            val timeParser = SimpleDateFormat("hh:mm a", Locale.US)
+            val upcoming = prayerList.mapNotNull { (name, value) ->
+                try {
+                    val parsed = timeParser.parse(value) ?: return@mapNotNull null
+                    val cal = Calendar.getInstance().apply {
+                        time = now
+                        set(Calendar.HOUR_OF_DAY, parsed.hours)
+                        set(Calendar.MINUTE, parsed.minutes)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    if (cal.timeInMillis <= now.time) cal.add(Calendar.DAY_OF_YEAR, 1)
+                    Triple(name, value, cal.timeInMillis)
+                } catch (_: Exception) { null }
+            }.minByOrNull { it.third }
+            val currentTime = SimpleDateFormat("hh:mm", Locale.getDefault()).format(now)
+            val dateText = SimpleDateFormat("EEEE, dd MMMM", if (bn) Locale("bn", "IN") else Locale.getDefault()).format(now)
+            val hijri = civilHijri(Calendar.getInstance().get(Calendar.YEAR), Calendar.getInstance().get(Calendar.MONTH) + 1, Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
+            val hijriMonths = listOf("Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Sha'ban","Ramadan","Shawwal","Dhu al-Qi'dah","Dhu al-Hijjah")
+            val hijriText = "${hijri.third} ${hijriMonths[(hijri.second - 1).coerceIn(0,11)]} ${hijri.first} AH"
+            val locName = prefs.getString("location_name", if (lat in 21.0..24.0 && lon in 87.0..90.0) "Jaynagar, West Bengal" else "Saved location")
+                ?: "Saved location"
+            val views = RemoteViews(context.packageName, R.layout.widget_digital_muslim)
+            views.setTextViewText(R.id.widget_hijri, hijriText)
+            views.setTextViewText(R.id.widget_date, dateText)
+            views.setTextViewText(R.id.widget_location, locName)
+            views.setTextViewText(R.id.widget_clock, currentTime)
+            views.setTextViewText(R.id.widget_next_title, if (bn) "পরবর্তী নামাজ" else "NEXT PRAYER")
+            views.setTextViewText(R.id.widget_next_name, upcoming?.first?.let { prayerName(it, bn) } ?: "--")
+            views.setTextViewText(R.id.widget_next_time, upcoming?.second ?: "--:--")
+            val remaining = upcoming?.third?.minus(now.time) ?: 0L
+            val hours = remaining / 3600000L
+            val minutes = (remaining % 3600000L) / 60000L
+            views.setTextViewText(R.id.widget_countdown, if (bn) "${hours} ঘণ্টা ${minutes} মিনিট বাকি" else "${hours}h ${minutes}m remaining")
+            val timeIds = listOf(R.id.widget_fajr, R.id.widget_dhuhr, R.id.widget_asr, R.id.widget_maghrib, R.id.widget_isha)
+            val labelIds = listOf(R.id.widget_fajr_label, R.id.widget_dhuhr_label, R.id.widget_asr_label, R.id.widget_maghrib_label, R.id.widget_isha_label)
+            val names = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+            names.forEachIndexed { index, name ->
+                val pair = prayerList.firstOrNull { it.first == name || (name == "Asr" && it.first.startsWith("Asr")) }
+                views.setTextViewText(labelIds[index], prayerName(name, bn))
+                views.setTextViewText(timeIds[index], pair?.second ?: "--:--")
+            }
+            views.setTextViewText(R.id.widget_weather, if (bn) "আবহাওয়া লোড হচ্ছে…" else "Weather loading…")
+            val launch = Intent(context, MainActivity::class.java)
+            val pi = android.app.PendingIntent.getActivity(context, 7100, launch,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            views.setOnClickPendingIntent(R.id.widget_root, pi)
+            ids.forEach { manager.updateAppWidget(it, views) }
+
+            Thread {
+                try {
+                    val url = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m&timezone=auto")
+                    val connection = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 8000 }
+                    val current = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONObject("current")
+                    connection.disconnect()
+                    val weather = if (bn) "তাপমাত্রা ${current.getDouble("temperature_2m")}°C   •   আর্দ্রতা ${current.getInt("relative_humidity_2m")}%" else "Temperature ${current.getDouble("temperature_2m")}°C   •   Humidity ${current.getInt("relative_humidity_2m")}%"
+                    Handler(Looper.getMainLooper()).post {
+                        views.setTextViewText(R.id.widget_weather, weather)
+                        ids.forEach { manager.updateAppWidget(it, views) }
+                    }
+                } catch (_: Exception) {
+                    Handler(Looper.getMainLooper()).post {
+                        views.setTextViewText(R.id.widget_weather, if (bn) "আবহাওয়ার তথ্য পাওয়া যায়নি" else "Weather unavailable • tap to retry")
+                        ids.forEach { manager.updateAppWidget(it, views) }
+                    }
+                }
+            }.start()
+        }
+
+        private fun prayerName(name: String, bn: Boolean): String = if (!bn) name else when(name) {
+            "Fajr" -> "ফজর"; "Dhuhr" -> "যোহর"; "Asr" -> "আসর"; "Maghrib" -> "মাগরিব"; "Isha" -> "ইশা"
+            else -> name
+        }
+    }
+}
