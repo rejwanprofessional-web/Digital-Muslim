@@ -22,6 +22,17 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         refresh(context, manager, ids)
     }
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        val manager = AppWidgetManager.getInstance(context)
+        refresh(context, manager, manager.getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java)))
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
+        super.onAppWidgetOptionsChanged(context, manager, appWidgetId, newOptions)
+        refresh(context, manager, intArrayOf(appWidgetId))
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
