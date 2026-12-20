@@ -261,13 +261,13 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
         Text(tx("Qibla Compass", "কিবলা কম্পাস"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(tx("Kaaba direction from your saved coordinates", "সংরক্ষিত অবস্থান থেকে কাবার দিক"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(Icons.Default.Navigation, contentDescription = "Qibla needle", modifier = Modifier.size(220.dp).rotate(if (relative.isNaN()) bearing else relative), tint = MaterialTheme.colorScheme.primary)
-        Text(if (relative.isNaN()) "Compass unavailable" else "Turn ${relative.roundToInt()}° toward Qibla",
+        Text(if (relative.isNaN()) tx("Compass unavailable", "কম্পাস পাওয়া যাচ্ছে না") else tx("Turn ${relative.roundToInt()}° toward Qibla", "কিবলার দিকে ${relative.roundToInt()}° ঘোরান"),
             fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("Qibla bearing: ${bearing.roundToInt()}° from true north", fontSize = 14.sp)
-        Text(if (sensorAvailable) "Rotate your phone flat and move away from magnets or metal objects. Calibrate if the compass drifts."
-            else "This device does not expose a rotation-vector sensor. The Qibla bearing is shown, but live compass guidance is unavailable.",
+        Text(tx("Qibla bearing: ${bearing.roundToInt()}° from true north", "উত্তর দিক থেকে কিবলার কোণ: ${bearing.roundToInt()}°"), fontSize = 14.sp)
+        Text(if (sensorAvailable) tx("Keep your phone flat and away from magnets or metal objects. Calibrate if the compass drifts.", "ফোন সমতল রাখুন এবং চুম্বক বা ধাতব বস্তু থেকে দূরে রাখুন। কম্পাসের দিক ভুল হলে ক্যালিব্রেট করুন।")
+            else tx("This device does not expose a rotation-vector sensor. The Qibla bearing is shown, but live compass guidance is unavailable.", "এই ডিভাইসে Rotation Vector Sensor নেই। কিবলার কোণ দেখা যাবে, তবে লাইভ কম্পাস নির্দেশনা পাওয়া যাবে না।"),
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Text("Coordinates: %.4f, %.4f".format(Locale.US, lat, lon), fontSize = 11.sp)
+        Text(tx("Coordinates: %.4f, %.4f".format(Locale.US, lat, lon), "স্থানাঙ্ক: %.4f, %.4f".format(Locale.US, lat, lon)), fontSize = 11.sp)
     }
 }
 private fun qiblaBearing(lat: Double, lon: Double): Float {
@@ -316,12 +316,12 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
         Text(tx("Open-Meteo live weather for the saved coordinates. Internet is required; no API key is embedded.", "সংরক্ষিত অবস্থানের জন্য Open-Meteo থেকে আবহাওয়ার তথ্য। ইন্টারনেট প্রয়োজন; অ্যাপে কোনও API key রাখা নেই।"))
         Card {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(result, fontSize = 17.sp, lineHeight = 26.sp)
-                if (stamp.isNotBlank()) Text(stamp, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tx(result, result.replace("Temperature:", "তাপমাত্রা:").replace("Feels like:", "অনুভূত তাপমাত্রা:").replace("Humidity:", "আর্দ্রতা:").replace("Wind:", "বাতাসের গতি:").replace("Condition code:", "আবহাওয়ার কোড:").replace("Precipitation:", "বৃষ্টিপাত:").replace("Weather could not be loaded. Check your internet connection and try again.", "আবহাওয়ার তথ্য পাওয়া যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।").replace("Network error", "নেটওয়ার্ক সমস্যা")), fontSize = 17.sp, lineHeight = 26.sp)
+                if (stamp.isNotBlank()) Text(tx(stamp.replace("Updated:", "আপডেট:"), stamp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Button(onClick = { load() }, enabled = !loading) { Text(if (loading) "Loading…" else "Refresh weather") }
-        Text("Coordinates: %.3f, %.3f".format(Locale.US, lat, lon), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { load() }, enabled = !loading) { Text(if (loading) tx("Loading…", "লোড হচ্ছে…") else tx("Refresh weather", "আবহাওয়া রিফ্রেশ করুন")) }
+        Text(tx("Coordinates: %.3f, %.3f".format(Locale.US, lat, lon), "স্থানাঙ্ক: %.3f, %.3f".format(Locale.US, lat, lon)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -336,7 +336,7 @@ fun HijriCalendarScreen(modifier: Modifier = Modifier) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tx("Estimated Hijri date", "আনুমানিক হিজরি তারিখ"), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("${h.third} ${months[(h.second-1).coerceIn(0,11)]} ${h.first} AH", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(now.time))
+                Text(SimpleDateFormat("EEEE, dd MMMM yyyy", if (LocalDmLanguage.current == "bn") Locale("bn", "IN") else Locale.getDefault()).format(now.time))
             }
         }
         Text(tx("This date uses the tabular Islamic civil calendar. It may differ from local moon sighting and the official calendar followed in your area. Confirm religious dates with your local authority.", "এই তারিখ গাণিতিক ইসলামি নাগরিক ক্যালেন্ডার অনুযায়ী। স্থানীয় চাঁদ দেখা বা এলাকার সরকারি ক্যালেন্ডারের সঙ্গে পার্থক্য হতে পারে। ধর্মীয় তারিখ স্থানীয় কর্তৃপক্ষের সঙ্গে নিশ্চিত করুন।"))
