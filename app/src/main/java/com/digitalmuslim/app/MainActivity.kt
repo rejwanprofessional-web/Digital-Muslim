@@ -555,14 +555,14 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text("Today selected: ${checked.values.count { it }} / 5 prayed  •  ${qaza.values.count { it }} qaza completed",
+        Text(tx("Today selected: ${checked.values.count { it }} / 5 prayed  •  ${qaza.values.count { it }} qaza completed", "আজকের হিসাব: ৫টির মধ্যে ${checked.values.count { it }} ওয়াক্ত আদায়  •  ${qaza.values.count { it }} ওয়াক্ত কাযা আদায়"),
             color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(tx("Monthly progress", "মাসিক অগ্রগতি"), color = DmColors.primary, fontWeight = FontWeight.Bold)
                 Text("${monthCompleted} prayers marked as prayed • ${monthQaza} qaza marked completed",
                     color = Color.DarkGray, fontSize = 12.sp)
-                Text("Based on records saved in this app. This is a personal tracker, not a religious ruling.",
+                Text(tx("Based on records saved in this app. This is a personal tracker, not a religious ruling.", "এই অ্যাপে সংরক্ষিত তথ্যের ভিত্তিতে হিসাব দেখানো হয়। এটি ব্যক্তিগত ট্র্যাকার, শরয়ি ফতোয়া নয়।"),
                     color = Color.Gray, fontSize = 11.sp)
             }
         }
@@ -650,9 +650,9 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
         Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tx("Calculation summary", "হিসাবের সারাংশ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("Total entered assets: ${currency.format(gross)}")
-                Text("Net zakatable amount: ${currency.format(net)}")
-                Text(if (threshold <= 0.0) "Enter a Nisab threshold to check eligibility."
+                Text(tx("Total entered assets: ${currency.format(gross)}", "মোট সম্পদ: ${currency.format(gross)}"))
+                Text(tx("Net zakatable amount: ${currency.format(net)}", "নিট যাকাতযোগ্য সম্পদ: ${currency.format(net)}"))
+                Text(if (threshold <= 0.0) tx("Enter a Nisab threshold to check eligibility.", "নিসাবের পরিমাণ লিখে যাকাত প্রযোজ্য কি না যাচাই করুন।")
                     else if (eligible) "The entered amount meets or exceeds the entered Nisab threshold."
                     else "The entered amount is below the entered Nisab threshold.",
                     color = if (eligible) DmColors.primary else Color.DarkGray, fontWeight = FontWeight.SemiBold)
@@ -721,21 +721,21 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(count.toString(), fontSize = 56.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-                        Text("OF $target", fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .65f))
+                        Text(tx("OF $target", "লক্ষ্য $target"), fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .65f))
                     }
                 }
                 Button(
                     onClick = {
                         count += 1
                         prefs.edit().putInt("count_$dhikr", count).putInt("count", count).apply()
-                        if (count == target) Toast.makeText(context, "Target completed", Toast.LENGTH_SHORT).show()
+                        if (count == target) Toast.makeText(context, tx("Target completed", "লক্ষ্যমাত্রা পূর্ণ হয়েছে"), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth().height(58.dp),
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("COUNT", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(tx("COUNT", "গণনা"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(33, 100, 200).forEach { value ->
@@ -760,24 +760,24 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
             OutlinedButton(onClick = {
                 count = 0
                 prefs.edit().putInt("count_$dhikr", 0).putInt("count", 0).apply()
-            }, modifier = Modifier.weight(1f)) { Text("Start over") }
+            }, modifier = Modifier.weight(1f)) { Text(tx("Start over", "আবার শুরু")) }
         }
-        Text("Each dhikr has its own saved count. All records remain on this device.",
+        Text(tx("Each dhikr has its own saved count. All records remain on this device.", "প্রতিটি যিকিরের গণনা আলাদাভাবে সংরক্ষিত থাকে। সব তথ্য এই ডিভাইসেই থাকে।"),
             color = DmColors.onSurface.copy(alpha = .65f), fontSize = 12.sp)
     }
     if (showReset) {
         AlertDialog(
             onDismissRequest = { showReset = false },
-            title = { Text("Reset $dhikr?") },
-            text = { Text("The saved count for this dhikr will be set to zero.") },
+            title = { Text(tx("Reset $dhikr?", "$dhikr-এর গণনা মুছবেন?")) },
+            text = { Text(tx("The saved count for this dhikr will be set to zero.", "এই যিকিরের সংরক্ষিত গণনা শূন্য করা হবে।")) },
             confirmButton = {
                 TextButton(onClick = {
                     count = 0
                     prefs.edit().putInt("count_$dhikr", 0).putInt("count", 0).apply()
                     showReset = false
-                }) { Text("Reset") }
+                }) { Text(tx("Reset", "রিসেট")) }
             },
-            dismissButton = { TextButton(onClick = { showReset = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showReset = false }) { Text(tx("Cancel", "বাতিল")) } }
         )
     }
 }
