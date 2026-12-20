@@ -45,8 +45,8 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val lon = lonText.toDoubleOrNull()?.coerceIn(-180.0, 180.0) ?: DEFAULT_LON
     val times = remember(lat, lon) { calculatePrayerTimes(Date(), lat, lon) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Prayer Times", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Calculated locally for today's date using the 18° Fajr/Isha and Hanafi Asr settings.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(tx("Prayer Times", "নামাজের সময়"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(tx("Calculated locally for today's date using the 18° Fajr/Isha and Hanafi Asr settings.", "আজকের তারিখ অনুযায়ী ১৮° ফজর/ইশা এবং হানাফি আসর পদ্ধতিতে সময় গণনা করা হয়েছে।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 times.forEach { (name, value) ->
@@ -57,11 +57,11 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text("Location coordinates", fontWeight = FontWeight.Bold)
-        OutlinedTextField(latText, { latText = it }, label = { Text("Latitude") }, singleLine = true)
-        OutlinedTextField(lonText, { lonText = it }, label = { Text("Longitude") }, singleLine = true)
-        Button(onClick = { prefs.edit().putString("lat", latText).putString("lon", lonText).apply() }) { Text("Save location") }
-        Text("Default location: Jaynagar area, West Bengal. This is an offline astronomical estimate, not a mosque timetable. Local mosque schedules, elevation, seasonal high-latitude rules and manual adjustments may differ. Verify before relying on it for salah.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(tx("Location coordinates", "অবস্থানের স্থানাঙ্ক"), fontWeight = FontWeight.Bold)
+        OutlinedTextField(latText, { latText = it }, label = { Text(tx("Latitude", "অক্ষাংশ")) }, singleLine = true)
+        OutlinedTextField(lonText, { lonText = it }, label = { Text(tx("Longitude", "দ্রাঘিমাংশ")) }, singleLine = true)
+        Button(onClick = { prefs.edit().putString("lat", latText).putString("lon", lonText).apply() }) { Text(tx("Save location", "অবস্থান সংরক্ষণ করুন")) }
+        Text(tx("Default location: Jaynagar area, West Bengal. This is an offline astronomical estimate, not a mosque timetable. Local mosque schedules, elevation, seasonal high-latitude rules and manual adjustments may differ. Verify before relying on it for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এটি অফলাইনে জ্যোতির্বৈজ্ঞানিক হিসাব, মসজিদের সময়সূচি নয়। স্থানীয় মসজিদের সময়, উচ্চতা, ঋতুভিত্তিক নিয়ম ও সংশোধনের কারণে পার্থক্য হতে পারে। নামাজের জন্য নির্ভর করার আগে স্থানীয় সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
 }
 
@@ -125,8 +125,8 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
     }
     val relative = if (azimuth.isNaN()) Float.NaN else ((bearing - azimuth + 360f) % 360f)
     Column(modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Qibla Compass", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Kaaba direction from your saved coordinates", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tx("Qibla Compass", "কিবলা কম্পাস"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(tx("Kaaba direction from your saved coordinates", "সংরক্ষিত অবস্থান থেকে কাবার দিক"), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(Icons.Default.Navigation, contentDescription = "Qibla needle", modifier = Modifier.size(220.dp).rotate(if (relative.isNaN()) bearing else relative), tint = MaterialTheme.colorScheme.primary)
         Text(if (relative.isNaN()) "Compass unavailable" else "Turn ${relative.roundToInt()}° toward Qibla",
             fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -179,8 +179,8 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
         }.start()
     }
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Weather", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Open-Meteo live weather for the saved coordinates. Internet is required; no API key is embedded.")
+        Text(tx("Weather", "আবহাওয়া"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(tx("Open-Meteo live weather for the saved coordinates. Internet is required; no API key is embedded.", "সংরক্ষিত অবস্থানের জন্য Open-Meteo থেকে আবহাওয়ার তথ্য। ইন্টারনেট প্রয়োজন; অ্যাপে কোনও API key রাখা নেই।"))
         Card {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(result, fontSize = 17.sp, lineHeight = 26.sp)
@@ -202,24 +202,24 @@ fun RamadanScreen(modifier: Modifier = Modifier) {
     var suhoor by remember { mutableStateOf(prefs.getString("suhoor", "04:15") ?: "04:15") }
     var iftar by remember { mutableStateOf(prefs.getString("iftar", "17:45") ?: "17:45") }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Ramadan Planner", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Personal Ramadan log. Times are editable examples, not calculated local timetables.")
+        Text(tx("Ramadan Planner", "রমজান পরিকল্পনা"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(tx("Personal Ramadan log. Times are editable examples, not calculated local timetables.", "ব্যক্তিগত রমজান হিসাব। সময়গুলো পরিবর্তনযোগ্য উদাহরণ, স্থানীয়ভাবে গণনা করা সময় নয়।"))
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Today's plan", fontWeight = FontWeight.Bold)
-                OutlinedTextField(suhoor, { suhoor = it; prefs.edit().putString("suhoor", it).apply() }, label = { Text("Suhoor time") }, singleLine = true)
-                OutlinedTextField(iftar, { iftar = it; prefs.edit().putString("iftar", it).apply() }, label = { Text("Iftar time") }, singleLine = true)
+                Text(tx("Today's plan", "আজকের পরিকল্পনা"), fontWeight = FontWeight.Bold)
+                OutlinedTextField(suhoor, { suhoor = it; prefs.edit().putString("suhoor", it).apply() }, label = { Text(tx("Suhoor time", "সেহরির সময়")) }, singleLine = true)
+                OutlinedTextField(iftar, { iftar = it; prefs.edit().putString("iftar", it).apply() }, label = { Text(tx("Iftar time", "ইফতারের সময়")) }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Fast completed", Modifier.weight(1f))
+                    Text(tx("Fast completed", "রোজা সম্পন্ন"), Modifier.weight(1f))
                     Checkbox(fasting, { fasting = it; prefs.edit().putBoolean("fast_$today", it).apply() })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Taraweeh attended", Modifier.weight(1f))
+                    Text(tx("Taraweeh attended", "তারাবিহ আদায়"), Modifier.weight(1f))
                     Checkbox(taraweeh, { taraweeh = it; prefs.edit().putBoolean("taraweeh_$today", it).apply() })
                 }
             }
         }
-        Text("Your Ramadan records stay on this device. Use your local mosque timetable for Suhoor and Iftar. A fasting checkbox is a personal record, not a religious judgement.")
+        Text(tx("Your Ramadan records stay on this device. Use your local mosque timetable for Suhoor and Iftar. A fasting checkbox is a personal record, not a religious judgement.", "রমজানের তথ্য এই ডিভাইসেই সংরক্ষিত থাকে। সেহরি ও ইফতারের জন্য স্থানীয় মসজিদের সময়সূচি অনুসরণ করুন। রোজার চেকবক্সটি ব্যক্তিগত হিসাব, শরয়ি সিদ্ধান্ত নয়।"))
     }
 }
 
@@ -229,15 +229,15 @@ fun HijriCalendarScreen(modifier: Modifier = Modifier) {
     val h = civilHijri(now.get(Calendar.YEAR), now.get(Calendar.MONTH)+1, now.get(Calendar.DAY_OF_MONTH))
     val months = listOf("Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Sha'ban","Ramadan","Shawwal","Dhu al-Qi'dah","Dhu al-Hijjah")
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Islamic Calendar", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(tx("Islamic Calendar", "ইসলামি ক্যালেন্ডার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Card {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Estimated Hijri date", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tx("Estimated Hijri date", "আনুমানিক হিজরি তারিখ"), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("${h.third} ${months[(h.second-1).coerceIn(0,11)]} ${h.first} AH", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text(SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(now.time))
             }
         }
-        Text("This date uses the tabular Islamic civil calendar. It may differ from local moon sighting and the official calendar followed in your area. Confirm religious dates with your local authority.")
+        Text(tx("This date uses the tabular Islamic civil calendar. It may differ from local moon sighting and the official calendar followed in your area. Confirm religious dates with your local authority.", "এই তারিখ গাণিতিক ইসলামি নাগরিক ক্যালেন্ডার অনুযায়ী। স্থানীয় চাঁদ দেখা বা এলাকার সরকারি ক্যালেন্ডারের সঙ্গে পার্থক্য হতে পারে। ধর্মীয় তারিখ স্থানীয় কর্তৃপক্ষের সঙ্গে নিশ্চিত করুন।"))
     }
 }
 private fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
@@ -283,20 +283,20 @@ fun BackupScreen(modifier: Modifier = Modifier) {
         } catch (e: Exception) { message = "Restore failed: ${e.localizedMessage}" }
     }
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Backup & Restore", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(tx("Backup & Restore", "ব্যাকআপ ও পুনরুদ্ধার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = { create.launch("digital-muslim-backup.json") }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Export backup")
+            Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Export backup", "ব্যাকআপ এক্সপোর্ট করুন"))
         }
         OutlinedButton(onClick = { open.launch(arrayOf("application/json","text/json")) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text("Restore backup")
+            Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx("Restore backup", "ব্যাকআপ ফিরিয়ে আনুন"))
         }
         Text("Restore replaces the supported local app preferences. Keep a separate copy of important data. Backup files are not encrypted; store them securely. Quran, Hadith and Dua content is not included.")
     }
     if (pendingRestore != null) {
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            title = { Text("Replace local app data?") },
+            title = { Text(tx("Replace local app data?", "অ্যাপের স্থানীয় তথ্য প্রতিস্থাপন করবেন?")) },
             text = { Text("This backup is valid. Restoring it will replace supported settings and records on this device. Export a backup of current data first if you may need it.") },
             confirmButton = {
                 TextButton(onClick = {
