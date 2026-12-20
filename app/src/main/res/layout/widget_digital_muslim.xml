@@ -73,11 +73,11 @@
     <!-- Incoming prayer and live clock -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="54dp"
+        android:layout_height="60dp"
         android:layout_marginTop="2dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="5dp"
+        android:padding="3dp"
         android:background="@drawable/widget_inner">
         <LinearLayout
             android:layout_width="0dp"
@@ -110,11 +110,11 @@
                 android:textSize="9sp" />
         </LinearLayout>
         <LinearLayout
-            android:layout_width="88dp"
+            android:layout_width="54dp"
             android:layout_height="match_parent"
             android:orientation="vertical"
             android:gravity="center"
-            android:padding="4dp"
+            android:padding="3dp"
             android:background="@drawable/widget_clock_ring">
             <TextView
                 android:id="@+id/widget_clock"
@@ -122,7 +122,7 @@
                 android:layout_height="wrap_content"
                 android:text="00:00"
                 android:textColor="#FF64F2F1"
-                android:textSize="19sp"
+                android:textSize="16sp"
                 android:fontFamily="monospace"
                 android:textStyle="bold" />
             <TextView
@@ -131,7 +131,7 @@
                 android:layout_height="wrap_content"
                 android:text="--:--"
                 android:textColor="#FFFFC66E"
-                android:textSize="10sp"
+                android:textSize="9sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
