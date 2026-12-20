@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
@@ -476,7 +477,8 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             value = password, onValueChange = { password = it },
             label = { Text(tx("Backup password", "ব্যাকআপ পাসওয়ার্ড")) },
             supportingText = { Text(tx("Minimum 10 characters. The app does not save your password.", "কমপক্ষে ১০ অক্ষর। অ্যাপ আপনার পাসওয়ার্ড সংরক্ষণ করে না।")) },
-            singleLine = true
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation()
         )
         Button(onClick = { create.launch("digital-muslim-encrypted-backup.json") }, enabled = password.length >= 10, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Create encrypted backup", "এনক্রিপ্টেড ব্যাকআপ তৈরি করুন"))
