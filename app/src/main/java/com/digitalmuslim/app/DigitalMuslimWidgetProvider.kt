@@ -84,8 +84,8 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             val currentTime = SimpleDateFormat("hh:mm", Locale.getDefault()).format(now)
             val dateText = SimpleDateFormat("EEEE, dd MMMM", if (bn) Locale("bn", "IN") else Locale.getDefault()).format(now)
             val hijri = civilHijri(Calendar.getInstance().get(Calendar.YEAR), Calendar.getInstance().get(Calendar.MONTH) + 1, Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
-            val hijriMonths = listOf("Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Sha'ban","Ramadan","Shawwal","Dhu al-Qi'dah","Dhu al-Hijjah")
-            val hijriText = "${hijri.third} ${hijriMonths[(hijri.second - 1).coerceIn(0,11)]} ${hijri.first} AH"
+            val hijriMonths = if (bn) listOf("মুহাররম","সফর","রবিউল আউয়াল","রবিউস সানি","জমাদিউল উলা","জমাদিউস সানি","রজব","শাবান","রমজান","শাওয়াল","জিলকদ","জিলহজ") else listOf("Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Sha'ban","Ramadan","Shawwal","Dhu al-Qi'dah","Dhu al-Hijjah")
+            val hijriText = if (bn) "${hijri.third} ${hijriMonths[(hijri.second - 1).coerceIn(0,11)]} ${hijri.first} হিজরি" else "${hijri.third} ${hijriMonths[(hijri.second - 1).coerceIn(0,11)]} ${hijri.first} AH"
             val locName = prefs.getString("location_name", if (lat in 21.0..24.0 && lon in 87.0..90.0) "Jaynagar, West Bengal" else "Saved location")
                 ?: "Saved location"
             val views = RemoteViews(context.packageName, R.layout.widget_digital_muslim)
