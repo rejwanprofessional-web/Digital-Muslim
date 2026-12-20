@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -20,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -44,13 +46,15 @@ private val themeOptions = listOf(
     DmPalette("midnight", "Midnight Blue", Color(0xFF4F8BFF), Color(0xFF7CF7FF), Color(0xFF050B2C), Color(0xFF101A48), Color.White),
     DmPalette("forest", "Deep Forest", Color(0xFF65C7A5), Color(0xFFD0B56D), Color(0xFF071F1B), Color(0xFF10352D), Color(0xFFF1F8F4)),
     DmPalette("glass", "Liquid Glass", Color(0xFF8DEBFF), Color(0xFFFF65D9), Color(0xFF101A45), Color(0xAA263B78), Color.White, true),
-    DmPalette("light", "Soft Ivory", Color(0xFF315B52), Color(0xFFB28C4A), Color(0xFFFFFBF2), Color.White, Color(0xFF242424))
+    DmPalette("light", "Soft Ivory", Color(0xFF315B52), Color(0xFFB28C4A), Color(0xFFFFFBF2), Color.White, Color(0xFF242424)),
+    DmPalette("ocean", "Ocean Teal", Color(0xFF007C91), Color(0xFF55DDE0), Color(0xFF061E2A), Color(0xFF103746), Color.White),
+    DmPalette("rose", "Neon Rose", Color(0xFFFF6BBA), Color(0xFF8DEBFF), Color(0xFF24102F), Color(0xFF3A1B49), Color.White)
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { DigitalMuslimApp() }
+        window.statusBarColor = android.graphics.Color.rgb(5, 11, 44)\n        window.navigationBarColor = android.graphics.Color.rgb(5, 11, 44)\n        setContent { DigitalMuslimApp() }
     }
 }
 
@@ -176,7 +180,7 @@ private fun AppearanceScreen(
                             "glass" -> "Translucent, layered glass-inspired surfaces"
                             "midnight" -> "Y2K navy, electric blue and cyber cyan"
                             "forest" -> "Deep green with muted gold accents"
-                            "light" -> "Soft ivory and understated green"
+                            "light" -> "Soft ivory and understated green"\n                            "ocean" -> "Deep ocean blue with bright teal highlights"\n                            "rose" -> "Dark plum with neon pink and cyan"
                             else -> "Original green and gold appearance"
                         }, color = option.onSurface.copy(alpha = .68f), fontSize = 11.sp)
                     }
@@ -202,7 +206,7 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
             Column(Modifier.padding(20.dp)) {
                 Text("ASSALAMU ALAIKUM", color = DmColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text("Make every day more mindful.", color = DmColors.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("Make every day more mindful.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text("Your Islamic tools, thoughtfully organised.", color = Color.White.copy(alpha = .82f), fontSize = 13.sp)
             }
@@ -529,30 +533,112 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
 private fun TasbihScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE) }
-    var count by remember { mutableIntStateOf(prefs.getInt("count", 0)) }
-    var target by remember { mutableIntStateOf(prefs.getInt("target", 100)) }
-    Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Tasbih Counter", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text("Target: $target", color = Color.Gray)
-        Box(Modifier.size(220.dp).background(Color.White, RoundedCornerShape(110.dp)).clickable {
-            count += 1
-            prefs.edit().putInt("count", count).apply()
-        }, contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(count.toString(), fontSize = 52.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-                Text("TAP TO COUNT", fontSize = 11.sp, color = Color.Gray)
+    val dhikrOptions = listOf("SubhanAllah", "Alhamdulillah", "Allahu Akbar", "Astaghfirullah", "Salawat")
+    var dhikr by remember { mutableStateOf(prefs.getString("selected_dhikr", "SubhanAllah") ?: "SubhanAllah") }
+    var count by remember(dhikr) { mutableIntStateOf(prefs.getInt("count_$dhikr", 0)) }
+    var target by remember { mutableIntStateOf(prefs.getInt("target", 33)) }
+    var showReset by remember { mutableStateOf(false) }
+    val progress = (count.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+    Column(
+        modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text("Digital Tasbih", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+        Text("Select a dhikr", color = DmColors.onSurface.copy(alpha = .7f), fontSize = 13.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            dhikrOptions.chunked(3).forEach { group ->
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+                    group.forEach { item ->
+                        FilterChip(
+                            selected = dhikr == item,
+                            onClick = {
+                                dhikr = item
+                                prefs.edit().putString("selected_dhikr", item).apply()
+                            },
+                            label = { Text(item, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
+            shape = RoundedCornerShape(26.dp),
+            border = if (DmColors.isGlass) androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .5f)) else null
+        ) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(dhikr, color = DmColors.accent, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(236.dp)) {
+                    CircularProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxSize(),
+                        strokeWidth = 9.dp,
+                        color = DmColors.accent,
+                        trackColor = DmColors.primary.copy(alpha = .15f)
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(count.toString(), fontSize = 56.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+                        Text("OF $target", fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .65f))
+                    }
+                }
+                Button(
+                    onClick = {
+                        count += 1
+                        prefs.edit().putInt("count_$dhikr", count).putInt("count", count).apply()
+                        if (count == target) Toast.makeText(context, "Target completed", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("COUNT", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(33, 100, 200).forEach { value ->
+                        FilterChip(
+                            selected = target == value,
+                            onClick = {
+                                target = value
+                                prefs.edit().putInt("target", value).apply()
+                            },
+                            label = { Text(value.toString()) }
+                        )
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showReset = true }, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Reset this dhikr")
+            }
             OutlinedButton(onClick = {
                 count = 0
-                prefs.edit().putInt("count", 0).apply()
-            }) { Text("Reset") }
-            OutlinedButton(onClick = {
-                target = if (target == 33) 100 else 33
-                prefs.edit().putInt("target", target).apply()
-            }) { Text("Target: $target") }
+                prefs.edit().putInt("count_$dhikr", 0).putInt("count", 0).apply()
+            }, modifier = Modifier.weight(1f)) { Text("Start over") }
         }
-        Text("Your count is saved locally on this device.", color = Color.Gray, fontSize = 12.sp)
+        Text("Each dhikr has its own saved count. All records remain on this device.",
+            color = DmColors.onSurface.copy(alpha = .65f), fontSize = 12.sp)
+    }
+    if (showReset) {
+        AlertDialog(
+            onDismissRequest = { showReset = false },
+            title = { Text("Reset $dhikr?") },
+            text = { Text("The saved count for this dhikr will be set to zero.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    count = 0
+                    prefs.edit().putInt("count_$dhikr", 0).putInt("count", 0).apply()
+                    showReset = false
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { showReset = false }) { Text("Cancel") } }
+        )
     }
 }
