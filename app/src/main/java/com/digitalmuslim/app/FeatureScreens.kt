@@ -24,6 +24,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
+import android.util.Base64
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
@@ -281,56 +288,129 @@ private fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
     return Triple(y, m.coerceIn(1,12), d.coerceIn(1,30))
 }
 
+private const val BACKUP_ITERATIONS = 180000
+
+private fun deriveBackupKey(password: String, salt: ByteArray, iterations: Int = BACKUP_ITERATIONS): ByteArray {
+    val spec = PBEKeySpec(password.toCharArray(), salt, iterations, 256)
+    return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded }
+    finally { spec.clearPassword() }
+}
+
+private fun encryptBackup(plain: ByteArray, password: String): JSONObject {
+    val random = SecureRandom()
+    val salt = ByteArray(16).also(random::nextBytes)
+    val nonce = ByteArray(12).also(random::nextBytes)
+    val key = deriveBackupKey(password, salt)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+    val encrypted = cipher.doFinal(plain)
+    return JSONObject()
+        .put("app", "Digital Muslim")
+        .put("backup_version", 2)
+        .put("encrypted", true)
+        .put("kdf", "PBKDF2WithHmacSHA1")
+        .put("iterations", BACKUP_ITERATIONS)
+        .put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+        .put("nonce", Base64.encodeToString(nonce, Base64.NO_WRAP))
+        .put("ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+}
+
+private fun decryptBackup(envelope: JSONObject, password: String): JSONObject {
+    require(envelope.optString("app") == "Digital Muslim") { "Not a Digital Muslim backup" }
+    require(envelope.optInt("backup_version") == 2 && envelope.optBoolean("encrypted")) { "Unsupported or unencrypted backup file" }
+    require(envelope.optString("kdf") == "PBKDF2WithHmacSHA1") { "Unsupported backup encryption" }
+    val iterations = envelope.optInt("iterations")
+    require(iterations in 100000..500000) { "Invalid backup encryption parameters" }
+    val salt = Base64.decode(envelope.getString("salt"), Base64.NO_WRAP)
+    val nonce = Base64.decode(envelope.getString("nonce"), Base64.NO_WRAP)
+    val ciphertext = Base64.decode(envelope.getString("ciphertext"), Base64.NO_WRAP)
+    require(salt.size == 16 && nonce.size == 12 && ciphertext.size >= 16) { "Damaged backup file" }
+    val key = deriveBackupKey(password, salt, iterations)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+    return JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+}
+
 @Composable
 fun BackupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var message by remember { mutableStateOf("Create a local backup of appearance, prayer tracker, Tasbih and location settings.") }
+    var password by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("Set a strong password. The backup is encrypted before export.") }
     var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
+    val dataStores = listOf("appearance", "prayer_tracker", "tasbih", "prayer_location")
+
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
+            require(password.length >= 10) { "Use a password with at least 10 characters" }
             val root = JSONObject()
-            listOf("appearance","prayer_tracker","tasbih","prayer_location").forEach { name ->
+            dataStores.forEach { name ->
                 val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
                 val obj = JSONObject()
-                prefs.all.forEach { (k,v) -> obj.put(k, v) }
+                prefs.all.forEach { (key, value) -> obj.put(key, value) }
                 root.put(name, obj)
             }
             root.put("app", "Digital Muslim")
-            root.put("backup_version", 1)
-            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(root.toString(2)) }
-            message = "Backup exported successfully."
-        } catch (e: Exception) { message = "Backup failed: ${e.localizedMessage}" }
+            root.put("data_version", 1)
+            root.put("created_at", System.currentTimeMillis())
+            val envelope = encryptBackup(root.toString().toByteArray(Charsets.UTF_8), password)
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(envelope.toString(2)) }
+                ?: error("Cannot write selected file")
+            message = "Encrypted backup exported. Keep the password safe; it cannot be recovered."
+        } catch (e: Exception) {
+            message = "Backup failed: \${e.localizedMessage ?: "Unknown error"}"
+        }
     }
+
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
-            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot read file")
-            val root = JSONObject(raw)
-            require(root.optString("app") == "Digital Muslim" && root.optInt("backup_version") == 1) { "Unsupported backup file" }
+            require(password.isNotBlank()) { "Enter the backup password first" }
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                ?: error("Cannot read selected file")
+            val root = decryptBackup(JSONObject(raw), password)
+            require(root.optString("app") == "Digital Muslim") { "Backup content is invalid" }
+            require(root.optInt("data_version") == 1) { "Unsupported backup data version" }
+            require(dataStores.any { root.has(it) }) { "No supported app data found" }
             pendingRestore = root
-            message = "Backup validated. Review the confirmation before replacing local app data."
-        } catch (e: Exception) { message = "Restore failed: ${e.localizedMessage}" }
+            message = "Password accepted and backup integrity verified. Confirm before restoring."
+        } catch (e: Exception) {
+            message = if (e is javax.crypto.AEADBadTagException) "Wrong password or damaged backup file."
+                else "Restore validation failed: \${e.localizedMessage ?: "Unknown error"}"
+        }
     }
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tx("Backup & Restore", "ব্যাকআপ ও পুনরুদ্ধার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(tx("Encrypted Backup & Restore", "এনক্রিপ্টেড ব্যাকআপ ও পুনরুদ্ধার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = { create.launch("digital-muslim-backup.json") }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Export backup", "ব্যাকআপ এক্সপোর্ট করুন"))
+        OutlinedTextField(
+            value = password, onValueChange = { password = it },
+            label = { Text(tx("Backup password", "ব্যাকআপ পাসওয়ার্ড")) },
+            supportingText = { Text(tx("Minimum 10 characters. The app does not save your password.", "কমপক্ষে ১০ অক্ষর। অ্যাপ আপনার পাসওয়ার্ড সংরক্ষণ করে না।")) },
+            singleLine = true
+        )
+        Button(onClick = { create.launch("digital-muslim-encrypted-backup.json") }, enabled = password.length >= 10, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Create encrypted backup", "এনক্রিপ্টেড ব্যাকআপ তৈরি করুন"))
         }
-        OutlinedButton(onClick = { open.launch(arrayOf("application/json","text/json")) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx("Restore backup", "ব্যাকআপ ফিরিয়ে আনুন"))
+        OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/json")) }, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx("Restore encrypted backup", "এনক্রিপ্টেড ব্যাকআপ ফিরিয়ে আনুন"))
         }
-        Text("Restore replaces the supported local app preferences. Keep a separate copy of important data. Backup files are not encrypted; store them securely. Quran, Hadith and Dua content is not included.")
+        Text(
+            tx(
+                "Uses PBKDF2 key derivation and AES-256-GCM authenticated encryption. If you forget the password, the backup cannot be opened. Restore replaces appearance, prayer tracker, Tasbih and saved location settings. Ramadan tracker and Quran/Hadith/Dua modules are excluded.",
+                "PBKDF2 key derivation এবং AES-256-GCM এনক্রিপশন ব্যবহার করা হয়। পাসওয়ার্ড ভুলে গেলে ব্যাকআপ খোলা যাবে না। Restore করলে থিম, নামাজের হিসাব, তাসবিহ ও সংরক্ষিত অবস্থানের সেটিংস প্রতিস্থাপিত হবে। রমজান ট্র্যাকার এবং কুরআন/হাদীস/দোয়ার মডিউল অন্তর্ভুক্ত নয়।"
+            ), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+        )
     }
+
     if (pendingRestore != null) {
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            title = { Text(tx("Replace local app data?", "অ্যাপের স্থানীয় তথ্য প্রতিস্থাপন করবেন?")) },
-            text = { Text("This backup is valid. Restoring it will replace supported settings and records on this device. Export a backup of current data first if you may need it.") },
+            title = { Text(tx("Restore this backup?", "এই ব্যাকআপ ফিরিয়ে আনবেন?")) },
+            text = { Text(tx("Current supported local data will be replaced. Export a fresh backup of the current device first if you may need to roll back.", "বর্তমান সমর্থিত স্থানীয় তথ্য প্রতিস্থাপিত হবে। প্রয়োজনে আগের অবস্থায় ফিরতে চাইলে আগে বর্তমান ডিভাইসের ব্যাকআপ তৈরি করুন।")) },
             confirmButton = {
                 TextButton(onClick = {
                     val root = pendingRestore
                     if (root != null) {
-                        listOf("appearance","prayer_tracker","tasbih","prayer_location").forEach { name ->
+                        dataStores.forEach { name ->
                             val obj = root.optJSONObject(name) ?: return@forEach
                             val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
                             obj.keys().forEach { key ->
@@ -342,14 +422,14 @@ fun BackupScreen(modifier: Modifier = Modifier) {
                                     is String -> editor.putString(key, value)
                                 }
                             }
-                            editor.apply()
+                            editor.commit()
                         }
-                        message = "Backup restored. Reopen the relevant screen to refresh its values."
+                        message = "Encrypted backup restored. Reopen screens to refresh their values."
                     }
                     pendingRestore = null
-                }) { Text("Replace data") }
+                }) { Text(tx("Restore data", "তথ্য ফিরিয়ে আনুন")) }
             },
-            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text(tx("Cancel", "বাতিল")) } }
         )
     }
 }
