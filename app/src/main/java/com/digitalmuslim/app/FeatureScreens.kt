@@ -342,7 +342,7 @@ fun HijriCalendarScreen(modifier: Modifier = Modifier) {
         Text(tx("This date uses the tabular Islamic civil calendar. It may differ from local moon sighting and the official calendar followed in your area. Confirm religious dates with your local authority.", "এই তারিখ গাণিতিক ইসলামি নাগরিক ক্যালেন্ডার অনুযায়ী। স্থানীয় চাঁদ দেখা বা এলাকার সরকারি ক্যালেন্ডারের সঙ্গে পার্থক্য হতে পারে। ধর্মীয় তারিখ স্থানীয় কর্তৃপক্ষের সঙ্গে নিশ্চিত করুন।"))
     }
 }
-private fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
+internal fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
     val jd = (367*year - (7*(year + (month+9)/12))/4 + (275*month)/9 + day + 1721014)
     val l = jd - 1948440 + 10632
     val n = (l - 1) / 10631
