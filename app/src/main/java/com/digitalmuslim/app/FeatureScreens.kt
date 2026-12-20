@@ -256,7 +256,8 @@ private fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
 @Composable
 fun BackupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var message by remember { mutableStateOf("Create a local backup of appearance, prayer tracker, Tasbih, Ramadan and location settings.") }\n    var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
+    var message by remember { mutableStateOf("Create a local backup of appearance, prayer tracker, Tasbih, Ramadan and location settings.") }
+    var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
             val root = JSONObject()
