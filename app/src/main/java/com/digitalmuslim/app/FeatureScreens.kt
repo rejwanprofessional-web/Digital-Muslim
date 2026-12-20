@@ -415,7 +415,7 @@ fun BackupScreen(modifier: Modifier = Modifier) {
                 ?: error("Cannot write selected file")
             message = "Encrypted backup exported. Keep the password safe; it cannot be recovered."
         } catch (e: Exception) {
-            message = "Backup failed: \${e.localizedMessage ?: "Unknown error"}"
+            message = "Backup failed: ${e.localizedMessage ?: "Unknown error"}"
         }
     }
 
@@ -432,7 +432,7 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             message = "Password accepted and backup integrity verified. Confirm before restoring."
         } catch (e: Exception) {
             message = if (e is javax.crypto.AEADBadTagException) "Wrong password or damaged backup file."
-                else "Restore validation failed: \${e.localizedMessage ?: "Unknown error"}"
+                else "Restore validation failed: ${e.localizedMessage ?: "Unknown error"}"
         }
     }
 
