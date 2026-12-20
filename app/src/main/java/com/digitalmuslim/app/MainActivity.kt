@@ -144,6 +144,13 @@ private fun DigitalMuslimApp() {
                 "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
                 "Tasbih" -> TasbihScreen(Modifier.padding(padding))
                 "Zakat" -> ZakatCalculatorScreen(Modifier.padding(padding))
+                "Prayer Times" -> PrayerTimesScreen(Modifier.padding(padding))
+                "Qibla" -> QiblaScreen(Modifier.padding(padding))
+                "Weather" -> WeatherScreen(Modifier.padding(padding))
+                "Ramadan" -> RamadanScreen(Modifier.padding(padding))
+                "Hijri Calendar" -> HijriCalendarScreen(Modifier.padding(padding))
+                "Backup" -> BackupScreen(Modifier.padding(padding))
+                "Quran", "Hadith", "Duas & Adhkar" -> VerifiedContentInfoScreen(selected, Modifier.padding(padding))
                 else -> if (modules.any { it.title == selected }) {
                     ModulePlaceholder(selected, Modifier.padding(padding))
                 } else {
