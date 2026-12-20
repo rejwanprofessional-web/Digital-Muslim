@@ -16,6 +16,23 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            val keyStorePath = System.getenv("DM_KEYSTORE_PATH")
+            if (!keyStorePath.isNullOrBlank()) storeFile = file(keyStorePath)
+            storePassword = System.getenv("DM_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("DM_KEY_ALIAS")
+            keyPassword = System.getenv("DM_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
