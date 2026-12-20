@@ -112,17 +112,18 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                 val done = trackerPrefs.getBoolean("${todayKey}_${prayer}", false)
                 "${if (done) "✓" else "○"} ${prayerName(prayer, bn)}"
             }
-            val ringDrawables = intArrayOf(
-                R.drawable.widget_prayer_ring_0,
-                R.drawable.widget_prayer_ring_1,
-                R.drawable.widget_prayer_ring_2,
-                R.drawable.widget_prayer_ring_3,
-                R.drawable.widget_prayer_ring_4,
-                R.drawable.widget_prayer_ring_5
+            val ringDotIds = intArrayOf(
+                R.id.widget_ring_dot_1,
+                R.id.widget_ring_dot_2,
+                R.id.widget_ring_dot_3,
+                R.id.widget_ring_dot_4,
+                R.id.widget_ring_dot_5
             )
+            ringDotIds.forEachIndexed { index, viewId ->
+                views.setTextColor(viewId, if (index < completedCount) android.graphics.Color.rgb(101, 247, 255) else android.graphics.Color.rgb(69, 81, 109))
+            }
             val progressDigits = if (bn) "০১২৩৪৫৬৭৮৯" else "0123456789"
             fun localizedNumber(value: Int): String = value.toString().map { digit -> if (bn) progressDigits[digit.digitToInt()] else digit }.joinToString("")
-            views.setImageViewResource(R.id.widget_prayer_ring, ringDrawables[completedCount])
             views.setTextViewText(R.id.widget_ring_count, "${localizedNumber(completedCount)}/৫".let { if (bn) it else "${completedCount}/5" })
             views.setTextViewText(R.id.widget_ring_caption, if (bn) "সম্পন্ন" else "DONE")
             views.setTextViewText(R.id.widget_ring_status, if (bn) "আজকের অগ্রগতি ${localizedNumber(completedCount * 20)}%" else "TODAY'S PROGRESS ${completedCount * 20}%")
