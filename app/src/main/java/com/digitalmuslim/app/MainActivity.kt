@@ -653,6 +653,7 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun TasbihScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val targetCompletedMessage = if (LocalDmLanguage.current == "bn") "লক্ষ্যমাত্রা পূর্ণ হয়েছে" else "Target completed"
     val prefs = remember { context.getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE) }
     val dhikrOptions = listOf("SubhanAllah", "Alhamdulillah", "Allahu Akbar", "Astaghfirullah", "Salawat")
     var dhikr by remember { mutableStateOf(prefs.getString("selected_dhikr", "SubhanAllah") ?: "SubhanAllah") }
@@ -710,7 +711,7 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
                     onClick = {
                         count += 1
                         prefs.edit().putInt("count_$dhikr", count).putInt("count", count).apply()
-                        if (count == target) Toast.makeText(context, tx("Target completed", "লক্ষ্যমাত্রা পূর্ণ হয়েছে"), Toast.LENGTH_SHORT).show()
+                        if (count == target) Toast.makeText(context, targetCompletedMessage, Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth().height(58.dp),
                     shape = RoundedCornerShape(18.dp)
