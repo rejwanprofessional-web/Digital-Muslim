@@ -406,11 +406,6 @@ private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick
 
 @Composable
 private fun SupportScreen(modifier: Modifier = Modifier) {
-    val clipboard = LocalClipboardManager.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val upiId = "8101531164@axisbank"
-    val copiedMessage = tx("UPI ID copied", "UPI ID কপি হয়েছে")
-    val noUpiMessage = tx("No UPI app found", "কোনও UPI অ্যাপ পাওয়া যায়নি")
     Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tx("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন"), fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
         Text(tx("If you find this project useful, consider supporting its development. Your contribution will help us improve and expand Digital Muslim.",
@@ -421,25 +416,12 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                 Text(tx("Creator", "নির্মাতা"), color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp)
                 Text("Mufti Rejwan Madini", color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 Spacer(Modifier.height(14.dp))
-                Text("UPI ID", color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp)
-                Text(upiId, color = DmColors.primary, fontWeight = FontWeight.Medium, fontSize = 16.sp)
-                OutlinedButton(onClick = {
-                    clipboard.setText(AnnotatedString(upiId))
-                    Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tx("Copy UPI ID", "UPI ID কপি করুন"))
-                }
-                Button(onClick = {
-                    val uri = android.net.Uri.parse("upi://pay?pa=$upiId&pn=REZ&tn=Support%20Digital%20Muslim&cu=INR")
-                    val intent = Intent(Intent.ACTION_VIEW, uri)
-                    if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
-                    else Toast.makeText(context, noUpiMessage, Toast.LENGTH_LONG).show()
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Outlined.FavoriteBorder, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tx("Support via UPI", "UPI-এর মাধ্যমে সহায়তা করুন"))
-                }
+                Text(tx("UPI payment details will be added after verification.", "UPI-এর পেমেন্টের তথ্য যাচাই করে পরে যুক্ত করা হবে।"),
+                    color = DmColors.onSurface.copy(alpha=.72f), fontSize = 13.sp)
             }
         }
-        Text(tx("Contributions are voluntary. The app is free to use.", "সহায়তা সম্পূর্ণ স্বেচ্ছামূলক। অ্যাপটি ব্যবহার করতে কোনও অর্থ দিতে হয় না।"), color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp)
+        Text(tx("Contributions are voluntary. The app is free to use.", "সহায়তা সম্পূর্ণ স্বেচ্ছামূলক। অ্যাপটি ব্যবহার করতে কোনও অর্থ দিতে হয় না."),
+            color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         Text("Digital Muslim • 0.1.0", color = DmColors.onSurface.copy(alpha=.45f), fontSize = 11.sp)
     }
