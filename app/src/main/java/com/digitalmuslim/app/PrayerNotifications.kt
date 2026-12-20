@@ -48,8 +48,10 @@ object PrayerNotificationScheduler {
         for (offset in 0..1) {
             val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
             val values = calculatePrayerTimes(day.time, lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0, highLatitudeRule)
-            for ((name, value) in values) {
-                if (name !in prayers || value == "N/A") continue
+            for ((name, rawValue) in values) {
+                if (name !in prayers || rawValue == "N/A") continue
+                val key = when { name == "Fajr" -> "fajr"; name == "Dhuhr" -> "dhuhr"; name.startsWith("Asr") -> "asr"; name == "Maghrib" -> "maghrib"; name == "Isha" -> "isha"; else -> "" }
+                val value = adjustPrayerTime(rawValue, location.getInt("offset_$key", 0))
                 val parsed = SimpleDateFormat("hh:mm a", Locale.US).parse(value) ?: continue
                 val at = Calendar.getInstance().apply {
                     time = day.time
