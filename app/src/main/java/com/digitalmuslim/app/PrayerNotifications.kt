@@ -35,6 +35,7 @@ object PrayerNotificationScheduler {
         val lon = (location.getString("lon", "88.42") ?: "88.42").toDoubleOrNull() ?: 88.42
         val method = location.getString("method", "MWL") ?: "MWL"
         val hanafi = location.getBoolean("hanafi", true)
+        val highLatitudeRule = location.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED"
         val angles = when (method) {
             "ISNA" -> 15.0 to 15.0
             "EGYPT" -> 19.5 to 17.5
@@ -46,7 +47,7 @@ object PrayerNotificationScheduler {
         var next: Pair<String, Long>? = null
         for (offset in 0..1) {
             val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
-            val values = calculatePrayerTimes(day.time, lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0)
+            val values = calculatePrayerTimes(day.time, lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0, highLatitudeRule)
             for ((name, value) in values) {
                 if (name !in prayers || value == "N/A") continue
                 val parsed = SimpleDateFormat("hh:mm a", Locale.US).parse(value) ?: continue
