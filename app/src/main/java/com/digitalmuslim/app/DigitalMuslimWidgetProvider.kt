@@ -47,6 +47,45 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
     companion object {
         fun refresh(context: Context, manager: AppWidgetManager, ids: IntArray) {
             if (ids.isEmpty()) return
+
+            // Render a safe, visible first frame before any calculations or network work.
+            // If later calculation fails, the widget still has meaningful content.
+            val views = RemoteViews(context.packageName, R.layout.widget_digital_muslim)
+            val initialBn = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+                .getString("language", "bn") == "bn"
+            views.setTextViewText(R.id.widget_hijri, if (initialBn) "ডিজিটাল মুসলিম" else "DIGITAL MUSLIM")
+            views.setTextViewText(R.id.widget_date, SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date()))
+            views.setTextViewText(R.id.widget_location, if (initialBn) "অবস্থান" else "LOCATION")
+            views.setTextViewText(R.id.widget_clock, SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
+            views.setTextViewText(R.id.widget_next_title, if (initialBn) "নামাজের সময়" else "PRAYER TIMES")
+            views.setTextViewText(R.id.widget_next_name, if (initialBn) "লোড হচ্ছে" else "Loading")
+            views.setTextViewText(R.id.widget_next_time, "--:--")
+            views.setTextViewText(R.id.widget_countdown, if (initialBn) "অনুগ্রহ করে অপেক্ষা করুন" else "Please wait")
+            views.setTextViewText(R.id.widget_ring_count, if (initialBn) "০/৫" else "0/5")
+            views.setTextViewText(R.id.widget_ring_caption, if (initialBn) "সম্পন্ন" else "DONE")
+            views.setTextViewText(R.id.widget_ring_status, if (initialBn) "আজকের অগ্রগতি" else "TODAY'S PROGRESS")
+            views.setTextViewText(R.id.widget_tracker, if (initialBn) "○ ফজর  ○ যোহর  ○ আসর  ○ মাগরিব  ○ ইশা" else "○ Fajr  ○ Dhuhr  ○ Asr  ○ Maghrib  ○ Isha")
+            views.setTextViewText(R.id.widget_tahajjud_label, if (initialBn) "তাহাজ্জুদের শেষ সময়" else "TAHAJJUD ENDS")
+            views.setTextViewText(R.id.widget_tahajjud_time, "--:--")
+            views.setTextViewText(R.id.widget_sunrise_label, if (initialBn) "সূর্যোদয়" else "SUNRISE")
+            views.setTextViewText(R.id.widget_sunrise, "--:--")
+            views.setTextViewText(R.id.widget_weather, if (initialBn) "আবহাওয়া" else "WEATHER")
+            val initialPrayerIds = intArrayOf(R.id.widget_fajr, R.id.widget_dhuhr, R.id.widget_asr, R.id.widget_maghrib, R.id.widget_isha)
+            initialPrayerIds.forEach { views.setTextViewText(it, "--:--") }
+            val initialPrayerLabels = listOf(
+                R.id.widget_fajr_label to if (initialBn) "ফজর" else "FAJR",
+                R.id.widget_dhuhr_label to if (initialBn) "যোহর" else "DHUHR",
+                R.id.widget_asr_label to if (initialBn) "আসর" else "ASR",
+                R.id.widget_maghrib_label to if (initialBn) "মাগরিব" else "MAGHRIB",
+                R.id.widget_isha_label to if (initialBn) "ইশা" else "ISHA"
+            )
+            initialPrayerLabels.forEach { (id, label) -> views.setTextViewText(id, label) }
+            val launchIntent = Intent(context, MainActivity::class.java)
+            val launchPi = android.app.PendingIntent.getActivity(context, 7100, launchIntent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            views.setOnClickPendingIntent(R.id.widget_root, launchPi)
+            ids.forEach { manager.updateAppWidget(it, views) }
+
             val prefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
             val lat = (prefs.getString("lat", "22.19") ?: "22.19").toDoubleOrNull() ?: 22.19
             val lon = (prefs.getString("lon", "88.42") ?: "88.42").toDoubleOrNull() ?: 88.42
@@ -100,7 +139,6 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             val hijriText = if (bn) "${hijri.third} ${hijriMonths[(hijri.second - 1).coerceIn(0,11)]} ${hijri.first} হিজরি" else "${hijri.third} ${hijriMonths[(hijri.second - 1).coerceIn(0,11)]} ${hijri.first} AH"
             val locName = prefs.getString("location_name", if (lat in 21.0..24.0 && lon in 87.0..90.0) "Jaynagar, West Bengal" else "Saved location")
                 ?: "Saved location"
-            val views = RemoteViews(context.packageName, R.layout.widget_digital_muslim)
             views.setTextViewText(R.id.widget_hijri, hijriText)
             views.setTextViewText(R.id.widget_date, dateText)
             views.setTextViewText(R.id.widget_location, locName)
