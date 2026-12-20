@@ -121,6 +121,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             }
             val sunrise = rawTimes.firstOrNull { it.first == "Sunrise" }?.second ?: "--:--"
             views.setTextViewText(R.id.widget_sunrise, sunrise)
+            views.setTextViewText(R.id.widget_sunrise_label, if (bn) "সূর্যোদয়" else "SUNRISE")
             views.setTextViewText(R.id.widget_weather, if (bn) "আবহাওয়া লোড হচ্ছে…" else "Weather loading…")
             val launch = Intent(context, MainActivity::class.java)
                 .putExtra("open_screen", "Prayer Times")
