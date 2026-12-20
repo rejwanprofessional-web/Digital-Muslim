@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -40,16 +42,17 @@ private data class DmPalette(
     else lightColorScheme(primary = primary, secondary = accent, background = background, surface = surface, onSurface = onSurface)
 }
 private val LocalDmPalette = androidx.compose.runtime.staticCompositionLocalOf {
-    DmPalette("light", "Classic Ivory", Color(0xFF174C3C), Color(0xFFB49A62), Color(0xFFF7F6F1), Color.White, Color(0xFF242A26))
+    DmPalette("light", "Orix Violet", Color(0xFF443B69), Color(0xFFF0C77F), Color(0xFFF2F0E8), Color(0xFFFFFFFF), Color(0xFF29253D))
 }
+private val KalpurushFont = FontFamily(Font(R.font.kalpurush, FontWeight.Normal))
 private val DmColors: DmPalette @Composable get() = LocalDmPalette.current
 val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
 @Composable fun tx(english: String, bangla: String): String =
     if (LocalDmLanguage.current == "bn") bangla else english
 
 private val themeOptions = listOf(
-    DmPalette("light", "Classic Ivory", Color(0xFF174C3C), Color(0xFFB49A62), Color(0xFFF7F6F1), Color.White, Color(0xFF242A26)),
-    DmPalette("dark", "Deep Green", Color(0xFFB7CDBF), Color(0xFFC8AD70), Color(0xFF101B17), Color(0xFF1A2922), Color(0xFFE8EEE9))
+    DmPalette("light", "Orix Violet", Color(0xFF443B69), Color(0xFFF0C77F), Color(0xFFF2F0E8), Color(0xFFFFFFFF), Color(0xFF29253D)),
+    DmPalette("dark", "Midnight Violet", Color(0xFFE2D5F5), Color(0xFFF0C77F), Color(0xFF211E35), Color(0xFF302B4D), Color(0xFFF3EFFA))
 )
 
 class MainActivity : ComponentActivity() {
@@ -135,7 +138,7 @@ private fun DigitalMuslimApp() {
         AppModule("Prayer Alerts", "", Icons.Outlined.NotificationsActive, "tools"),
         AppModule("Backup", "", Icons.Outlined.Backup, "tools")
     )
-    MaterialTheme(colorScheme = palette.scheme()) {
+    MaterialTheme(colorScheme = palette.scheme(), typography = Typography(defaultFontFamily = if (language == "bn") KalpurushFont else FontFamily.Default)) {
         androidx.compose.runtime.CompositionLocalProvider(LocalDmPalette provides palette, LocalDmLanguage provides language) {
             Scaffold(
                 containerColor = DmColors.background,
@@ -144,7 +147,7 @@ private fun DigitalMuslimApp() {
                         title = {
                             Column {
                                 Text("Digital Muslim", fontWeight = FontWeight.SemiBold, color = DmColors.primary, fontSize = 20.sp)
-                                Text(tx("A simpler companion for worship", "ইবাদতের সহজ সঙ্গী"), fontSize = 11.sp, color = DmColors.onSurface.copy(alpha = .62f))
+                                Text(tx("A simpler companion for worship", "ইবাদতের সহজ সঙ্গী"), fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .72f))
                             }
                         },
                         actions = {
@@ -247,7 +250,7 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = DmColors.primary), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(colors = CardDefaults.cardColors(containerColor = DmColors.primary), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(tx("Prayer times", "নামাজের সময়"), color = Color.White.copy(alpha=.78f), fontSize = 12.sp)
