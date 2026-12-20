@@ -47,6 +47,7 @@ private const val DEFAULT_LON = 88.42
 fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE) }
+    val bn = LocalDmLanguage.current == "bn"
     var latText by remember { mutableStateOf(prefs.getString("lat", DEFAULT_LAT.toString()) ?: DEFAULT_LAT.toString()) }
     var lonText by remember { mutableStateOf(prefs.getString("lon", DEFAULT_LON.toString()) ?: DEFAULT_LON.toString()) }
     var method by remember { mutableStateOf(prefs.getString("method", "MWL") ?: "MWL") }
@@ -78,7 +79,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 adjustedTimes.forEach { (name, value) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(name, fontWeight = FontWeight.SemiBold)
+                        Text(if (!bn) name else when (name) { "Fajr" -> "ফজর"; "Sunrise" -> "সূর্যোদয়"; "Dhuhr" -> "যোহর"; "Asr (Hanafi)" -> "আসর (হানাফি)"; "Asr (Standard)" -> "আসর (সাধারণ)"; "Maghrib" -> "মাগরিব"; "Isha" -> "ইশা"; else -> name }, fontWeight = FontWeight.SemiBold)
                         Text(value, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -89,9 +90,9 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
             OutlinedButton(onClick = { methodExpanded = true }) {
                 Text(when (method) {
                     "ISNA" -> "ISNA (15°)"
-                    "EGYPT" -> "Egyptian (19.5° / 17.5°)"
+                    "EGYPT" -> tx("Egyptian (19.5° / 17.5°)", "মিশরীয় (১৯.৫° / ১৭.৫°)")
                     "KARACHI" -> "Karachi (18° / 18°)"
-                    else -> "Muslim World League (18° / 17°)"
+                    else -> tx("Muslim World League (18° / 17°)", "মুসলিম ওয়ার্ল্ড লীগ (১৮° / ১৭°)")
                 })
             }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
@@ -120,18 +121,18 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         Box {
             OutlinedButton(onClick = { highLatitudeExpanded = true }) {
                 Text(when (highLatitudeRule) {
-                    "MIDDLE_OF_NIGHT" -> "Middle of night"
-                    "ONE_SEVENTH" -> "One-seventh"
-                    else -> "Angle-based"
+                    "MIDDLE_OF_NIGHT" -> tx("Middle of night", "অর্ধরাত্রি")
+                    "ONE_SEVENTH" -> tx("One-seventh", "এক-সপ্তমাংশ")
+                    else -> tx("Angle-based", "কোণের ভিত্তিতে")
                 })
             }
             DropdownMenu(expanded = highLatitudeExpanded, onDismissRequest = { highLatitudeExpanded = false }) {
                 listOf("ANGLE_BASED", "MIDDLE_OF_NIGHT", "ONE_SEVENTH").forEach { option ->
                     DropdownMenuItem(
                         text = { Text(when (option) {
-                            "MIDDLE_OF_NIGHT" -> "Middle of night"
-                            "ONE_SEVENTH" -> "One-seventh"
-                            else -> "Angle-based"
+                            "MIDDLE_OF_NIGHT" -> tx("Middle of night", "অর্ধরাত্রি")
+                            "ONE_SEVENTH" -> tx("One-seventh", "এক-সপ্তমাংশ")
+                            else -> tx("Angle-based", "কোণের ভিত্তিতে")
                         }) },
                         onClick = { highLatitudeRule = option; highLatitudeExpanded = false }
                     )
