@@ -108,7 +108,7 @@ private fun DigitalMuslimApp() {
             when (selected) {
                 "Support" -> SupportScreen(Modifier.padding(padding))
                 "Tools" -> ModuleGrid(modules, Modifier.padding(padding))
-                else -> HomeScreen(modules, Modifier.padding(padding), onModule = { selected = it })
+                else -> HomeScreen(modules, Modifier.padding(padding), onModule = { selected = "Tools" })
             }
         }
     }
@@ -149,6 +149,7 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
 
 @Composable
 private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -157,7 +158,7 @@ private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier) 
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(modules) { module -> ModuleCard(module) {
-            Toast.makeText(androidx.compose.ui.platform.LocalContext.current, "${module.title} will be added in a later development stage.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "${module.title} will be added in a later development stage.", Toast.LENGTH_SHORT).show()
         } }
     }
 }
