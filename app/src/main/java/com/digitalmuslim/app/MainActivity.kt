@@ -415,8 +415,8 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Prayer Tracker", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text("Your prayer records are saved locally on this device.", color = Color.Gray, fontSize = 13.sp)
+        Text(tx("Prayer Tracker", "নামাজের হিসাব"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+        Text(tx("Your prayer records are saved locally on this device.", "আপনার নামাজের হিসাব এই ডিভাইসেই সংরক্ষিত থাকে।"), color = Color.Gray, fontSize = 13.sp)
         Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(14.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -427,7 +427,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                     selectedDate = (selectedDate.clone() as java.util.Calendar).apply {
                         add(java.util.Calendar.DAY_OF_MONTH, -1)
                     }
-                }) { Text("‹ Previous") }
+                }) { Text(tx("‹ Previous", "‹ আগের দিন")) }
                 Text(dateLabel, color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 TextButton(
                     enabled = !selectedDate.after(today),
@@ -436,7 +436,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                             add(java.util.Calendar.DAY_OF_MONTH, 1)
                         }
                     }
-                ) { Text("Next ›") }
+                ) { Text(tx("Next ›", "পরের দিন ›")) }
             }
         }
         prayers.forEach { prayer ->
@@ -444,7 +444,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(prayer, modifier = Modifier.weight(1f), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
-                        Text("Prayed", color = Color.Gray, fontSize = 12.sp)
+                        Text(tx("Prayed", "আদায় হয়েছে"), color = Color.Gray, fontSize = 12.sp)
                         Checkbox(
                             checked = checked[prayer] == true,
                             enabled = isTodayOrPast,
@@ -455,7 +455,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Qaza completed", modifier = Modifier.weight(1f), color = Color.Gray, fontSize = 12.sp)
+                        Text(tx("Qaza completed", "কাযা আদায় হয়েছে"), modifier = Modifier.weight(1f), color = Color.Gray, fontSize = 12.sp)
                         Checkbox(
                             checked = qaza[prayer] == true,
                             enabled = isTodayOrPast,
@@ -472,14 +472,14 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
             color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(14.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Monthly progress", color = DmColors.primary, fontWeight = FontWeight.Bold)
+                Text(tx("Monthly progress", "মাসিক অগ্রগতি"), color = DmColors.primary, fontWeight = FontWeight.Bold)
                 Text("${monthCompleted} prayers marked as prayed • ${monthQaza} qaza marked completed",
                     color = Color.DarkGray, fontSize = 12.sp)
                 Text("Based on records saved in this app. This is a personal tracker, not a religious ruling.",
                     color = Color.Gray, fontSize = 11.sp)
             }
         }
-        Text("Personal note", color = DmColors.primary, fontWeight = FontWeight.SemiBold)
+        Text(tx("Personal note", "ব্যক্তিগত নোট"), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
             value = note,
             onValueChange = {
@@ -487,7 +487,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                 prefs.edit().putString("${dateKey}_note", it).apply()
             },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Add a note for this date") },
+            placeholder = { Text(tx("Add a note for this date", "এই তারিখের জন্য নোট লিখুন")) },
             minLines = 2,
             maxLines = 4
         )
@@ -503,7 +503,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                     }
                 }.apply()
             }
-        ) { Text("Reset this date's prayer records") }
+        ) { Text(tx("Reset this date's prayer records", "এই দিনের নামাজের হিসাব মুছুন")) }
     }
 }
 @Composable
@@ -533,10 +533,10 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
         modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Zakat Calculator", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text("Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.",
+        Text(tx("Zakat Calculator", "যাকাতের হিসাব"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+        Text(tx("Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.", "যাকাতযোগ্য সম্পদ ও প্রযোজ্য দায়ের বর্তমান মূল্য লিখুন। সব হিসাব ভারতীয় রুপিতে।"),
             color = Color.Gray, fontSize = 13.sp)
-        Text("Assets", color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(tx("Assets", "সম্পদ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         @Composable
         fun amountField(label: String, value: String, onValueChange: (String) -> Unit) {
             OutlinedTextField(
@@ -557,12 +557,12 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
         amountField("Business stock / trade inventory", business) { business = it }
         amountField("Eligible investments", investments) { investments = it }
         amountField("Money owed to you (receivables)", receivables) { receivables = it }
-        Text("Deductions and Nisab", color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(tx("Deductions and Nisab", "বাদ ও নিসাব"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         amountField("Eligible short-term liabilities", liabilities) { liabilities = it }
         amountField("Nisab threshold in INR (enter current value)", nisab) { nisab = it }
         Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Calculation summary", color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(tx("Calculation summary", "হিসাবের সারাংশ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("Total entered assets: ${currency.format(gross)}")
                 Text("Net zakatable amount: ${currency.format(net)}")
                 Text(if (threshold <= 0.0) "Enter a Nisab threshold to check eligibility."
@@ -570,7 +570,7 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
                     else "The entered amount is below the entered Nisab threshold.",
                     color = if (eligible) DmColors.primary else Color.DarkGray, fontWeight = FontWeight.SemiBold)
                 Divider()
-                Text("Estimated Zakat at 2.5%", color = Color.Gray, fontSize = 12.sp)
+                Text(tx("Estimated Zakat at 2.5%", "২.৫% হারে আনুমানিক যাকাত"), color = Color.Gray, fontSize = 12.sp)
                 Text(currency.format(zakat), color = DmColors.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -596,8 +596,8 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Digital Tasbih", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text("Select a dhikr", color = DmColors.onSurface.copy(alpha = .7f), fontSize = 13.sp)
+        Text(tx("Digital Tasbih", "ডিজিটাল তাসবিহ"), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+        Text(tx("Select a dhikr", "যিকির নির্বাচন করুন"), color = DmColors.onSurface.copy(alpha = .7f), fontSize = 13.sp)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             dhikrOptions.chunked(3).forEach { group ->
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
@@ -619,7 +619,7 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = DmColors.surface),
             shape = RoundedCornerShape(26.dp),
-            border = if (DmColors.isGlass) androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .5f)) else null
+            border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .08f))
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -668,7 +668,7 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
             OutlinedButton(onClick = { showReset = true }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Refresh, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text("Reset this dhikr")
+                Text(tx("Reset this dhikr", "এই যিকিরের গণনা রিসেট করুন"))
             }
             OutlinedButton(onClick = {
                 count = 0
