@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -126,6 +127,13 @@ private fun DigitalMuslimApp() {
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", "light") ?: "light") }
     var language by remember { mutableStateOf(prefs.getString("language", "bn") ?: "bn") }
     var selected by remember { mutableStateOf("Home") }
+    BackHandler(enabled = selected != "Home" && selected != "Worship" && selected != "Tools" && selected != "Support") {
+        selected = when (selected) {
+            "Appearance" -> "Home"
+            else -> "Home"
+        }
+    }
+    BackHandler(enabled = selected == "Appearance") { selected = "Home" }
     val palette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
     val modules = listOf(
         AppModule("Prayer Times", "", Icons.Outlined.Schedule, "worship"),
