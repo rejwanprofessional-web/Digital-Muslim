@@ -53,6 +53,8 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     var hanafi by remember { mutableStateOf(prefs.getBoolean("hanafi", true)) }
     var highLatitudeRule by remember { mutableStateOf(prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED") }
     var highLatitudeExpanded by remember { mutableStateOf(false) }
+    val offsetKeys = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+    var offsets by remember { mutableStateOf(offsetKeys.associateWith { prefs.getInt("offset_$it", 0).toString() }) }
     var methodExpanded by remember { mutableStateOf(false) }
     val lat = latText.toDoubleOrNull()?.takeIf { it in -89.0..89.0 } ?: DEFAULT_LAT
     val lon = lonText.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: DEFAULT_LON
@@ -65,12 +67,16 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val times = remember(lat, lon, method, hanafi, highLatitudeRule) {
         calculatePrayerTimes(Date(), lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0, highLatitudeRule)
     }
+    val adjustedTimes = times.map { (name, value) ->
+        val key = when { name == "Fajr" -> "fajr"; name == "Dhuhr" -> "dhuhr"; name.startsWith("Asr") -> "asr"; name == "Maghrib" -> "maghrib"; name == "Isha" -> "isha"; else -> "" }
+        name to adjustPrayerTime(value, offsets[key]?.toIntOrNull() ?: 0)
+    }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tx("Prayer Times", "নামাজের সময়"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                times.forEach { (name, value) ->
+                adjustedTimes.forEach { (name, value) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(name, fontWeight = FontWeight.SemiBold)
                         Text(value, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -132,16 +138,41 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        Text(tx("Manual minute adjustments", "মিনিট অনুযায়ী সময় সংশোধন"), fontWeight = FontWeight.Bold)
+        Text(tx("Use positive or negative minutes to match your trusted local timetable.", "স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মেলাতে ধনাত্মক বা ঋণাত্মক মিনিট লিখুন।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        listOf("fajr", "dhuhr", "asr", "maghrib", "isha").forEach { key ->
+            OutlinedTextField(
+                value = offsets[key] ?: "0",
+                onValueChange = { value -> offsets = offsets.toMutableMap().apply { put(key, value.filterIndexed { i, ch -> ch.isDigit() || (i == 0 && ch == '-') }) } },
+                label = { Text(when (key) {
+                    "fajr" -> tx("Fajr (minutes)", "ফজর (মিনিট)")
+                    "dhuhr" -> tx("Dhuhr (minutes)", "যোহর (মিনিট)")
+                    "asr" -> tx("Asr (minutes)", "আসর (মিনিট)")
+                    "maghrib" -> tx("Maghrib (minutes)", "মাগরিব (মিনিট)")
+                    else -> tx("Isha (minutes)", "ইশা (মিনিট)")
+                }) },
+                singleLine = true
+            )
+        }
         Text(tx("Location coordinates", "অবস্থানের স্থানাঙ্ক"), fontWeight = FontWeight.Bold)
         OutlinedTextField(latText, { latText = it }, label = { Text(tx("Latitude", "অক্ষাংশ")) }, singleLine = true)
         OutlinedTextField(lonText, { lonText = it }, label = { Text(tx("Longitude", "দ্রাঘিমাংশ")) }, singleLine = true)
         Button(onClick = {
             prefs.edit().putString("lat", latText).putString("lon", lonText)
-                .putString("method", method).putBoolean("hanafi", hanafi).putString("high_latitude_rule", highLatitudeRule).apply()
+                .putString("method", method).putBoolean("hanafi", hanafi).putString("high_latitude_rule", highLatitudeRule)
+                .also { editor -> offsetKeys.forEach { key -> editor.putInt("offset_$key", offsets[key]?.toIntOrNull() ?: 0) } }
+                .apply()
             PrayerNotificationScheduler.scheduleNext(context)
         }) { Text(tx("Save settings", "সেটিংস সংরক্ষণ করুন")) }
-        Text(tx("Default location: Jaynagar area, West Bengal. These are calculated estimates, not an official mosque timetable. High-latitude fallback rules, elevation and manual minute adjustments are not yet implemented. Verify timings against a trusted local timetable before relying on them for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এগুলি গণনাভিত্তিক আনুমানিক সময়, সরকারি বা স্থানীয় মসজিদের সময়সূচি নয়। উচ্চ অক্ষাংশের বিকল্প নিয়ম, উচ্চতা ও ম্যানুয়াল মিনিট সংশোধন এখনও যুক্ত হয়নি। নামাজের জন্য স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(tx("Default location: Jaynagar area, West Bengal. These are calculated estimates, not an official mosque timetable. Elevation correction is not yet implemented; high-latitude fallback and manual minute adjustments are available. Verify timings against a trusted local timetable before relying on them for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এগুলি গণনাভিত্তিক আনুমানিক সময়, সরকারি বা স্থানীয় মসজিদের সময়সূচি নয়। উচ্চ অক্ষাংশের বিকল্প নিয়ম, উচ্চতা ও ম্যানুয়াল মিনিট সংশোধন এখনও যুক্ত হয়নি। নামাজের জন্য স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
+}
+
+internal fun adjustPrayerTime(value: String, offsetMinutes: Int): String {
+    if (value == "N/A" || offsetMinutes == 0) return value
+    val format = SimpleDateFormat("hh:mm a", Locale.US)
+    val parsed = format.parse(value) ?: return value
+    return format.format(Date(parsed.time + offsetMinutes * 60_000L))
 }
 
 internal fun calculatePrayerTimes(
