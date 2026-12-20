@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -110,6 +111,7 @@ private fun DigitalMuslimApp() {
                 "Tools" -> ModuleGrid(modules, Modifier.padding(padding), onModule = { selected = it })
                 "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
                 "Tasbih" -> TasbihScreen(Modifier.padding(padding))
+                "Zakat" -> ZakatCalculatorScreen(Modifier.padding(padding))
                 else -> if (modules.any { it.title == selected }) {
                     ModulePlaceholder(selected, Modifier.padding(padding))
                 } else {
@@ -380,6 +382,81 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
         ) { Text("Reset this date's prayer records") }
     }
 }
+@Composable
+private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
+    var cash by remember { mutableStateOf("") }
+    var bank by remember { mutableStateOf("") }
+    var gold by remember { mutableStateOf("") }
+    var silver by remember { mutableStateOf("") }
+    var business by remember { mutableStateOf("") }
+    var investments by remember { mutableStateOf("") }
+    var receivables by remember { mutableStateOf("") }
+    var liabilities by remember { mutableStateOf("") }
+    var nisab by remember { mutableStateOf("") }
+
+    fun amount(value: String): Double = value.trim().replace(",", "").toDoubleOrNull() ?: 0.0
+    val gross = amount(cash) + amount(bank) + amount(gold) + amount(silver) +
+        amount(business) + amount(investments) + amount(receivables)
+    val net = (gross - amount(liabilities)).coerceAtLeast(0.0)
+    val threshold = amount(nisab)
+    val eligible = threshold > 0.0 && net >= threshold
+    val zakat = if (eligible) net * 0.025 else 0.0
+    val currency = java.text.NumberFormat.getCurrencyInstance(java.util.Locale("en", "IN")).apply {
+        maximumFractionDigits = 2
+    }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Zakat Calculator", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DeepGreen)
+        Text("Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.",
+            color = Color.Gray, fontSize = 13.sp)
+        Text("Assets", color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        @Composable
+        fun amountField(label: String, value: String, onValueChange: (String) -> Unit) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { input -> onValueChange(input.filter { it.isDigit() || it == '.' || it == ',' }) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(label) },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
+                )
+            )
+        }
+        amountField("Cash in hand", cash) { cash = it }
+        amountField("Bank balances", bank) { bank = it }
+        amountField("Gold value", gold) { gold = it }
+        amountField("Silver value", silver) { silver = it }
+        amountField("Business stock / trade inventory", business) { business = it }
+        amountField("Eligible investments", investments) { investments = it }
+        amountField("Money owed to you (receivables)", receivables) { receivables = it }
+        Text("Deductions and Nisab", color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        amountField("Eligible short-term liabilities", liabilities) { liabilities = it }
+        amountField("Nisab threshold in INR (enter current value)", nisab) { nisab = it }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Calculation summary", color = DeepGreen, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Total entered assets: ${currency.format(gross)}")
+                Text("Net zakatable amount: ${currency.format(net)}")
+                Text(if (threshold <= 0.0) "Enter a Nisab threshold to check eligibility."
+                    else if (eligible) "The entered amount meets or exceeds the entered Nisab threshold."
+                    else "The entered amount is below the entered Nisab threshold.",
+                    color = if (eligible) DeepGreen else Color.DarkGray, fontWeight = FontWeight.SemiBold)
+                Divider()
+                Text("Estimated Zakat at 2.5%", color = Color.Gray, fontSize = 12.sp)
+                Text(currency.format(zakat), color = DeepGreen, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(
+            "Important: This is a basic arithmetic aid, not a fatwa. Asset eligibility, debt deductions, ownership period (hawl), business assets, gold/silver valuation and applicable Nisab can differ by madhhab and circumstances. Confirm the inputs and method with a qualified scholar.",
+            color = Color.Gray, fontSize = 12.sp, lineHeight = 18.sp
+        )
+    }
+}
+
 @Composable
 private fun TasbihScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
