@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -126,7 +127,7 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Qibla Compass", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("Kaaba direction from your saved coordinates", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(Icons.Default.Explore, contentDescription = "Compass", modifier = Modifier.size(220.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Default.Navigation, contentDescription = "Qibla needle", modifier = Modifier.size(220.dp).rotate(if (relative.isNaN()) bearing else relative), tint = MaterialTheme.colorScheme.primary)
         Text(if (relative.isNaN()) "Compass unavailable" else "Turn ${relative.roundToInt()}° toward Qibla",
             fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
         Text("Qibla bearing: ${bearing.roundToInt()}° from true north", fontSize = 14.sp)
