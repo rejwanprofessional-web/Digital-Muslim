@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -93,7 +94,7 @@ private fun moduleSubtitle(title: String, bn: Boolean): String = if (!bn) when(t
     else -> "Export and restore"
 } else when(title) {
     "Prayer Times" -> "পাঁচ ওয়াক্ত নামাজের সময়"
-    "Prayer Tracker" -> "দৈনিক নামাজের记录 রাখুন"
+    "Prayer Tracker" -> "দৈনিক নামাজের হিসাব রাখুন"
     "Quran" -> "কুরআন পড়ুন"
     "Hadith" -> "হাদিসের সংকলন"
     "Duas & Adhkar" -> "দৈনন্দিন দোয়া ও যিকির"
@@ -157,7 +158,7 @@ private fun DigitalMuslimApp() {
                     NavigationBar(containerColor = DmColors.surface, tonalElevation = 0.dp) {
                         val tabs = listOf(
                             Triple("Home", Icons.Outlined.Home, tx("Home", "হোম")),
-                            Triple("Worship", Icons.Outlined.Mosque, tx("Worship", "ইবাদত")),
+                            Triple("Worship", Icons.Outlined.AccountBalance, tx("Worship", "ইবাদত")),
                             Triple("Tools", Icons.Outlined.GridView, tx("Tools", "টুলস")),
                             Triple("Support", Icons.Outlined.FavoriteBorder, tx("Support", "সহায়তা"))
                         )
