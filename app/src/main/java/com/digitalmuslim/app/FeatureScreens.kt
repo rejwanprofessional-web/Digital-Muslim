@@ -297,7 +297,7 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
                 connection.disconnect()
                 val current = JSONObject(body).getJSONObject("current")
-                val text = "Temperature: ${current.getDouble("temperature_2m")}°C\\nFeels like: ${current.getDouble("apparent_temperature")}°C\\nHumidity: ${current.getInt("relative_humidity_2m")}%\\nWind: ${current.getDouble("wind_speed_10m")} km/h\\nCondition code: ${current.getInt("weather_code")}\\nPrecipitation: ${current.getDouble("precipitation")} mm"
+                val text = "Temperature: ${current.getDouble("temperature_2m")}°C\nFeels like: ${current.getDouble("apparent_temperature")}°C\\nHumidity: ${current.getInt("relative_humidity_2m")}%\\nWind: ${current.getDouble("wind_speed_10m")} km/h\\nCondition code: ${current.getInt("weather_code")}\\nPrecipitation: ${current.getDouble("precipitation")} mm"
                 Handler(Looper.getMainLooper()).post {
                     result = text
                     stamp = "Updated: ${current.optString("time")}"
