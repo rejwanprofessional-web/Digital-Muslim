@@ -330,7 +330,7 @@ fun BackupScreen(modifier: Modifier = Modifier) {
                 TextButton(onClick = {
                     val root = pendingRestore
                     if (root != null) {
-                        listOf("appearance","prayer_tracker","tasbih","ramadan_tracker","prayer_location").forEach { name ->
+                        listOf("appearance","prayer_tracker","tasbih","prayer_location").forEach { name ->
                             val obj = root.optJSONObject(name) ?: return@forEach
                             val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
                             obj.keys().forEach { key ->
