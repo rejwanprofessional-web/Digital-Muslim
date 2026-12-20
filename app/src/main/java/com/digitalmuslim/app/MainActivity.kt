@@ -507,7 +507,10 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                             enabled = isTodayOrPast,
                             onCheckedChange = { value ->
                                 checked = checked.toMutableMap().apply { put(prayer, value) }
-                                prefs.edit().putBoolean("${dateKey}_$prayer", value).apply()
+                                prefs.edit().putBoolean("${dateKey}_${prayer}", value).apply()
+                                val widgetManager = android.appwidget.AppWidgetManager.getInstance(context)
+                                val widgetIds = widgetManager.getAppWidgetIds(android.content.ComponentName(context, DigitalMuslimWidgetProvider::class.java))
+                                DigitalMuslimWidgetProvider.refresh(context, widgetManager, widgetIds)
                             }
                         )
                     }
