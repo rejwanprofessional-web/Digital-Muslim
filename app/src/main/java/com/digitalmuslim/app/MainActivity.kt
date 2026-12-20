@@ -133,7 +133,6 @@ private fun DigitalMuslimApp() {
             else -> "Home"
         }
     }
-    BackHandler(enabled = selected == "Appearance") { selected = "Home" }
     val palette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
     val modules = listOf(
         AppModule("Prayer Times", "", Icons.Outlined.Schedule, "worship"),
