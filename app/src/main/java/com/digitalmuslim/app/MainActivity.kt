@@ -127,10 +127,12 @@ private fun DigitalMuslimApp() {
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", "light") ?: "light") }
     var language by remember { mutableStateOf(prefs.getString("language", "bn") ?: "bn") }
     var selected by remember { mutableStateOf("Home") }
-    BackHandler(enabled = selected != "Home" && selected != "Worship" && selected != "Tools" && selected != "Support") {
-        selected = when (selected) {
-            "Appearance" -> "Home"
-            else -> "Home"
+    var showExitConfirmation by remember { mutableStateOf(false) }
+    BackHandler {
+        if (selected != "Home") {
+            selected = "Home"
+        } else {
+            showExitConfirmation = true
         }
     }
     val palette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
@@ -232,6 +234,24 @@ private fun DigitalMuslimApp() {
                     else -> if (modules.any { it.title == selected }) ModulePlaceholder(selected, Modifier.padding(padding))
                     else HomeScreen(modules, Modifier.padding(padding), onModule = { selected = it })
                 }
+            }
+            if (showExitConfirmation) {
+                AlertDialog(
+                    onDismissRequest = { showExitConfirmation = false },
+                    title = { Text(tx("Exit Digital Muslim?", "Digital Muslim থেকে বের হবেন?")) },
+                    text = { Text(tx("Are you sure you want to close the app?", "আপনি কি নিশ্চিতভাবে অ্যাপটি বন্ধ করতে চান?")) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showExitConfirmation = false
+                            finish()
+                        }) { Text(tx("Exit", "বের হোন")) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showExitConfirmation = false }) {
+                            Text(tx("Cancel", "বাতিল"))
+                        }
+                    }
+                )
             }
         }
     }
