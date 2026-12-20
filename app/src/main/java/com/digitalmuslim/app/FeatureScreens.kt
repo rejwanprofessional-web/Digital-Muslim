@@ -165,7 +165,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                 .apply()
             PrayerNotificationScheduler.scheduleNext(context)
         }) { Text(tx("Save settings", "সেটিংস সংরক্ষণ করুন")) }
-        Text(tx("Default location: Jaynagar area, West Bengal. These are calculated estimates, not an official mosque timetable. Elevation correction is not yet implemented; high-latitude fallback and manual minute adjustments are available. Verify timings against a trusted local timetable before relying on them for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এগুলি গণনাভিত্তিক আনুমানিক সময়, সরকারি বা স্থানীয় মসজিদের সময়সূচি নয়। উচ্চ অক্ষাংশের বিকল্প নিয়ম, উচ্চতা ও ম্যানুয়াল মিনিট সংশোধন এখনও যুক্ত হয়নি। নামাজের জন্য স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(tx("Default location: Jaynagar area, West Bengal. These are calculated estimates, not an official mosque timetable. Elevation correction is not yet implemented; high-latitude fallback and manual minute adjustments are available. Verify timings against a trusted local timetable before relying on them for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এগুলি গণনাভিত্তিক আনুমানিক সময়, সরকারি বা স্থানীয় মসজিদের সময়সূচি নয়। উচ্চ অক্ষাংশের বিকল্প নিয়ম ও ম্যানুয়াল মিনিট সংশোধন ব্যবহার করা যায়; উচ্চতার সংশোধন এখনও নেই। নামাজের জন্য স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
 }
 
