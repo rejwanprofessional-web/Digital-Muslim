@@ -486,7 +486,7 @@ fun BackupScreen(modifier: Modifier = Modifier) {
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("Set a strong password. The backup is encrypted before export.") }
     var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
-    val dataStores = listOf("appearance", "prayer_tracker", "tasbih", "prayer_location")
+    val dataStores = listOf("appearance", "prayer_tracker", "tasbih", "prayer_location", "prayer_notifications")
 
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
@@ -495,7 +495,9 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             dataStores.forEach { name ->
                 val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
                 val obj = JSONObject()
-                prefs.all.forEach { (key, value) -> obj.put(key, value) }
+                prefs.all.forEach { (key, value) ->
+                    if (name != "prayer_notifications" || key !in setOf("adhan_uri", "adhan_enabled")) obj.put(key, value)
+                }
                 root.put(name, obj)
             }
             root.put("app", "Digital Muslim")
@@ -574,7 +576,8 @@ fun BackupScreen(modifier: Modifier = Modifier) {
                             }
                             editor.commit()
                         }
-                        message = "Encrypted backup restored. Reopen screens to refresh their values."
+                        PrayerNotificationScheduler.scheduleNext(context)
+                        message = "Encrypted backup restored. Reopen screens to refresh their values. Adhan audio must be selected again on this device."
                     }
                     pendingRestore = null
                 }) { Text(tx("Restore data", "তথ্য ফিরিয়ে আনুন")) }
