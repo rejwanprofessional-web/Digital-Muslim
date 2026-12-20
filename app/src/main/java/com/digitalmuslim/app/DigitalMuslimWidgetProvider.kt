@@ -26,7 +26,8 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == Intent.ACTION_TIME_CHANGED ||
-            intent.action == Intent.ACTION_TIMEZONE_CHANGED) {
+            intent.action == Intent.ACTION_TIMEZONE_CHANGED ||
+            intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             refresh(context, AppWidgetManager.getInstance(context),
                 AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java)))
         }
