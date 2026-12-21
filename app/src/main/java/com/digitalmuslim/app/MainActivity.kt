@@ -235,6 +235,7 @@ private fun DigitalMuslimApp() {
                         val tabs = listOf(
                             Triple("Home", Icons.Outlined.Home, tx("Home", "হোম")),
                             Triple("Worship", Icons.Outlined.AccountBalance, tx("Worship", "ইবাদত")),
+                            Triple("Quran", Icons.Outlined.MenuBook, tx("Quran", "কুরআন")),
                             Triple("Tools", Icons.Outlined.GridView, tx("Tools", "টুলস")),
                             Triple("Support", Icons.Outlined.FavoriteBorder, tx("Support", "সহায়তা"))
                         )
@@ -259,13 +260,13 @@ private fun DigitalMuslimApp() {
                 AnimatedContent(
                     targetState = selected,
                     transitionSpec = {
-                        (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 14 })
-                            .togetherWith(fadeOut(tween(160)) + slideOutHorizontally(tween(200)) { -it / 18 })
+                        fadeIn(tween(180)).togetherWith(fadeOut(tween(130)))
                     },
                     label = "screen_transition"
                 ) { screen ->
                     when (screen) {
                         "Support" -> SupportScreen(Modifier.padding(padding))
+                        "Quran" -> QuranScreen(Modifier.padding(padding))
                         "Appearance" -> AppearanceScreen(Modifier.padding(padding), themeId,
                             onThemeSelected = { id -> themeId = id; prefs.edit().putString("theme_id", id).apply() })
                         "Tools" -> ModuleGrid(modules.filter { it.group == "tools" }, Modifier.padding(padding), onModule = { selected = it })
