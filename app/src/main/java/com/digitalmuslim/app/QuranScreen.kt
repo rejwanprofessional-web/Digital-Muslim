@@ -34,16 +34,38 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import org.xmlpull.v1.XmlPullParser
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val QURAN_BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
-private data class QuranVerse(val surah: Int, val ayah: Int, val text: String)
+private const val INDOPAK_BASMALA = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ"
+private data class QuranVerse(val surah: Int, val ayah: Int, val text: String, val indopakText: String)
 private data class QuranSurah(val index: Int, val arabicName: String, val transliteration: String, val englishName: String, val verses: Int, val revelation: String, val start: Int)
 private data class QuranJuz(val index: Int, val surah: Int, val ayah: Int)
 private data class QuranData(val verses: List<QuranVerse>, val surahs: List<QuranSurah>, val juz: List<QuranJuz>)
 
+private fun loadIndopakText(context: Context): Map<String, String> {
+    val json = context.assets.open("quran-indopak.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+    val root = JSONObject(json)
+    val verses = mutableMapOf<String, String>()
+    for (surah in 1..114) {
+        val chapter = root.getJSONArray(surah.toString())
+        for (i in 0 until chapter.length()) {
+            val verse = chapter.getJSONObject(i)
+            val chapterNumber = verse.getInt("chapter")
+            val verseNumber = verse.getInt("verse")
+            val text = verse.getString("text")
+            require(chapterNumber == surah && verseNumber > 0 && text.isNotBlank()) { "Invalid IndoPak verse $surah at index $i" }
+            require(verses.put("$chapterNumber:$verseNumber", text) == null) { "Duplicate IndoPak verse $chapterNumber:$verseNumber" }
+        }
+    }
+    require(verses.size == 6236) { "IndoPak Quran integrity check failed" }
+    return verses
+}
+
 private fun loadQuranData(context: Context): QuranData {
+    val indopakTexts = loadIndopakText(context)
     val verses = mutableListOf<QuranVerse>()
     context.assets.open("quran-uthmani.txt").bufferedReader(Charsets.UTF_8).use { reader ->
         reader.forEachLine { line ->
@@ -52,7 +74,7 @@ private fun loadQuranData(context: Context): QuranData {
                 if (parts.size == 3) {
                     val surah = parts[0].toIntOrNull()
                     val ayah = parts[1].toIntOrNull()
-                    if (surah != null && ayah != null) verses += QuranVerse(surah, ayah, parts[2])
+                    if (surah != null && ayah != null) verses += QuranVerse(surah, ayah, parts[2], indopakTexts["$surah:$ayah"] ?: error("Missing IndoPak verse $surah:$ayah"))
                 }
             }
         }
@@ -115,6 +137,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var readerEnd by rememberSaveable { mutableIntStateOf(6235) }
     val readerPrefs = remember { context.getSharedPreferences("quran_reader", Context.MODE_PRIVATE) }
     var readingTheme by rememberSaveable { mutableStateOf(readerPrefs.getString("theme", "Paper") ?: "Paper") }
+    var quranScript by rememberSaveable { mutableStateOf(readerPrefs.getString("script", "IndoPak") ?: "IndoPak") }
     var arabicFont by rememberSaveable { mutableStateOf((readerPrefs.getString("font", "Amiri") ?: "Amiri").let { if (it == "Naskh") "Amiri" else it }) }
     var arabicSize by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("font_size", 30f)) }
     var showReaderSettings by rememberSaveable { mutableStateOf(false) }
@@ -156,8 +179,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
 
     if (showReaderSettings) {
         QuranReaderSettingsDialog(
-            theme = readingTheme, font = arabicFont, fontSize = arabicSize,
+            theme = readingTheme, script = quranScript, font = arabicFont, fontSize = arabicSize,
             onTheme = { readingTheme = it; readerPrefs.edit().putString("theme", it).apply() },
+            onScript = { quranScript = it; readerPrefs.edit().putString("script", it).apply() },
             onFont = { arabicFont = it; readerPrefs.edit().putString("font", it).apply() },
             onFontSize = { arabicSize = it; readerPrefs.edit().putFloat("font_size", it).apply() },
             onDismiss = { showReaderSettings = false }
@@ -170,7 +194,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
         "reader" -> {
             val endExclusive = (readerEnd + 1).coerceIn((readerStart + 1).coerceAtMost(data.verses.size), data.verses.size)
             val selectedVerses = data.verses.subList(readerStart.coerceIn(0, data.verses.size - 1), endExclusive)
-            QuranReaderScreen(modifier, readerTitle, mode, selectedVerses, data.surahs, readingTheme, arabicFont, arabicSize, { showReaderSettings = true }) { page = "home" }
+            QuranReaderScreen(modifier, readerTitle, mode, selectedVerses, data.surahs, readingTheme, quranScript, arabicFont, arabicSize, { showReaderSettings = true }) { page = "home" }
         }
         else -> QuranLandingScreen(modifier, mode,
             onMode = { mode = it; page = "surahs" },
@@ -202,7 +226,7 @@ private fun QuranLandingScreen(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("الْقُرْآنُ الْكَرِيمُ", fontSize = 30.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("THE NOBLE QURAN", fontSize = 11.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Arabic Uthmani text · 114 Surahs · 30 Juz", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("IndoPak Quran · Offline · 114 Surahs · 30 Juz", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
@@ -226,10 +250,9 @@ private fun QuranLandingScreen(
             }
         }
         item {
-            Text("Quran text source: Tanzil Project · Uthmani script", fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable { uriHandler.openUri("https://tanzil.net") })
-            Text("Attribution and licence are included in the app.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("IndoPak text: DigitalKhatt · MIT licence", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { uriHandler.openUri("https://github.com/DigitalKhatt/digitalkhatt-js") })
+            Text("Uthmani text: Tanzil Project · CC BY 3.0. Font: DigitalKhatt · SIL OFL 1.1.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -317,8 +340,8 @@ private fun JuzIndexScreen(modifier: Modifier, onBack: () -> Unit, onSelect: (In
 
 @Composable
 private fun QuranReaderSettingsDialog(
-    theme: String, font: String, fontSize: Float, onTheme: (String) -> Unit,
-    onFont: (String) -> Unit, onFontSize: (Float) -> Unit, onDismiss: () -> Unit
+    theme: String, script: String, font: String, fontSize: Float, onTheme: (String) -> Unit,
+    onScript: (String) -> Unit, onFont: (String) -> Unit, onFontSize: (Float) -> Unit, onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -334,7 +357,15 @@ private fun QuranReaderSettingsDialog(
                     }
                 }
                 HorizontalDivider()
+                Text("Quran script", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("IndoPak", "Uthmani").forEach { option ->
+                        FilterChip(selected = script == option, onClick = { onScript(option) }, label = { Text(option) })
+                    }
+                }
+                HorizontalDivider()
                 Text("Arabic font style", fontWeight = FontWeight.SemiBold)
+                if (script == "IndoPak") Text("IndoPak uses its compatible DigitalKhatt font automatically.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 listOf("Amiri", "Scheherazade", "System Arabic", "System Sans").forEach { option ->
                     Row(Modifier.fillMaxWidth().clickable { onFont(option) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = font == option, onClick = { onFont(option) })
@@ -362,7 +393,7 @@ private fun QuranReaderSettingsDialog(
 @Composable
 private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
-    surahs: List<QuranSurah>, readingTheme: String, arabicFont: String, arabicSize: Float,
+    surahs: List<QuranSurah>, readingTheme: String, quranScript: String, arabicFont: String, arabicSize: Float,
     onSettings: () -> Unit, onBack: () -> Unit
 ) {
     val palette = when (readingTheme) {
@@ -372,7 +403,7 @@ private fun QuranReaderScreen(
         "White" -> Triple(Color(0xFFFFFFFF), Color(0xFF202020), Color(0xFF245B78))
         else -> Triple(Color(0xFFFAF7EF), Color(0xFF292821), Color(0xFF35634D))
     }
-    val arabicFamily = when (arabicFont) {
+    val arabicFamily = if (quranScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak)) else when (arabicFont) {
         "Amiri" -> FontFamily(Font(R.font.amiri_regular))
         "Scheherazade" -> FontFamily(Font(R.font.scheherazade_new_regular))
         "System Sans" -> FontFamily.SansSerif
@@ -399,15 +430,17 @@ private fun QuranReaderScreen(
                                 if (verse != verses.firstOrNull()) Spacer(Modifier.height(18.dp))
                                 Text(surah.arabicName, color = palette.third, fontSize = 24.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
                                 Text(surah.transliteration, color = palette.second.copy(alpha = .7f), fontSize = 11.sp)
-                                if (verse.surah != 1 && verse.surah != 9) {
+                                if ((quranScript == "IndoPak" && verse.surah != 9) || (quranScript == "Uthmani" && verse.surah != 1 && verse.surah != 9)) {
                                     Spacer(Modifier.height(10.dp))
-                                    Text(QURAN_BASMALA, fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.8f).sp,
+                                    val basmala = if (quranScript == "IndoPak") INDOPAK_BASMALA else QURAN_BASMALA
+                                    Text(basmala, fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.8f).sp,
                                         textAlign = TextAlign.Center, fontFamily = arabicFamily, color = palette.second)
                                 }
                             }
                         }
-                        val displayText = if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
-                            verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
+                        val displayText = if (quranScript == "IndoPak") verse.indopakText
+                            else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
+                                verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = palette.first),
                             border = BorderStroke(1.dp, palette.third.copy(alpha = .25f))) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -431,17 +464,19 @@ private fun QuranReaderScreen(
                             if (groups.firstOrNull()?.first != surahNumber) Spacer(Modifier.height(10.dp))
                             Text(surah.arabicName, color = palette.third, fontSize = 24.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
                             Text(surah.transliteration, color = palette.second.copy(alpha = .65f), fontSize = 11.sp)
-                            if (ayahs.firstOrNull()?.ayah == 1 && surahNumber != 1 && surahNumber != 9) {
+                            if (ayahs.firstOrNull()?.ayah == 1 && ((quranScript == "IndoPak" && surahNumber != 9) || (quranScript == "Uthmani" && surahNumber != 1 && surahNumber != 9))) {
                                 Spacer(Modifier.height(9.dp))
-                                Text(QURAN_BASMALA, fontSize = (arabicSize * .88f).sp,
+                                val basmala = if (quranScript == "IndoPak") INDOPAK_BASMALA else QURAN_BASMALA
+                                Text(basmala, fontSize = (arabicSize * .88f).sp,
                                     lineHeight = (arabicSize * 1.55f).sp, textAlign = TextAlign.Center,
                                     fontFamily = arabicFamily, color = palette.second)
                             }
                         }
                         val continuousText = buildAnnotatedString {
                             ayahs.forEach { verse ->
-                                val text = if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
-                                    verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
+                                val text = if (quranScript == "IndoPak") verse.indopakText
+                                    else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
+                                        verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
                                 append(text)
                                 append("  ۝")
                                 pushStyle(SpanStyle(color = palette.third, fontSize = (arabicSize * .58f).sp))
@@ -456,8 +491,9 @@ private fun QuranReaderScreen(
                     }
                 }
                 item {
-                    Text("Tanzil Project · Uthmani Quran Text", Modifier.fillMaxWidth().padding(top = 12.dp),
-                        textAlign = TextAlign.Center, fontSize = 10.sp, color = palette.second.copy(alpha = .6f))
+                    Text(if (quranScript == "IndoPak") "DigitalKhatt IndoPak · Offline Quran Text" else "Tanzil Project · Uthmani Quran Text",
+                        Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center,
+                        fontSize = 10.sp, color = palette.second.copy(alpha = .6f))
                 }
             }
         }
