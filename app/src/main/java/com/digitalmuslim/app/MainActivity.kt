@@ -147,7 +147,14 @@ private fun DigitalMuslimApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE) }
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", "light") ?: "light") }
-    var language by remember { mutableStateOf(prefs.getString("language", "bn") ?: "bn") }
+    var language by remember {
+        mutableStateOf(
+            if (!prefs.getBoolean("language_default_migrated", false)) {
+                prefs.edit().putString("language", "en").putBoolean("language_default_migrated", true).apply()
+                "en"
+            } else prefs.getString("language", "en") ?: "en"
+        )
+    }
     var selected by remember { mutableStateOf(context.findComponentActivity()?.intent?.getStringExtra("open_screen") ?: "Home") }
     var showExitConfirmation by remember { mutableStateOf(false) }
     BackHandler {
@@ -190,6 +197,17 @@ private fun DigitalMuslimApp() {
     )
     MaterialTheme(colorScheme = palette.scheme(), typography = appTypography) {
         androidx.compose.runtime.CompositionLocalProvider(LocalDmPalette provides palette, LocalDmLanguage provides language) {
+            androidx.compose.runtime.SideEffect {
+                val activity = context.findComponentActivity()
+                val dark = themeId == "dark" || themeId == "amoled"
+                val barColor = palette.background.toArgb()
+                activity?.window?.statusBarColor = barColor
+                activity?.window?.navigationBarColor = barColor
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    activity?.window?.decorView?.systemUiVisibility =
+                        if (dark) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                }
+            }
             Scaffold(
                 containerColor = DmColors.background,
                 topBar = {
@@ -262,7 +280,17 @@ private fun DigitalMuslimApp() {
                         "Prayer Alerts" -> PrayerNotificationsScreen(Modifier.padding(padding))
                         "Backup" -> BackupScreen(Modifier.padding(padding))
                         else -> if (modules.any { it.title == screen }) ModulePlaceholder(screen, Modifier.padding(padding))
-                        else HomeScreen(modules, Modifier.padding(padding), onModule = { selected = it })
+                        else HomeScreen(
+                            modules,
+                            Modifier.padding(padding),
+                            onModule = { selected = it },
+                            isNightMode = themeId == "dark" || themeId == "amoled",
+                            onToggleDayNight = {
+                                val next = if (themeId == "dark" || themeId == "amoled") "light" else "dark"
+                                themeId = next
+                                prefs.edit().putString("theme_id", next).apply()
+                            }
+                        )
                     }
                 }
             }
@@ -327,7 +355,13 @@ private fun AppearanceScreen(modifier: Modifier = Modifier, selectedTheme: Strin
 }
 
 @Composable
-private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, onModule: (String) -> Unit) {
+private fun HomeScreen(
+    modules: List<AppModule>,
+    modifier: Modifier = Modifier,
+    onModule: (String) -> Unit,
+    isNightMode: Boolean,
+    onToggleDayNight: () -> Unit
+) {
     val bn = LocalDmLanguage.current == "bn"
     androidx.compose.foundation.lazy.LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -345,9 +379,15 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
                         if (bn) java.util.Locale("bn", "IN") else java.util.Locale.ENGLISH).format(java.util.Date()),
                         color = DmColors.onSurface.copy(alpha = .58f), fontSize = 12.sp)
                 }
-                Box(Modifier.size(42.dp).background(DmColors.primary.copy(alpha = .09f), RoundedCornerShape(15.dp)),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.WbSunny, contentDescription = null, tint = DmColors.primary)
+                androidx.compose.material3.IconButton(
+                    onClick = onToggleDayNight,
+                    modifier = Modifier.size(42.dp).background(DmColors.primary.copy(alpha = .09f), RoundedCornerShape(15.dp))
+                ) {
+                    Icon(
+                        if (isNightMode) Icons.Outlined.WbSunny else Icons.Outlined.DarkMode,
+                        contentDescription = if (isNightMode) tx("Switch to day mode", "ডে মোড চালু করুন") else tx("Switch to night mode", "নাইট মোড চালু করুন"),
+                        tint = DmColors.primary
+                    )
                 }
             }
         }
