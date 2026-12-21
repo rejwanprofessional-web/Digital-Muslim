@@ -106,7 +106,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val title = if (bangla) "নামাজের সময় হয়েছে" else "Prayer time"
         val body = if (bangla) "$prayer-এর সময় হয়েছে।" else "It is time for $prayer."
         val notification = builder
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
