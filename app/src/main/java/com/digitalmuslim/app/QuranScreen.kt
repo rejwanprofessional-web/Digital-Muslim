@@ -364,17 +364,20 @@ private fun QuranReaderSettingsDialog(
                     }
                 }
                 HorizontalDivider()
-                Text("Arabic font style", fontWeight = FontWeight.SemiBold)
-                if (script == "IndoPak") Text("IndoPak uses its compatible DigitalKhatt font automatically.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                listOf("Amiri", "Scheherazade", "System Arabic", "System Sans").forEach { option ->
-                    Row(Modifier.fillMaxWidth().clickable { onFont(option) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = font == option, onClick = { onFont(option) })
-                        Text(when (option) {
-                            "Amiri" -> "Amiri · Classical Naskh"
-                            "Scheherazade" -> "Scheherazade New · Naskh"
-                            "System Arabic" -> "Device Arabic"
-                            else -> "System Sans"
-                        })
+                if (script == "IndoPak") {
+                    Text("Compatible DigitalKhatt IndoPak font is applied automatically.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text("Arabic font style", fontWeight = FontWeight.SemiBold)
+                    listOf("Amiri", "Scheherazade", "System Arabic", "System Sans").forEach { option ->
+                        Row(Modifier.fillMaxWidth().clickable { onFont(option) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = font == option, onClick = { onFont(option) })
+                            Text(when (option) {
+                                "Amiri" -> "Amiri · Classical Naskh"
+                                "Scheherazade" -> "Scheherazade New · Naskh"
+                                "System Arabic" -> "Device Arabic"
+                                else -> "System Sans"
+                            })
+                        }
                     }
                 }
                 HorizontalDivider()
