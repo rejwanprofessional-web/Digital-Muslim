@@ -45,6 +45,8 @@ jobs:
           test -s app/src/main/res/font/digitalkhatt_indopak.ttf
           test -s app/src/main/assets/quran-indopak.json
           test -s app/src/main/assets/font_licenses/DIGITALKHATT_INDOPAK_OFL.txt
+          test -s app/src/main/assets/INDOPAK_TEXT_MIT_LICENSE.txt
+          test -s app/src/main/assets/INDOPAK_NOTICE.txt
           test -s app/src/main/assets/font_licenses/AMIRI_OFL.txt
           test -s app/src/main/assets/font_licenses/SCHEHERAZADE_NEW_OFL.txt
       - name: Build debug APK from repository source
