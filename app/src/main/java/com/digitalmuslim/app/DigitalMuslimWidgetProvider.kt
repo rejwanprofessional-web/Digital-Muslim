@@ -137,7 +137,6 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         } else {
             if (bangla) "পরবর্তী ওয়াক্ত পর্যন্ত অগ্রগতি" else "INTERVAL PROGRESS"
         })
-        views.setProgressBar(R.id.widget_progress, 100, progress, false)
         val activeSegment = (progress / 100.0 * 12).toInt().coerceIn(0, 12)
         val activeDrawable = if (emergency) R.drawable.widget_segment_red else R.drawable.widget_segment_active
         val inactiveDrawable = R.drawable.widget_segment_idle
