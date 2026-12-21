@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -213,7 +214,7 @@ private fun DigitalMuslimApp() {
                             NavigationBarItem(
                                 selected = selected == key,
                                 onClick = { selected = key },
-                                icon = { Icon(icon, contentDescription = label) },
+                                icon = { if (key == "Worship") Icon(painter = painterResource(R.drawable.ic_mosque), contentDescription = label) else Icon(icon, contentDescription = label) },
                                 label = { Text(label, maxLines = 1) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = DmColors.primary,
