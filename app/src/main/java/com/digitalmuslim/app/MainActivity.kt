@@ -150,7 +150,7 @@ private fun DigitalMuslimApp() {
     val modules = listOf(
         AppModule("Prayer Times", "", Icons.Outlined.Schedule, "worship"),
         AppModule("Prayer Tracker", "", Icons.Outlined.TaskAlt, "worship"),
-        AppModule("Tasbih", "", Icons.Outlined.Fingerprint, "worship"),
+        AppModule("Tasbih", "", Icons.Outlined.RadioButtonChecked, "worship"),
         AppModule("Qibla", "", Icons.Outlined.Explore, "tools"),
         AppModule("Weather", "", Icons.Outlined.Cloud, "tools"),
         AppModule("Zakat", "", Icons.Outlined.Calculate, "tools"),
