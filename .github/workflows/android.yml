@@ -16,31 +16,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Extract uploaded HUD project and replace app source
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP="$GITHUB_WORKSPACE/Digital-Muslim-HUD.zip"
-          test -f "$ZIP" || { echo "Digital-Muslim-HUD.zip not found"; exit 1; }
-          mkdir -p "$RUNNER_TEMP/hud-project"
-          unzip -q "$ZIP" -d "$RUNNER_TEMP/hud-project"
-          SETTINGS="$(find "$RUNNER_TEMP/hud-project" -name settings.gradle.kts -print -quit)"
-          if [ -z "$SETTINGS" ]; then
-            SETTINGS="$(find "$RUNNER_TEMP/hud-project" -name settings.gradle -print -quit)"
-          fi
-          if [ -z "$SETTINGS" ]; then
-            echo "No Gradle Android project root found in ZIP. Archive contents:"
-            unzip -l "$ZIP"
-            exit 1
-          fi
-          PROJECT_ROOT="$(dirname "$SETTINGS")"
-          echo "Using project root: $PROJECT_ROOT"
-          if [ -d "$PROJECT_ROOT/app" ]; then
-            rm -rf "$GITHUB_WORKSPACE/app"
-          fi
-          cp -a "$PROJECT_ROOT"/. "$GITHUB_WORKSPACE"/
-          echo "Project files copied. App source now comes from the uploaded ZIP."
-          test -f "$GITHUB_WORKSPACE/app/build.gradle" || test -f "$GITHUB_WORKSPACE/app/build.gradle.kts"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -54,11 +29,18 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-      - name: Build debug APK from uploaded ZIP project
+      - name: Verify widget source files
+        run: |
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/res/xml/digital_muslim_widget_info.xml
+          test -f app/src/main/res/layout/widget_digital_muslim.xml
+          grep -q 'DigitalMuslimWidgetProvider' app/src/main/AndroidManifest.xml
+          grep -q 'initialLayout="@layout/widget_digital_muslim"' app/src/main/res/xml/digital_muslim_widget_info.xml
+      - name: Build debug APK from repository source
         run: gradle :app:testDebugUnitTest :app:assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: digital-muslim-hud-debug-apk
+          name: digital-muslim-widget-diagnostic-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
