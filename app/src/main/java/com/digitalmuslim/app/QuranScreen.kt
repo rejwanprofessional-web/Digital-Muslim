@@ -465,7 +465,6 @@ private fun QuranReaderScreen(
                         fontSize = 10.sp, color = palette.second.copy(alpha = .6f))
                 }
             }
-        }
     }
 }
 
