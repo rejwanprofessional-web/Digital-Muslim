@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -114,7 +115,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var readerEnd by rememberSaveable { mutableIntStateOf(6235) }
     val readerPrefs = remember { context.getSharedPreferences("quran_reader", Context.MODE_PRIVATE) }
     var readingTheme by rememberSaveable { mutableStateOf(readerPrefs.getString("theme", "Paper") ?: "Paper") }
-    var arabicFont by rememberSaveable { mutableStateOf(readerPrefs.getString("font", "Naskh") ?: "Naskh") }
+    var arabicFont by rememberSaveable { mutableStateOf((readerPrefs.getString("font", "Amiri") ?: "Amiri").let { if (it == "Naskh") "Amiri" else it }) }
     var arabicSize by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("font_size", 30f)) }
     var showReaderSettings by rememberSaveable { mutableStateOf(false) }
 
@@ -334,10 +335,15 @@ private fun QuranReaderSettingsDialog(
                 }
                 HorizontalDivider()
                 Text("Arabic font style", fontWeight = FontWeight.SemiBold)
-                listOf("Naskh", "Classic", "Sans").forEach { option ->
+                listOf("Amiri", "Scheherazade", "System Arabic", "System Sans").forEach { option ->
                     Row(Modifier.fillMaxWidth().clickable { onFont(option) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = font == option, onClick = { onFont(option) })
-                        Text(when (option) { "Naskh" -> "Naskh / traditional"; "Classic" -> "System Arabic"; else -> "Clean Sans" })
+                        Text(when (option) {
+                            "Amiri" -> "Amiri · Classical Naskh"
+                            "Scheherazade" -> "Scheherazade New · Naskh"
+                            "System Arabic" -> "Device Arabic"
+                            else -> "System Sans"
+                        })
                     }
                 }
                 HorizontalDivider()
@@ -367,9 +373,11 @@ private fun QuranReaderScreen(
         else -> Triple(Color(0xFFFAF7EF), Color(0xFF292821), Color(0xFF35634D))
     }
     val arabicFamily = when (arabicFont) {
-        "Sans" -> FontFamily.SansSerif
-        "Classic" -> FontFamily.Default
-        else -> FontFamily.Serif
+        "Amiri" -> FontFamily(Font(R.font.amiri_regular))
+        "Scheherazade" -> FontFamily(Font(R.font.scheherazade_new_regular))
+        "System Sans" -> FontFamily.SansSerif
+        "System Arabic" -> FontFamily.Default
+        else -> FontFamily(Font(R.font.amiri_regular))
     }
     Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
