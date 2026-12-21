@@ -123,7 +123,6 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         })
         views.setProgressBar(R.id.widget_progress, 1000, progress, false)
         val tint = if (emergency) Color.rgb(255, 55, 74) else Color.rgb(48, 235, 206)
-        views.setInt(R.id.widget_progress, "setProgressTintList", android.content.res.ColorStateList.valueOf(tint))
         views.setTextColor(R.id.widget_countdown, tint)
         views.setTextColor(R.id.widget_progress_label, tint)
         val openIntent = Intent(context, MainActivity::class.java).putExtra("open_screen", "Prayer Times")
