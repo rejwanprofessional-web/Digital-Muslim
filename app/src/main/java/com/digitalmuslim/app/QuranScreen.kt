@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import org.xmlpull.v1.XmlPullParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -166,6 +167,7 @@ private fun QuranLandingScreen(
     modifier: Modifier, mode: String, onMode: (String) -> Unit, onSurahs: () -> Unit,
     onJuz: () -> Unit, onQuickSurah: (Int) -> Unit, onAyatKursi: () -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     val quick = listOf(
         "Ayat al-Kursi" to onAyatKursi,
         "Ya-Sin" to { onQuickSurah(36) },
@@ -203,7 +205,9 @@ private fun QuranLandingScreen(
             }
         }
         item {
-            Text("Quran text source: Tanzil Project · Uthmani script", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Quran text source: Tanzil Project · Uthmani script", fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { uriHandler.openUri("https://tanzil.net") })
             Text("Attribution and licence are included in the app.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
