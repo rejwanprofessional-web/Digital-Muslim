@@ -6,6 +6,17 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -227,23 +238,32 @@ private fun DigitalMuslimApp() {
                     }
                 }
             ) { padding ->
-                when (selected) {
-                    "Support" -> SupportScreen(Modifier.padding(padding))
-                    "Appearance" -> AppearanceScreen(Modifier.padding(padding), themeId,
-                        onThemeSelected = { id -> themeId = id; prefs.edit().putString("theme_id", id).apply() })
-                    "Tools" -> ModuleGrid(modules.filter { it.group == "tools" }, Modifier.padding(padding), onModule = { selected = it })
-                    "Worship" -> ModuleGrid(modules.filter { it.group == "worship" }, Modifier.padding(padding), onModule = { selected = it })
-                    "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
-                    "Tasbih" -> TasbihScreen(Modifier.padding(padding))
-                    "Zakat" -> ZakatCalculatorScreen(Modifier.padding(padding))
-                    "Prayer Times" -> PrayerTimesScreen(Modifier.padding(padding))
-                    "Qibla" -> QiblaScreen(Modifier.padding(padding))
-                    "Weather" -> WeatherScreen(Modifier.padding(padding))
-                    "Hijri Calendar" -> HijriCalendarScreen(Modifier.padding(padding))
-                    "Prayer Alerts" -> PrayerNotificationsScreen(Modifier.padding(padding))
-                    "Backup" -> BackupScreen(Modifier.padding(padding))
-                    else -> if (modules.any { it.title == selected }) ModulePlaceholder(selected, Modifier.padding(padding))
-                    else HomeScreen(modules, Modifier.padding(padding), onModule = { selected = it })
+                AnimatedContent(
+                    targetState = selected,
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 14 })
+                            .togetherWith(fadeOut(tween(160)) + slideOutHorizontally(tween(200)) { -it / 18 })
+                    },
+                    label = "screen_transition"
+                ) { screen ->
+                    when (screen) {
+                        "Support" -> SupportScreen(Modifier.padding(padding))
+                        "Appearance" -> AppearanceScreen(Modifier.padding(padding), themeId,
+                            onThemeSelected = { id -> themeId = id; prefs.edit().putString("theme_id", id).apply() })
+                        "Tools" -> ModuleGrid(modules.filter { it.group == "tools" }, Modifier.padding(padding), onModule = { selected = it })
+                        "Worship" -> ModuleGrid(modules.filter { it.group == "worship" }, Modifier.padding(padding), onModule = { selected = it })
+                        "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
+                        "Tasbih" -> TasbihScreen(Modifier.padding(padding))
+                        "Zakat" -> ZakatCalculatorScreen(Modifier.padding(padding))
+                        "Prayer Times" -> PrayerTimesScreen(Modifier.padding(padding))
+                        "Qibla" -> QiblaScreen(Modifier.padding(padding))
+                        "Weather" -> WeatherScreen(Modifier.padding(padding))
+                        "Hijri Calendar" -> HijriCalendarScreen(Modifier.padding(padding))
+                        "Prayer Alerts" -> PrayerNotificationsScreen(Modifier.padding(padding))
+                        "Backup" -> BackupScreen(Modifier.padding(padding))
+                        else -> if (modules.any { it.title == screen }) ModulePlaceholder(screen, Modifier.padding(padding))
+                        else HomeScreen(modules, Modifier.padding(padding), onModule = { selected = it })
+                    }
                 }
             }
             if (showExitConfirmation) {
@@ -277,11 +297,14 @@ private fun AppearanceScreen(modifier: Modifier = Modifier, selectedTheme: Strin
             fontSize = 13.sp, color = DmColors.onSurface.copy(alpha = .68f))
         themeOptions.forEach { option ->
             val selected = selectedTheme == option.id
+            val animatedBorder by animateColorAsState(
+                targetValue = if (selected) option.primary else option.onSurface.copy(alpha = .08f),
+                animationSpec = tween(260), label = "theme_border"
+            )
             Card(modifier = Modifier.fillMaxWidth().clickable { onThemeSelected(option.id) },
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = option.surface),
-                border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp,
-                    if (selected) option.primary else option.onSurface.copy(alpha = .08f)),
+                border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, animatedBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -748,6 +771,8 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
     var target by remember { mutableIntStateOf(prefs.getInt("target", 33)) }
     var showReset by remember { mutableStateOf(false) }
     val progress = (count.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(progress, animationSpec = tween(320), label = "tasbih_progress")
+    val animatedCount by animateIntAsState(count, animationSpec = tween(180), label = "tasbih_count")
     Column(
         modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -783,14 +808,14 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
                 Text(dhikr, color = DmColors.accent, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.size(236.dp)) {
                     CircularProgressIndicator(
-                        progress = { progress },
+                        progress = { animatedProgress },
                         modifier = Modifier.fillMaxSize(),
                         strokeWidth = 9.dp,
                         color = DmColors.accent,
                         trackColor = DmColors.primary.copy(alpha = .15f)
                     )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(count.toString(), fontSize = 56.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+                        Text(animatedCount.toString(), fontSize = 56.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
                         Text(tx("OF $target", "লক্ষ্য $target"), fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .65f))
                     }
                 }
