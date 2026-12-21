@@ -25,7 +25,7 @@ class AdhanPlaybackService : Service() {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
         val notification = builder
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle("Adhan")
             .setContentText("Adhan audio is playing")
             .setOngoing(true)
