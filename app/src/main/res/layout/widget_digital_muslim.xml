@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="12dp"
+    android:padding="11dp"
     android:background="@drawable/widget_hud_panel">
 
     <LinearLayout
@@ -12,17 +12,24 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="DIGITAL MUSLIM  /  WAQT"
+            android:text="DIGITAL MUSLIM  /  WAQT SYSTEM"
             android:textColor="#FF75F4E2"
-            android:textSize="10sp"
+            android:textSize="9sp"
             android:fontFamily="monospace"
             android:textStyle="bold" />
-
+        <TextView
+            android:id="@+id/widget_temperature"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="--°"
+            android:textColor="#FFD7F7F2"
+            android:textSize="11sp"
+            android:fontFamily="monospace"
+            android:paddingEnd="9dp" />
         <TextView
             android:id="@+id/widget_next_time"
             android:layout_width="wrap_content"
@@ -39,18 +46,30 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingTop="5dp">
-
-        <TextView
-            android:id="@+id/widget_next_prayer"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="NEXT PRAYER  FAJR"
-            android:textColor="#FFF1F7FA"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:fontFamily="sans-serif-medium" />
-
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/widget_next_prayer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="NEXT  FAJR"
+                android:textColor="#FFF1F7FA"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:fontFamily="sans-serif-medium" />
+            <TextView
+                android:id="@+id/widget_current_prayer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="NOW: ISHA"
+                android:textColor="#FF8BA9B7"
+                android:textSize="9sp"
+                android:fontFamily="monospace"
+                android:paddingTop="2dp" />
+        </LinearLayout>
         <TextView
             android:id="@+id/widget_countdown"
             android:layout_width="wrap_content"
@@ -62,25 +81,49 @@
             android:fontFamily="monospace" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/widget_progress_label"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
-        android:text="INTERVAL PROGRESS"
-        android:textColor="#FF75F4E2"
-        android:textSize="9sp"
-        android:fontFamily="monospace" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="7dp">
+        <TextView
+            android:id="@+id/widget_progress_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="INTERVAL PROGRESS"
+            android:textColor="#FF75F4E2"
+            android:textSize="9sp"
+            android:fontFamily="monospace" />
+        <TextView
+            android:id="@+id/widget_percent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0%"
+            android:textColor="#FFFFFFFF"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:fontFamily="monospace" />
+    </LinearLayout>
 
-    <ProgressBar
-        android:id="@+id/widget_progress"
-        style="?android:attr/progressBarStyleHorizontal"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="9dp"
-        android:layout_marginTop="4dp"
-        android:max="1000"
-        android:progress="0"
-        android:progressTint="#FF30EBCD"
-        android:progressBackgroundTint="#FF284451"
-        android:indeterminate="false" />
+        android:layout_height="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingTop="2dp">
+        <ImageView android:id="@+id/widget_seg_1" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_2" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_3" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_4" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_5" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_6" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_7" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_8" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_9" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_10" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_11" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
+        <ImageView android:id="@+id/widget_seg_12" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:src="@drawable/widget_segment_idle" />
+    </LinearLayout>
 </LinearLayout>
