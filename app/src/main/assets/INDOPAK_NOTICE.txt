@@ -1,0 +1,18 @@
+Digital Muslim offline IndoPak Quran text
+
+Source: DigitalKhatt/digitalkhatt-js, IndoPak 15-line text.
+Source file: apps/site-angular/src/app/services/quran_text_indopak_15.ts
+Pinned source revision: 6377022b7774887e1fbc3d47f9078846c3ee3c02
+Published parsed dataset: ousmaan/quran-dataset/data/digitalkhatt/quran.json
+Pinned dataset revision: b197d1ba6711767490c627065c01868f8eb488c7
+
+Text licence: MIT. The upstream DigitalKhatt LICENSE is included as
+INDOPAK_TEXT_MIT_LICENSE.txt.
+
+Matching font: DigitalKhattIndoPak.ttf
+Font licence: SIL Open Font License 1.1. The full licence is included as
+font_licenses/DIGITALKHATT_INDOPAK_OFL.txt.
+
+This is DigitalKhatt's own IndoPak typesetting. It is not claimed to be
+byte-for-byte identical to the Quran.com/QuranWBW IndoPak edition.
+The app validates 114 chapters and 6,236 verse records at load time.
