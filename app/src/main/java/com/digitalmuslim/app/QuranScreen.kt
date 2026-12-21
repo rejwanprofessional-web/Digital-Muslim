@@ -153,7 +153,17 @@ fun QuranScreen(modifier: Modifier = Modifier) {
         page = "reader"
     }
 
-    if (showReaderSettings) {\n        QuranReaderSettingsDialog(\n            theme = readingTheme, font = arabicFont, fontSize = arabicSize,\n            onTheme = { readingTheme = it; readerPrefs.edit().putString("theme", it).apply() },\n            onFont = { arabicFont = it; readerPrefs.edit().putString("font", it).apply() },\n            onFontSize = { arabicSize = it; readerPrefs.edit().putFloat("font_size", it).apply() },\n            onDismiss = { showReaderSettings = false }\n        )\n    }\n\n    when (page) {
+    if (showReaderSettings) {
+        QuranReaderSettingsDialog(
+            theme = readingTheme, font = arabicFont, fontSize = arabicSize,
+            onTheme = { readingTheme = it; readerPrefs.edit().putString("theme", it).apply() },
+            onFont = { arabicFont = it; readerPrefs.edit().putString("font", it).apply() },
+            onFontSize = { arabicSize = it; readerPrefs.edit().putFloat("font_size", it).apply() },
+            onDismiss = { showReaderSettings = false }
+        )
+    }
+
+    when (page) {
         "surahs" -> SurahIndexScreen(modifier, data.surahs, mode, onBack = { page = "home" }, onSelect = { openSurah(it, null) })
         "juz" -> JuzIndexScreen(modifier, onBack = { page = "home" }, onSelect = openJuz)
         "reader" -> {
