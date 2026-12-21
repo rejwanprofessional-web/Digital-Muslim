@@ -45,7 +45,7 @@ private data class DmPalette(
     else lightColorScheme(primary = primary, secondary = accent, background = background, surface = surface, onSurface = onSurface)
 }
 private val LocalDmPalette = androidx.compose.runtime.staticCompositionLocalOf {
-    DmPalette("light", "Orix Violet", Color(0xFF443B69), Color(0xFFF0C77F), Color(0xFFF2F0E8), Color(0xFFFFFFFF), Color(0xFF29253D))
+    DmPalette("light", "Ivory Emerald", Color(0xFF145B46), Color(0xFFC5A46D), Color(0xFFF5F2E9), Color(0xFFFFFEFA), Color(0xFF202C26))
 }
 private val KalpurushFont = FontFamily(Font(R.font.kalpurush, FontWeight.Normal))
 private val DmColors: DmPalette @Composable get() = LocalDmPalette.current
@@ -54,12 +54,11 @@ val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
     if (LocalDmLanguage.current == "bn") bangla else english
 
 private val themeOptions = listOf(
-    DmPalette("light", "Orix Violet", Color(0xFF443B69), Color(0xFFF0C77F), Color(0xFFF2F0E8), Color(0xFFFFFFFF), Color(0xFF29253D)),
-    DmPalette("dark", "Midnight Violet", Color(0xFFE2D5F5), Color(0xFFF0C77F), Color(0xFF211E35), Color(0xFF302B4D), Color(0xFFF3EFFA)),
-    DmPalette("emerald", "Emerald Garden", Color(0xFF075B4A), Color(0xFFC5A86A), Color(0xFFEAF3ED), Color(0xFFFFFFFF), Color(0xFF183B32)),
-    DmPalette("ocean", "Ocean Blue", Color(0xFF075985), Color(0xFF45C6D8), Color(0xFFEAF4FA), Color(0xFFFFFFFF), Color(0xFF17364A)),
-    DmPalette("rose", "Rose Sand", Color(0xFF8A4054), Color(0xFFD5A66F), Color(0xFFF8EEF0), Color(0xFFFFFFFF), Color(0xFF49313A)),
-    DmPalette("amoled", "AMOLED Black", Color(0xFF9ADCFB), Color(0xFF66E0C2), Color(0xFF000000), Color(0xFF101418), Color(0xFFF2F5F7))
+    DmPalette("light", "Ivory Emerald", Color(0xFF145B46), Color(0xFFC5A46D), Color(0xFFF5F2E9), Color(0xFFFFFEFA), Color(0xFF202C26)),
+    DmPalette("dark", "Forest Night", Color(0xFFD1E4D8), Color(0xFFC5A46D), Color(0xFF101C18), Color(0xFF1A2923), Color(0xFFEAF1EC)),
+    DmPalette("ocean", "Coastal Blue", Color(0xFF245B78), Color(0xFFC6A878), Color(0xFFF0F5F7), Color(0xFFFFFFFF), Color(0xFF1D303A)),
+    DmPalette("rose", "Terracotta", Color(0xFF895044), Color(0xFFD3AD79), Color(0xFFF7F0E9), Color(0xFFFFFCF8), Color(0xFF382B27)),
+    DmPalette("amoled", "Pure AMOLED", Color(0xFFB7D9C8), Color(0xFFCEB47C), Color(0xFF000000), Color(0xFF111714), Color(0xFFF0F4F1))
 )
 
 class MainActivity : ComponentActivity() {
@@ -271,21 +270,33 @@ private fun DigitalMuslimApp() {
 
 @Composable
 private fun AppearanceScreen(modifier: Modifier = Modifier, selectedTheme: String, onThemeSelected: (String) -> Unit) {
-    Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tx("Appearance", "দেখতে কেমন হবে"), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
-        Text(tx("A calm, readable interface with restrained colours.", "পরিমিত রং ও সহজপাঠ্য নকশা।"), fontSize = 13.sp, color = DmColors.onSurface.copy(alpha = .65f))
+    Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())
+        .padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(tx("Appearance", "থিম ও ডিজাইন"), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+        Text(tx("Choose a visual style for Digital Muslim.", "Digital Muslim-এর জন্য আপনার পছন্দের রং নির্বাচন করুন।"),
+            fontSize = 13.sp, color = DmColors.onSurface.copy(alpha = .68f))
         themeOptions.forEach { option ->
+            val selected = selectedTheme == option.id
             Card(modifier = Modifier.fillMaxWidth().clickable { onThemeSelected(option.id) },
-                shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = option.surface)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).background(option.background, RoundedCornerShape(10.dp)).border(1.dp, option.primary.copy(alpha=.35f), RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(16.dp).background(option.primary, RoundedCornerShape(5.dp)))
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = option.surface),
+                border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp,
+                    if (selected) option.primary else option.onSurface.copy(alpha = .08f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(option.name, modifier = Modifier.weight(1f), color = option.onSurface,
+                            fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        if (selected) Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = option.primary)
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Text(option.name, modifier = Modifier.weight(1f), color = option.onSurface, fontWeight = FontWeight.Medium)
-                    RadioButton(selected = selectedTheme == option.id, onClick = { onThemeSelected(option.id) })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(option.primary, option.accent, option.background, option.surface, option.onSurface).forEach { swatch ->
+                            Box(Modifier.weight(1f).height(34.dp).background(swatch, RoundedCornerShape(9.dp))
+                                .border(1.dp, option.onSurface.copy(alpha = .10f), RoundedCornerShape(9.dp)))
+                        }
+                    }
+                    Text(if (selected) tx("Currently selected", "বর্তমানে নির্বাচিত") else tx("Tap to apply", "প্রয়োগ করতে ট্যাপ করুন"),
+                        color = option.onSurface.copy(alpha = .58f), fontSize = 11.sp)
                 }
             }
         }
@@ -369,17 +380,17 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
 @Composable
 private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, onModule: (String) -> Unit) {
     val bn = LocalDmLanguage.current == "bn"
-    androidx.compose.foundation.lazy.LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        lazyItems(modules) { module ->
-            ListItem(
-                headlineContent = { Text(moduleLabel(module.title, bn), color = DmColors.onSurface, fontWeight = FontWeight.Medium) },
-                supportingContent = { Text(moduleSubtitle(module.title, bn), color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp) },
-                leadingContent = { Icon(module.icon, contentDescription = null, tint = DmColors.primary) },
-                trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = DmColors.onSurface.copy(alpha=.45f)) },
-                modifier = Modifier.clickable { onModule(module.title) },
-                colors = ListItemDefaults.colors(containerColor = DmColors.background)
-            )
-            HorizontalDivider(color = DmColors.onSurface.copy(alpha=.07f))
+    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(if (modules.firstOrNull()?.group == "worship") tx("Worship", "ইবাদত") else tx("Tools", "প্রয়োজনীয় টুলস"),
+            color = DmColors.primary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text(if (modules.firstOrNull()?.group == "worship") tx("Your daily worship tools", "দৈনন্দিন ইবাদতের প্রয়োজনীয় সুবিধা")
+            else tx("Useful tools in one place", "প্রয়োজনীয় সব টুলস এক জায়গায়"),
+            color = DmColors.onSurface.copy(alpha = .62f), fontSize = 13.sp)
+        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(modules) { module -> ModuleCard(module, Modifier.fillMaxWidth()) { onModule(module.title) } }
         }
     }
 }
@@ -387,31 +398,22 @@ private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, 
 @Composable
 private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val bn = LocalDmLanguage.current == "bn"
-    Card(
-        modifier = modifier.height(104.dp).clickable(onClick = onClick),
+    Card(modifier = modifier.height(126.dp).clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-        shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .42f))
-    ) {
-        Column(
-            Modifier.fillMaxSize().padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.Start
-        ) {
-            Box(
-                Modifier.size(38.dp).background(DmColors.accent.copy(alpha = .22f), RoundedCornerShape(13.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(21.dp))
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .07f))) {
+        Column(Modifier.fillMaxSize().padding(15.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(42.dp).background(DmColors.primary.copy(alpha = .09f), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center) {
+                Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(23.dp))
             }
-            Text(
-                moduleLabel(module.title, bn),
-                fontWeight = FontWeight.SemiBold,
-                color = DmColors.onSurface,
-                fontSize = 14.sp,
-                maxLines = 1
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(moduleLabel(module.title, bn), modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.SemiBold, color = DmColors.onSurface, fontSize = 14.sp, maxLines = 1)
+                Icon(Icons.Outlined.ArrowOutward, contentDescription = null,
+                    tint = DmColors.onSurface.copy(alpha = .42f), modifier = Modifier.size(15.dp))
+            }
         }
     }
 }
