@@ -18,7 +18,11 @@ curl --fail --location --silent --show-error \
 curl --fail --location --silent --show-error \
   "https://raw.githubusercontent.com/DigitalKhatt/digitalkhatt-js/17ea160e96c4d7cc35a126963868209ee09516e1/packages/wasm/assets/fonts/indopak/LICENSE" \
   --output "$LICENSE_DIR/DIGITALKHATT_INDOPAK_OFL.txt"
+curl --fail --location --silent --show-error \\
+  "https://raw.githubusercontent.com/DigitalKhatt/digitalkhatt-js/17ea160e96c4d7cc35a126963868209ee09516e1/LICENSE" \\
+  --output "$ASSET_DIR/INDOPAK_TEXT_MIT_LICENSE.txt"
 
 test -s "$ASSET_DIR/quran-indopak.json"
 test -s "$FONT_DIR/digitalkhatt_indopak.ttf"
 test -s "$LICENSE_DIR/DIGITALKHATT_INDOPAK_OFL.txt"
+test -s "$ASSET_DIR/INDOPAK_TEXT_MIT_LICENSE.txt"
