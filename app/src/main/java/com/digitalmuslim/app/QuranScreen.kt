@@ -25,6 +25,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import org.xmlpull.v1.XmlPullParser
@@ -107,6 +112,11 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var readerTitle by rememberSaveable { mutableStateOf("") }
     var readerStart by rememberSaveable { mutableIntStateOf(0) }
     var readerEnd by rememberSaveable { mutableIntStateOf(6235) }
+    val readerPrefs = remember { context.getSharedPreferences("quran_reader", Context.MODE_PRIVATE) }
+    var readingTheme by rememberSaveable { mutableStateOf(readerPrefs.getString("theme", "Paper") ?: "Paper") }
+    var arabicFont by rememberSaveable { mutableStateOf(readerPrefs.getString("font", "Naskh") ?: "Naskh") }
+    var arabicSize by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("font_size", 30f)) }
+    var showReaderSettings by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = page != "home") { page = "home" }
     if (dataResult == null) {
@@ -143,13 +153,13 @@ fun QuranScreen(modifier: Modifier = Modifier) {
         page = "reader"
     }
 
-    when (page) {
+    if (showReaderSettings) {\n        QuranReaderSettingsDialog(\n            theme = readingTheme, font = arabicFont, fontSize = arabicSize,\n            onTheme = { readingTheme = it; readerPrefs.edit().putString("theme", it).apply() },\n            onFont = { arabicFont = it; readerPrefs.edit().putString("font", it).apply() },\n            onFontSize = { arabicSize = it; readerPrefs.edit().putFloat("font_size", it).apply() },\n            onDismiss = { showReaderSettings = false }\n        )\n    }\n\n    when (page) {
         "surahs" -> SurahIndexScreen(modifier, data.surahs, mode, onBack = { page = "home" }, onSelect = { openSurah(it, null) })
         "juz" -> JuzIndexScreen(modifier, onBack = { page = "home" }, onSelect = openJuz)
         "reader" -> {
             val endExclusive = (readerEnd + 1).coerceIn((readerStart + 1).coerceAtMost(data.verses.size), data.verses.size)
             val selectedVerses = data.verses.subList(readerStart.coerceIn(0, data.verses.size - 1), endExclusive)
-            QuranReaderScreen(modifier, readerTitle, mode, selectedVerses, data.surahs) { page = "home" }
+            QuranReaderScreen(modifier, readerTitle, mode, selectedVerses, data.surahs, readingTheme, arabicFont, arabicSize, { showReaderSettings = true }) { page = "home" }
         }
         else -> QuranLandingScreen(modifier, mode,
             onMode = { mode = it; page = "surahs" },
@@ -293,59 +303,144 @@ private fun JuzIndexScreen(modifier: Modifier, onBack: () -> Unit, onSelect: (In
     }
 }
 
+
+@Composable
+private fun QuranReaderSettingsDialog(
+    theme: String, font: String, fontSize: Float, onTheme: (String) -> Unit,
+    onFont: (String) -> Unit, onFontSize: (Float) -> Unit, onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reading appearance") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Page theme", fontWeight = FontWeight.SemiBold)
+                listOf("Paper", "White", "Sepia", "Green", "Night").chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        row.forEach { option ->
+                            FilterChip(selected = theme == option, onClick = { onTheme(option) }, label = { Text(option, fontSize = 11.sp) })
+                        }
+                    }
+                }
+                HorizontalDivider()
+                Text("Arabic font style", fontWeight = FontWeight.SemiBold)
+                listOf("Naskh", "Classic", "Sans").forEach { option ->
+                    Row(Modifier.fillMaxWidth().clickable { onFont(option) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = font == option, onClick = { onFont(option) })
+                        Text(when (option) { "Naskh" -> "Naskh / traditional"; "Classic" -> "System Arabic"; else -> "Clean Sans" })
+                    }
+                }
+                HorizontalDivider()
+                Text("Arabic text size · ${fontSize.toInt()} sp", fontWeight = FontWeight.SemiBold)
+                Slider(value = fontSize, onValueChange = onFontSize, valueRange = 22f..44f, steps = 10)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Small", fontSize = 11.sp)
+                    Text("Large", fontSize = 11.sp)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+    )
+}
+
 @Composable
 private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
-    surahs: List<QuranSurah>, onBack: () -> Unit
+    surahs: List<QuranSurah>, readingTheme: String, arabicFont: String, arabicSize: Float,
+    onSettings: () -> Unit, onBack: () -> Unit
 ) {
-    Column(modifier.fillMaxSize()) {
+    val palette = when (readingTheme) {
+        "Night" -> Triple(Color(0xFF101412), Color(0xFFE7E9E5), Color(0xFFB8D2C2))
+        "Sepia" -> Triple(Color(0xFFF1E4C8), Color(0xFF493B2A), Color(0xFF80613A))
+        "Green" -> Triple(Color(0xFFE7F0E5), Color(0xFF263D2B), Color(0xFF356B48))
+        "White" -> Triple(Color(0xFFFFFFFF), Color(0xFF202020), Color(0xFF245B78))
+        else -> Triple(Color(0xFFFAF7EF), Color(0xFF292821), Color(0xFF35634D))
+    }
+    val arabicFamily = when (arabicFont) {
+        "Sans" -> FontFamily.SansSerif
+        "Classic" -> FontFamily.Default
+        else -> FontFamily.Serif
+    }
+    Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = palette.second) }
             Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("$mode Quran · Arabic Uthmani", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = palette.second)
+                Text("$mode Quran · Arabic only", fontSize = 11.sp, color = palette.second.copy(alpha = .68f))
             }
+            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, contentDescription = "Reading settings", tint = palette.third) }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 17.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (mode == "Hifz") 12.dp else 4.dp)) {
-            items(verses, key = { "${it.surah}:${it.ayah}" }) { verse ->
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (verse.ayah == 1) {
-                        val surah = surahs.firstOrNull { it.index == verse.surah }
-                        if (surah != null) {
-                            if (verse != verses.firstOrNull()) Spacer(Modifier.height(20.dp))
-                            Text(surah.arabicName, color = MaterialTheme.colorScheme.primary, fontSize = 24.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
-                            Text(surah.transliteration, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                            if (verse.surah != 1 && verse.surah != 9) {
-                                Spacer(Modifier.height(12.dp))
-                                Text(QURAN_BASMALA, fontSize = 25.sp, lineHeight = 48.sp, textAlign = TextAlign.Center, fontFamily = FontFamily.Serif)
-                                Spacer(Modifier.height(8.dp))
+        if (mode == "Hifz") {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 17.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(verses, key = { "${it.surah}:${it.ayah}" }) { verse ->
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (verse.ayah == 1) {
+                            val surah = surahs.firstOrNull { it.index == verse.surah }
+                            if (surah != null) {
+                                if (verse != verses.firstOrNull()) Spacer(Modifier.height(18.dp))
+                                Text(surah.arabicName, color = palette.third, fontSize = 24.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+                                Text(surah.transliteration, color = palette.second.copy(alpha = .7f), fontSize = 11.sp)
+                                if (verse.surah != 1 && verse.surah != 9) {
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(QURAN_BASMALA, fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.8f).sp,
+                                        textAlign = TextAlign.Center, fontFamily = arabicFamily, color = palette.second)
+                                }
                             }
                         }
-                    }
-                    val displayText = if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
-                        verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
-                    if (mode == "Hifz") {
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))) {
+                        val displayText = if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
+                            verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = palette.first),
+                            border = BorderStroke(1.dp, palette.third.copy(alpha = .25f))) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(displayText, fontSize = 27.sp, lineHeight = 52.sp, textAlign = TextAlign.Center, fontFamily = FontFamily.Serif)
+                                Text(displayText, fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.8f).sp,
+                                    textAlign = TextAlign.Center, fontFamily = arabicFamily, color = palette.second)
                                 Spacer(Modifier.height(7.dp))
-                                Text("۞ ${verse.ayah} ۞", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                                Text("۞ ${arabicIndic(verse.ayah)} ۞", fontSize = 12.sp, color = palette.third)
                             }
-                        }
-                    } else {
-                        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(displayText, Modifier.weight(1f), fontSize = 27.sp, lineHeight = 53.sp, textAlign = TextAlign.Center, fontFamily = FontFamily.Serif)
-                            Text("۝${arabicIndic(verse.ayah)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
             }
-            item {
-                Spacer(Modifier.height(18.dp))
-                Text("Tanzil Project · Uthmani Quran Text", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            val groups = verses.groupBy { it.surah }.toList()
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                items(groups, key = { it.first }) { (surahNumber, ayahs) ->
+                    val surah = surahs.firstOrNull { it.index == surahNumber }
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (surah != null) {
+                            if (groups.firstOrNull()?.first != surahNumber) Spacer(Modifier.height(10.dp))
+                            Text(surah.arabicName, color = palette.third, fontSize = 24.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+                            Text(surah.transliteration, color = palette.second.copy(alpha = .65f), fontSize = 11.sp)
+                            if (ayahs.firstOrNull()?.ayah == 1 && surahNumber != 1 && surahNumber != 9) {
+                                Spacer(Modifier.height(9.dp))
+                                Text(QURAN_BASMALA, fontSize = (arabicSize * .88f).sp,
+                                    lineHeight = (arabicSize * 1.55f).sp, textAlign = TextAlign.Center,
+                                    fontFamily = arabicFamily, color = palette.second)
+                            }
+                        }
+                        val continuousText = buildAnnotatedString {
+                            ayahs.forEach { verse ->
+                                val text = if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
+                                    verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
+                                append(text)
+                                append("  ۝")
+                                pushStyle(SpanStyle(color = palette.third, fontSize = (arabicSize * .58f).sp))
+                                append(arabicIndic(verse.ayah))
+                                pop()
+                                append("  ")
+                            }
+                        }
+                        Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.95f).sp,
+                            textAlign = TextAlign.Justify, fontFamily = arabicFamily, color = palette.second)
+                    }
+                }
+                item {
+                    Text("Tanzil Project · Uthmani Quran Text", Modifier.fillMaxWidth().padding(top = 12.dp),
+                        textAlign = TextAlign.Center, fontSize = 10.sp, color = palette.second.copy(alpha = .6f))
+                }
             }
         }
     }
