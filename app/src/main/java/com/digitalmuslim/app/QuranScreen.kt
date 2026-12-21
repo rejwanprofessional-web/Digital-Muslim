@@ -82,10 +82,20 @@ private fun loadQuranData(context: Context): QuranData {
     return QuranData(verses, surahs.sortedBy { it.index }, juz.sortedBy { it.index })
 }
 
+private object QuranDataStore {
+    @Volatile private var cached: QuranData? = null
+    fun get(context: Context): QuranData {
+        cached?.let { return it }
+        return synchronized(this) {
+            cached ?: loadQuranData(context).also { cached = it }
+        }
+    }
+}
+
 @Composable
 fun QuranScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val dataResult = remember(context) { runCatching { loadQuranData(context) } }
+    val dataResult = remember(context) { runCatching { QuranDataStore.get(context) } }
     val data = dataResult.getOrNull()
     var mode by rememberSaveable { mutableStateOf("Nazra") }
     var page by rememberSaveable { mutableStateOf("home") }
