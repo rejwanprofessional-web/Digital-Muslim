@@ -1,8 +1,6 @@
 name: IndoPak 15-line layout validation
 
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
