@@ -307,70 +307,92 @@ private fun AppearanceScreen(modifier: Modifier = Modifier, selectedTheme: Strin
 private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, onModule: (String) -> Unit) {
     val bn = LocalDmLanguage.current == "bn"
     androidx.compose.foundation.lazy.LazyColumn(
-        modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 24.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(tx("Assalamu Alaikum", "আসসালামু আলাইকুম"), color = DmColors.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(tx("Make space for what matters.", "প্রতিদিনের ইবাদত হোক আরও সহজ।"), color = DmColors.onSurface, fontSize = 25.sp, fontWeight = FontWeight.SemiBold, lineHeight = 31.sp)
-                Text(java.text.SimpleDateFormat("EEEE, dd MMMM yyyy", if (bn) java.util.Locale("bn", "IN") else java.util.Locale.ENGLISH).format(java.util.Date()),
-                    color = DmColors.onSurface.copy(alpha = .60f), fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(tx("ASSALAMU ALAIKUM", "আসসালামু আলাইকুম"), color = DmColors.primary,
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(tx("A mindful day starts here.", "ইবাদতে সাজুক প্রতিটি দিন।"),
+                        color = DmColors.onSurface, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 29.sp)
+                    Text(java.text.SimpleDateFormat("EEEE, dd MMMM yyyy",
+                        if (bn) java.util.Locale("bn", "IN") else java.util.Locale.ENGLISH).format(java.util.Date()),
+                        color = DmColors.onSurface.copy(alpha = .58f), fontSize = 12.sp)
+                }
+                Box(Modifier.size(42.dp).background(DmColors.primary.copy(alpha = .09f), RoundedCornerShape(15.dp)),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.WbSunny, contentDescription = null, tint = DmColors.primary)
+                }
             }
         }
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = DmColors.primary),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .55f))
-            ) {
-                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(tx("TODAY • PRAYER SCHEDULE", "আজকের নামাজের সময়"), color = DmColors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text(tx("Your day, guided by prayer.", "নামাজের সময়েই সাজুক আপনার দিন।"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 25.sp)
-                        Text(tx("Open prayer timetable", "নামাজের সময়সূচি খুলুন"), color = Color.White.copy(alpha=.76f), fontSize = 12.sp)
+            Card(colors = CardDefaults.cardColors(containerColor = DmColors.primary),
+                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tx("YOUR DAILY COMPANION", "দৈনন্দিন ইবাদতের সঙ্গী"), modifier = Modifier.weight(1f),
+                            color = DmColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Icon(Icons.Outlined.Mosque, contentDescription = null, tint = DmColors.accent, modifier = Modifier.size(22.dp))
                     }
-                    Box(
-                        Modifier.size(54.dp).background(DmColors.accent.copy(alpha = .18f), RoundedCornerShape(18.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        IconButton(onClick = { onModule("Prayer Times") }) {
-                            Icon(Icons.Outlined.ArrowForward, contentDescription = null, tint = DmColors.accent)
-                        }
+                    Text(tx("Prayer brings structure to your day.", "নামাজ আপনার দিনকে সুশৃঙ্খল করে।"),
+                        color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, lineHeight = 27.sp)
+                    Text(tx("View today's prayer timetable and settings.", "আজকের নামাজের সময়সূচি ও সেটিংস দেখুন।"),
+                        color = Color.White.copy(alpha = .76f), fontSize = 12.sp)
+                    OutlinedButton(onClick = { onModule("Prayer Times") },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .42f)),
+                        shape = RoundedCornerShape(12.dp)) {
+                        Text(tx("Prayer times", "নামাজের সময়"))
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 }
             }
         }
         item {
-            Text(tx("Quick access", "দ্রুত ব্যবহার"), color = DmColors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tx("Quick access", "দ্রুত ব্যবহার"), modifier = Modifier.weight(1f),
+                    color = DmColors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(tx("Essentials", "প্রয়োজনীয়"), color = DmColors.onSurface.copy(alpha = .52f), fontSize = 11.sp)
+            }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                modules.filter { it.title in listOf("Prayer Tracker", "Tasbih", "Qibla") }.chunked(2).forEach { rowModules ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rowModules.forEach { module -> ModuleCard(module, Modifier.weight(1f)) { onModule(module.title) } }
-                        if (rowModules.size == 1) Spacer(Modifier.weight(1f))
+                modules.filter { it.title in listOf("Prayer Tracker", "Tasbih", "Qibla", "Hijri Calendar") }
+                    .chunked(2).forEach { rowModules ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            rowModules.forEach { module ->
+                                ModuleCard(module, Modifier.weight(1f)) { onModule(module.title) }
+                            }
+                            if (rowModules.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
-                }
             }
         }
         item {
-            Text(tx("All features", "সব সুবিধা"), color = DmColors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(tx("All features", "সব সুবিধা"), color = DmColors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 modules.forEach { module ->
                     ListItem(
                         headlineContent = { Text(moduleLabel(module.title, bn), color = DmColors.onSurface, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text(moduleSubtitle(module.title, bn), color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp) },
-                        leadingContent = { Icon(module.icon, contentDescription = null, tint = DmColors.primary) },
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = DmColors.onSurface.copy(alpha=.45f)) },
+                        supportingContent = { Text(moduleSubtitle(module.title, bn), color = DmColors.onSurface.copy(alpha = .58f), fontSize = 12.sp) },
+                        leadingContent = {
+                            Box(Modifier.size(38.dp).background(DmColors.primary.copy(alpha = .08f), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center) {
+                                Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(20.dp))
+                            }
+                        },
+                        trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = DmColors.onSurface.copy(alpha = .42f)) },
                         modifier = Modifier.clickable { onModule(module.title) },
                         colors = ListItemDefaults.colors(containerColor = DmColors.background)
                     )
-                    HorizontalDivider(color = DmColors.onSurface.copy(alpha=.07f))
+                    HorizontalDivider(color = DmColors.onSurface.copy(alpha = .07f))
                 }
             }
         }
