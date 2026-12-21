@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import org.xmlpull.v1.XmlPullParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val QURAN_BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
 private data class QuranVerse(val surah: Int, val ayah: Int, val text: String)
@@ -95,8 +97,10 @@ private object QuranDataStore {
 @Composable
 fun QuranScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val dataResult = remember(context) { runCatching { QuranDataStore.get(context) } }
-    val data = dataResult.getOrNull()
+    val dataResult by produceState<Result<QuranData>?>(initialValue = null, context) {
+        value = withContext(Dispatchers.IO) { runCatching { QuranDataStore.get(context) } }
+    }
+    val data = dataResult?.getOrNull()
     var mode by rememberSaveable { mutableStateOf("Nazra") }
     var page by rememberSaveable { mutableStateOf("home") }
     var readerTitle by rememberSaveable { mutableStateOf("") }
@@ -104,10 +108,16 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var readerEnd by rememberSaveable { mutableIntStateOf(6235) }
 
     BackHandler(enabled = page != "home") { page = "home" }
+    if (dataResult == null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
     if (data == null) {
         Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Quran data could not be loaded", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(dataResult.exceptionOrNull()?.message ?: "The bundled Quran data failed its integrity check.")
+            Text(dataResult?.exceptionOrNull()?.message ?: "The bundled Quran data failed its integrity check.")
         }
         return
     }
