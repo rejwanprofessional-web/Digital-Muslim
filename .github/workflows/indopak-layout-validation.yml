@@ -18,6 +18,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Fetch the pinned IndoPak Quran text and font
+        run: bash scripts/fetch-indopak-quran.sh
       - name: Fetch and validate Qudratullah 15-line layout
         run: bash scripts/fetch-indopak-15-layout.sh
       - name: Upload validated layout data
