@@ -336,7 +336,7 @@ private fun HomeScreen(modules: List<AppModule>, modifier: Modifier = Modifier, 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tx("YOUR DAILY COMPANION", "দৈনন্দিন ইবাদতের সঙ্গী"), modifier = Modifier.weight(1f),
                             color = DmColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Icon(Icons.Outlined.Mosque, contentDescription = null, tint = DmColors.accent, modifier = Modifier.size(22.dp))
+                        Icon(painter = painterResource(R.drawable.ic_mosque), contentDescription = null, tint = DmColors.accent, modifier = Modifier.size(22.dp))
                     }
                     Text(tx("Prayer brings structure to your day.", "নামাজ আপনার দিনকে সুশৃঙ্খল করে।"),
                         color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, lineHeight = 27.sp)
@@ -433,7 +433,7 @@ private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(moduleLabel(module.title, bn), modifier = Modifier.weight(1f),
                     fontWeight = FontWeight.SemiBold, color = DmColors.onSurface, fontSize = 14.sp, maxLines = 1)
-                Icon(Icons.Outlined.ArrowOutward, contentDescription = null,
+                Icon(Icons.Outlined.ArrowForward, contentDescription = null,
                     tint = DmColors.onSurface.copy(alpha = .42f), modifier = Modifier.size(15.dp))
             }
         }
