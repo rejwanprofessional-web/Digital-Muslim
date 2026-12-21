@@ -9,6 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.widget.RemoteViews
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -21,6 +24,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { render(context, manager, it) }
         scheduleTick(context)
+        refreshWeatherIfNeeded(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -29,12 +33,16 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java))
             ids.forEach { render(context, manager, it) }
-            if (ids.isNotEmpty()) scheduleTick(context)
+            if (ids.isNotEmpty()) {
+                scheduleTick(context)
+                refreshWeatherIfNeeded(context)
+            }
         }
     }
 
     override fun onEnabled(context: Context) {
         scheduleTick(context)
+        refreshWeatherIfNeeded(context)
     }
 
     override fun onDisabled(context: Context) {
@@ -89,39 +97,58 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         val previous = sorted.lastOrNull { it.second <= now }
         val next = sorted.firstOrNull { it.second > now }
         val bangla = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("language", "bn") == "bn"
+        val weatherPrefs = context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE)
+        val temperature = weatherPrefs.getString("temperature", null)
+        views.setTextViewText(R.id.widget_temperature, temperature?.let { "$it°" } ?: "--°")
         if (previous == null || next == null) {
             views.setTextViewText(R.id.widget_next_prayer, if (bangla) "নামাজের সময় গণনা হচ্ছে" else "PRAYER DATA UNAVAILABLE")
+            views.setTextViewText(R.id.widget_current_prayer, if (bangla) "বর্তমান ওয়াক্ত: --" else "NOW: --")
             views.setTextViewText(R.id.widget_countdown, "--:--:--")
-            views.setProgressBar(R.id.widget_progress, 1000, 0, false)
+            views.setTextViewText(R.id.widget_percent, "--%")
             manager.updateAppWidget(id, views)
             return
         }
         val total = max(1L, next.second - previous.second)
         val elapsed = (now - previous.second).coerceIn(0L, total)
-        val progress = ((elapsed.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+        val progress = ((elapsed.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(0, 100)
         val remaining = max(0L, next.second - now)
         val hours = remaining / 3_600_000L
         val minutes = (remaining / 60_000L) % 60L
         val seconds = (remaining / 1_000L) % 60L
         val countdown = String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
         val emergency = remaining <= 5 * 60_000L
-        val prayerName = when (next.first) {
+        fun label(name: String): String = when (name) {
             "Fajr" -> if (bangla) "ফজর" else "FAJR"
             "Dhuhr" -> if (bangla) "যোহর" else "DHUHR"
             "Asr" -> if (bangla) "আসর" else "ASR"
             "Maghrib" -> if (bangla) "মাগরিব" else "MAGHRIB"
             else -> if (bangla) "ইশা" else "ISHA"
         }
+        val nextLabel = label(next.first)
+        val currentLabel = label(previous.first)
         val timeLabel = SimpleDateFormat("hh:mm", Locale.getDefault()).format(Date(next.second))
-        views.setTextViewText(R.id.widget_next_prayer, if (bangla) "পরবর্তী ওয়াক্ত  $prayerName" else "NEXT PRAYER  $prayerName")
+        views.setTextViewText(R.id.widget_next_prayer, if (bangla) "পরবর্তী ওয়াক্ত  $nextLabel" else "NEXT  $nextLabel")
+        views.setTextViewText(R.id.widget_current_prayer, if (bangla) "বর্তমান: $currentLabel" else "NOW: $currentLabel")
         views.setTextViewText(R.id.widget_countdown, countdown)
         views.setTextViewText(R.id.widget_next_time, timeLabel)
+        views.setTextViewText(R.id.widget_percent, "$progress%")
         views.setTextViewText(R.id.widget_progress_label, if (emergency) {
-            if (bangla) "জরুরি • ওয়াক্ত শুরু হতে ৫ মিনিটের কম" else "ALERT • UNDER 5 MINUTES"
+            if (bangla) "জরুরি সতর্কতা • ৫ মিনিটের কম" else "⚠ EMERGENCY • UNDER 5 MIN"
         } else {
             if (bangla) "পরবর্তী ওয়াক্ত পর্যন্ত অগ্রগতি" else "INTERVAL PROGRESS"
         })
-        views.setProgressBar(R.id.widget_progress, 1000, progress, false)
+        views.setProgressBar(R.id.widget_progress, 100, progress, false)
+        val activeSegment = (progress / 100.0 * 12).toInt().coerceIn(0, 12)
+        val activeDrawable = if (emergency) R.drawable.widget_segment_red else R.drawable.widget_segment_active
+        val inactiveDrawable = R.drawable.widget_segment_idle
+        val segmentIds = intArrayOf(
+            R.id.widget_seg_1, R.id.widget_seg_2, R.id.widget_seg_3, R.id.widget_seg_4,
+            R.id.widget_seg_5, R.id.widget_seg_6, R.id.widget_seg_7, R.id.widget_seg_8,
+            R.id.widget_seg_9, R.id.widget_seg_10, R.id.widget_seg_11, R.id.widget_seg_12
+        )
+        segmentIds.forEachIndexed { index, viewId ->
+            views.setImageViewResource(viewId, if (index < activeSegment) activeDrawable else inactiveDrawable)
+        }
         val tint = if (emergency) Color.rgb(255, 55, 74) else Color.rgb(48, 235, 206)
         views.setTextColor(R.id.widget_countdown, tint)
         views.setTextColor(R.id.widget_progress_label, tint)
@@ -129,6 +156,41 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         val openPending = PendingIntent.getActivity(context, 7126, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         views.setOnClickPendingIntent(R.id.widget_root, openPending)
         manager.updateAppWidget(id, views)
+    }
+
+    private fun refreshWeatherIfNeeded(context: Context) {
+        val prefs = context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE)
+        val last = prefs.getLong("updated_at", 0L)
+        if (System.currentTimeMillis() - last < 30 * 60_000L) return
+        synchronized(weatherLock) {
+            if (weatherLoading) return
+            weatherLoading = true
+        }
+        Thread {
+            try {
+                val location = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
+                val lat = location.getString("lat", "22.19") ?: "22.19"
+                val lon = location.getString("lon", "88.42") ?: "88.42"
+                val url = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m&timezone=auto")
+                val connection = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    requestMethod = "GET"
+                }
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val temperature = JSONObject(body).getJSONObject("current").getDouble("temperature_2m")
+                prefs.edit().putString("temperature", String.format(Locale.US, "%.0f", temperature))
+                    .putLong("updated_at", System.currentTimeMillis()).apply()
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java))
+                ids.forEach { render(context, manager, it) }
+            } catch (_: Exception) {
+                // Keep the last cached reading; the widget remains usable offline.
+            } finally {
+                synchronized(weatherLock) { weatherLoading = false }
+            }
+        }.start()
     }
 
     private fun tickPendingIntent(context: Context): PendingIntent {
@@ -139,5 +201,10 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
     private fun scheduleTick(context: Context) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarm.setAndAllowWhileIdle(AlarmManager.RTC, System.currentTimeMillis() + 60_000L, tickPendingIntent(context))
+    }
+
+    companion object {
+        private val weatherLock = Any()
+        @Volatile private var weatherLoading = false
     }
 }
