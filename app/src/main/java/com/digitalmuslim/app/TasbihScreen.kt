@@ -442,10 +442,10 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                     }
 
                     Text(
-                        text = current.benefitBn,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        color = DmColors.onSurface.copy(alpha = 0.80f),
+                        text = if (bn) current.benefitBn else current.benefitEn,
+                        fontSize = if (bn) 15.5.sp else 13.5.sp,
+                        lineHeight = if (bn) 23.sp else 19.sp,
+                        color = DmColors.onSurface.copy(alpha = 0.84f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -462,7 +462,7 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                         ) {
                             Text(
                                 text = if (bn) current.repetitionBn else current.repetitionEn,
-                                fontSize = 11.sp,
+                                fontSize = if (bn) 13.sp else 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = DmColors.primary
                             )
@@ -547,10 +547,10 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                             }
 
                             Text(
-                                text = item.benefitBn,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                color = DmColors.onSurface.copy(alpha = 0.78f),
+                                text = if (bn) item.benefitBn else item.benefitEn,
+                                fontSize = if (bn) 14.5.sp else 12.5.sp,
+                                lineHeight = if (bn) 21.sp else 18.sp,
+                                color = DmColors.onSurface.copy(alpha = 0.82f),
                                 modifier = Modifier.fillMaxWidth()
                             )
 
@@ -561,8 +561,8 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                             ) {
                                 Text(
                                     text = if (bn) item.repetitionBn else item.repetitionEn,
-                                    fontSize = 11.sp,
-                                    color = DmColors.onSurface.copy(alpha = 0.65f),
+                                    fontSize = if (bn) 12.5.sp else 11.sp,
+                                    color = DmColors.onSurface.copy(alpha = 0.68f),
                                     fontWeight = FontWeight.Medium
                                 )
                                 val badgeText = if (item.target != null) {
@@ -572,8 +572,8 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                                 }
                                 Text(
                                     text = badgeText,
-                                    fontSize = 12.sp,
-                                    color = if (active) DmColors.accent else DmColors.primary.copy(alpha = 0.8f),
+                                    fontSize = 13.sp,
+                                    color = if (active) DmColors.accent else DmColors.primary.copy(alpha = 0.85f),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -717,7 +717,7 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                             contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
                             enabled = count > 0
                         ) {
-                            Text(if (bn) "পূর্বেরটি" else "Undo", fontSize = 12.sp)
+                            Text(if (bn) "পূর্বেরটি" else "Undo", fontSize = if (bn) 13.5.sp else 12.sp)
                         }
                         OutlinedButton(
                             onClick = { showReset = true },
@@ -726,7 +726,7 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                                 .height(36.dp),
                             contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
                         ) {
-                            Text(if (bn) "রিসেট" else "Reset", fontSize = 12.sp)
+                            Text(if (bn) "রিসেট" else "Reset", fontSize = if (bn) 13.5.sp else 12.sp)
                         }
                     }
                 }
@@ -755,6 +755,7 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TasbihTinyChip(label: String, active: Boolean, onClick: () -> Unit) {
+    val bn = LocalDmLanguage.current == "bn"
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
@@ -777,7 +778,7 @@ private fun TasbihTinyChip(label: String, active: Boolean, onClick: () -> Unit) 
         )
         Text(
             text = label,
-            fontSize = 10.5.sp,
+            fontSize = if (bn) 12.sp else 10.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (active) DmColors.onSurface else DmColors.onSurface.copy(alpha = 0.62f)
         )
