@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="dm_icon_background">#06432F</color>
+    <color name="dm_icon_background">#000000</color>
     <color name="dm_splash_background">#101A45</color>
 </resources>
