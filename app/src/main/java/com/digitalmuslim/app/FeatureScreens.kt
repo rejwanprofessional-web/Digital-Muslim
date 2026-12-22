@@ -43,13 +43,43 @@ import kotlin.math.*
 private const val DEFAULT_LAT = 22.19
 private const val DEFAULT_LON = 88.42
 
+/**
+ * Single in-memory source of truth for the app's selected coordinates.
+ * Values are persisted in the existing prayer_location preferences so older
+ * saved settings and encrypted backups remain compatible.
+ */
+internal data class DmLocation(val latitude: Double, val longitude: Double)
+
+internal object DmLocationManager {
+    var current by mutableStateOf(DmLocation(DEFAULT_LAT, DEFAULT_LON))
+        private set
+
+    fun initialize(context: Context) {
+        val prefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
+        val latitude = prefs.getString("lat", DEFAULT_LAT.toString())?.toDoubleOrNull()
+            ?.takeIf { it in -90.0..90.0 } ?: DEFAULT_LAT
+        val longitude = prefs.getString("lon", DEFAULT_LON.toString())?.toDoubleOrNull()
+            ?.takeIf { it in -180.0..180.0 } ?: DEFAULT_LON
+        current = DmLocation(latitude, longitude)
+    }
+
+    fun update(context: Context, latitude: Double, longitude: Double) {
+        require(latitude in -90.0..90.0 && longitude in -180.0..180.0)
+        context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE).edit()
+            .putString("lat", latitude.toString())
+            .putString("lon", longitude.toString())
+            .apply()
+        current = DmLocation(latitude, longitude)
+    }
+}
+
 @Composable
 fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE) }
     val bn = LocalDmLanguage.current == "bn"
-    var latText by remember { mutableStateOf(prefs.getString("lat", DEFAULT_LAT.toString()) ?: DEFAULT_LAT.toString()) }
-    var lonText by remember { mutableStateOf(prefs.getString("lon", DEFAULT_LON.toString()) ?: DEFAULT_LON.toString()) }
+    var latText by remember { mutableStateOf(DmLocationManager.current.latitude.toString()) }
+    var lonText by remember { mutableStateOf(DmLocationManager.current.longitude.toString()) }
     var method by remember { mutableStateOf(prefs.getString("method", "MWL") ?: "MWL") }
     var hanafi by remember { mutableStateOf(prefs.getBoolean("hanafi", true)) }
     var highLatitudeRule by remember { mutableStateOf(prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED") }
@@ -163,6 +193,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                 .putString("method", method).putBoolean("hanafi", hanafi).putString("high_latitude_rule", highLatitudeRule)
                 .also { editor -> offsetKeys.forEach { key -> editor.putInt("offset_$key", offsets[key]?.toIntOrNull() ?: 0) } }
                 .apply()
+            DmLocationManager.update(context, lat, lon)
             PrayerNotificationScheduler.scheduleNext(context)
         }) { Text(tx("Save settings", "সেটিংস সংরক্ষণ করুন")) }
         Text(tx("Default location: Jaynagar area, West Bengal. These are calculated estimates, not an official mosque timetable. Elevation correction is not yet implemented; high-latitude fallback and manual minute adjustments are available. Verify timings against a trusted local timetable before relying on them for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এগুলি গণনাভিত্তিক আনুমানিক সময়, সরকারি বা স্থানীয় মসজিদের সময়সূচি নয়। উচ্চ অক্ষাংশের বিকল্প নিয়ম ও ম্যানুয়াল মিনিট সংশোধন ব্যবহার করা যায়; উচ্চতার সংশোধন এখনও নেই। নামাজের জন্য স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -233,9 +264,9 @@ internal fun calculatePrayerTimes(
 @Composable
 fun QiblaScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE) }
-    val lat = (prefs.getString("lat", DEFAULT_LAT.toString()) ?: DEFAULT_LAT.toString()).toDoubleOrNull() ?: DEFAULT_LAT
-    val lon = (prefs.getString("lon", DEFAULT_LON.toString()) ?: DEFAULT_LON.toString()).toDoubleOrNull() ?: DEFAULT_LON
+    val location = DmLocationManager.current
+    val lat = location.latitude
+    val lon = location.longitude
     val bearing = remember(lat, lon) { qiblaBearing(lat, lon) }
     var azimuth by remember { mutableFloatStateOf(Float.NaN) }
     var sensorAvailable by remember { mutableStateOf(false) }
@@ -281,9 +312,9 @@ private fun qiblaBearing(lat: Double, lon: Double): Float {
 @Composable
 fun WeatherScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE) }
-    val lat = prefs.getString("lat", DEFAULT_LAT.toString())?.toDoubleOrNull() ?: DEFAULT_LAT
-    val lon = prefs.getString("lon", DEFAULT_LON.toString())?.toDoubleOrNull() ?: DEFAULT_LON
+    val location = DmLocationManager.current
+    val lat = location.latitude
+    val lon = location.longitude
     var result by remember { mutableStateOf("Tap refresh to retrieve current conditions.") }
     var loading by remember { mutableStateOf(false) }
     var stamp by remember { mutableStateOf("") }
