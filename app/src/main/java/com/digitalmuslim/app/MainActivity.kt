@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -912,316 +914,121 @@ private val dhikrLibrary = listOf(
     DhikrLibraryItem("dua_afiyah", "আল্লাহুম্মা ইন্নি আসআলুকাল আফওয়া", "Dua for Afiyah", "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", "Allahumma inni as'alukal-'afwa wal-'afiyata fid-dunya wal-akhirah", "হে আল্লাহ! আমি আপনার কাছে দুনিয়া ও আখিরাতে ক্ষমা ও নিরাপত্তা প্রার্থনা করছি।", "O Allah, I ask You for pardon and well-being in this world and the Hereafter.", null, "সকাল ও সন্ধ্যায়; নির্দিষ্ট সংখ্যা বর্ণিত নয়", "Morning and evening; no fixed count stated", "নবী ﷺ সকাল-সন্ধ্যায় এই দোয়া পড়তেন। কাউন্টারটি কেবল ব্যক্তিগত হিসাবের জন্য।", "The Prophet ﷺ regularly said this supplication morning and evening. No fixed count is stated; the counter is optional tracking.", "সুনান আবু দাউদ ৫০৭৪; আলবানী: সহিহ")
 )
 @Composable
-private fun WoodenBeadRow(
-    title: String,
-    arabic: String,
-    total: Int,
-    completed: Int,
-    onBeadClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontWeight = FontWeight.SemiBold, color = DmColors.primary, fontSize = 14.sp)
-                Text(arabic, color = DmColors.accent, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-            }
-            Text("$completed / $total", color = DmColors.onSurface.copy(alpha = .7f), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(androidx.compose.foundation.rememberScrollState())
-                .padding(vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(total) { index ->
-                val isDone = index < completed
-                val isActive = index == completed && completed < total
-                val beadScale by animateFloatAsState(
-                    targetValue = if (isActive) 1.16f else 1f,
-                    animationSpec = tween(220),
-                    label = "walnut_bead_scale_$index"
-                )
-                val beadLift by animateFloatAsState(
-                    targetValue = if (isActive) -3f else 0f,
-                    animationSpec = tween(220),
-                    label = "walnut_bead_lift_$index"
-                )
-                Box(
-                    modifier = Modifier
-                        .size(21.dp)
-                        .offset(y = beadLift.dp)
-                        .scale(beadScale)
-                        .background(
-                            brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                colors = if (isDone) {
-                                    listOf(Color(0xFFD0A16A), Color(0xFF704321), Color(0xFF3B2417))
-                                } else {
-                                    listOf(Color(0xFFE4BD88), Color(0xFF9A673B), Color(0xFF57351F))
-                                }
-                            ),
-                            shape = androidx.compose.foundation.shape.CircleShape
-                        )
-                        .border(
-                            width = if (isActive) 2.dp else 1.dp,
-                            color = if (isActive) DmColors.accent else Color(0xFF4B2C19),
-                            shape = androidx.compose.foundation.shape.CircleShape
-                        )
-                        .clickable { onBeadClick() }
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun TasbihScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val bn = LocalDmLanguage.current == "bn"
     val prefs = remember { context.getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE) }
-    var count by remember { mutableIntStateOf(prefs.getInt("count_100_session", 0).coerceIn(0, 100)) }
+    val items = remember { dhikrLibrary.take(6) }
+    var selectedId by rememberSaveable { mutableStateOf(items.first().id) }
+    var count by remember(selectedId) { mutableIntStateOf(prefs.getInt("new_" + selectedId, 0).coerceAtLeast(0)) }
+    var dragProgress by remember { mutableFloatStateOf(0f) }
     var showReset by remember { mutableStateOf(false) }
-    var selectedExtraId by remember { mutableStateOf<String?>(null) }
-    var extraCount by remember(selectedExtraId) { mutableIntStateOf(selectedExtraId?.let { prefs.getInt("extra_" + it, 0) } ?: 0) }
-    val selectedExtra = dhikrLibrary.firstOrNull { it.id == selectedExtraId }
-    val extraTarget = selectedExtra?.target ?: 100
-    val firstCount = count.coerceIn(0, 33)
-    val secondCount = (count - 33).coerceIn(0, 33)
-    val thirdCount = (count - 66).coerceIn(0, 34)
-    val progress = count / 100f
-    val animatedProgress by animateFloatAsState(progress, animationSpec = tween(280), label = "tasbih_100_progress")
-    val animatedCount by animateIntAsState(count, animationSpec = tween(160), label = "tasbih_100_count")
-    val currentDhikr = when {
-        count < 33 -> if (bn) "সুবহানাল্লাহ" else "SubhanAllah"
-        count < 66 -> if (bn) "আলহামদুলিল্লাহ" else "Alhamdulillah"
-        count < 100 -> if (bn) "আল্লাহু আকবার" else "Allahu Akbar"
-        else -> if (bn) "সম্পন্ন হয়েছে" else "Completed"
-    }
-
-    fun saveCount(value: Int) {
-        count = value.coerceIn(0, 100)
-        prefs.edit().putInt("count_100_session", count).apply()
-    }
-
-    Column(
-        modifier.fillMaxSize()
-            .verticalScroll(androidx.compose.foundation.rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(15.dp)
-    ) {
-        Text(
-            tx("Digital Tasbih", "ডিজিটাল তাসবিহ"),
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Bold,
-            color = DmColors.primary
-        )
-        Text(
-            tx("Traditional 100-count dhikr", "প্রচলিত ১০০ গণনার যিকির"),
-            color = DmColors.onSurface.copy(alpha = .7f),
-            fontSize = 13.sp
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .08f))
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(currentDhikr, color = DmColors.accent, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    animatedCount.toString(),
-                    fontSize = 54.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DmColors.primary
-                )
-                Text(tx("OF 100", "১০০-এর মধ্যে"), fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .65f))
-                LinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth().height(7.dp),
-                    color = DmColors.accent,
-                    trackColor = DmColors.primary.copy(alpha = .12f)
-                )
-                Text(
-                    tx("Tap a wooden bead or the button to count", "কাঠের দানা অথবা নিচের বাটনে স্পর্শ করে গণনা করুন"),
-                    fontSize = 12.sp,
-                    color = DmColors.onSurface.copy(alpha = .65f)
-                )
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .08f))
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
-            ) {
-                WoodenBeadRow(
-                    title = if (bn) "প্রথম অংশ · ৩৩ বার" else "First section · 33 beads",
-                    arabic = "سُبْحَانَ اللَّهِ",
-                    total = 33,
-                    completed = firstCount,
-                    onBeadClick = { if (count < 100) saveCount(count + 1) }
-                )
-                HorizontalDivider(color = DmColors.onSurface.copy(alpha = .10f))
-                WoodenBeadRow(
-                    title = if (bn) "দ্বিতীয় অংশ · ৩৩ বার" else "Second section · 33 beads",
-                    arabic = "الْحَمْدُ لِلَّهِ",
-                    total = 33,
-                    completed = secondCount,
-                    onBeadClick = { if (count < 100) saveCount(count + 1) }
-                )
-                HorizontalDivider(color = DmColors.onSurface.copy(alpha = .10f))
-                WoodenBeadRow(
-                    title = if (bn) "তৃতীয় অংশ · ৩৪ বার" else "Third section · 34 beads",
-                    arabic = "اللَّهُ أَكْبَرُ",
-                    total = 34,
-                    completed = thirdCount,
-                    onBeadClick = { if (count < 100) saveCount(count + 1) }
-                )
-            }
-        }
-
-        Text(tx("OTHER AUTHENTIC ADHKAR & DUAS", "অন্যান্য যাচাইকৃত যিকির ও দোয়া"), modifier = Modifier.fillMaxWidth(), fontWeight = FontWeight.Bold, color = DmColors.primary)
-        dhikrLibrary.forEach { dhikr ->
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable { selectedExtraId = dhikr.id },
-                shape = RoundedCornerShape(15.dp),
-                colors = CardDefaults.cardColors(containerColor = if (selectedExtraId == dhikr.id) DmColors.primary.copy(alpha = .10f) else DmColors.surface)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (bn) dhikr.bn else dhikr.en, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
-                    Text(dhikr.arabic, color = DmColors.accent, fontSize = 19.sp, lineHeight = 32.sp)
-                    Text(if (bn) dhikr.timeBn else dhikr.timeEn, fontSize = 11.sp, color = DmColors.onSurface.copy(alpha = .7f))
+    val selected = items.first { it.id == selectedId }
+    val target = selected.target ?: 100
+    val animatedCount by animateIntAsState(count, animationSpec = tween(180), label = "wooden_tasbih_count")
+    val beadTravel by animateFloatAsState(dragProgress, animationSpec = tween(180), label = "wooden_bead_travel")
+    fun save(next: Int) { count = next.coerceAtLeast(0); prefs.edit().putInt("new_" + selectedId, count).apply() }
+    fun countOne() { if (count < target) save(count + 1); dragProgress = 0f }
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.weight(1.04f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) {
+                items.forEach { item ->
+                    val active = item.id == selectedId
+                    val bg by animateColorAsState(if (active) DmColors.primary.copy(alpha = .13f) else DmColors.surface,
+                        animationSpec = tween(180), label = "dhikr_selection_color")
+                    Card(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 2.dp).clickable {
+                        selectedId = item.id
+                        count = prefs.getInt("new_" + item.id, 0).coerceAtLeast(0)
+                    }, shape = RoundedCornerShape(13.dp), colors = CardDefaults.cardColors(containerColor = bg),
+                        border = if (active) androidx.compose.foundation.BorderStroke(1.5.dp, DmColors.accent)
+                        else androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .07f))) {
+                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp),
+                            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(item.arabic, fontSize = 18.sp, lineHeight = 25.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) DmColors.primary else DmColors.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3)
+                            Spacer(Modifier.height(3.dp))
+                            Text(if (bn) item.bn else item.en, fontSize = 10.sp, lineHeight = 13.sp,
+                                color = DmColors.onSurface.copy(alpha = .72f),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+                            if (active) Text(prefs.getInt("new_" + item.id, 0).toString() + " / " + (item.target ?: 100).toString(),
+                                fontSize = 10.sp, color = DmColors.accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
-        }
-        if (selectedExtra != null) {
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = DmColors.surface), border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .45f))) {
-                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(if (bn) selectedExtra.bn else selectedExtra.en, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-                    Text(selectedExtra.arabic, fontSize = 23.sp, color = DmColors.accent, lineHeight = 40.sp)
-                    Text(selectedExtra.translit, fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .7f))
-                    Text(if (bn) selectedExtra.meaningBn else selectedExtra.meaningEn, fontSize = 14.sp, lineHeight = 21.sp)
-                    HorizontalDivider()
-                    Text(tx("Time and count", "পাঠের সময় ও সংখ্যা"), fontWeight = FontWeight.Bold, color = DmColors.primary)
-                    Text(if (bn) selectedExtra.timeBn else selectedExtra.timeEn, fontSize = 13.sp)
-                    if (selectedExtra.target == null) Text(tx("No fixed count is specified. Use the counter only for personal tracking.", "নির্দিষ্ট সংখ্যা বর্ণিত নেই। কাউন্টারটি শুধু ব্যক্তিগত হিসাবের জন্য ব্যবহার করুন।"), fontSize = 11.sp)
-                    Text(tx("Virtue", "ফজিলত"), fontWeight = FontWeight.Bold, color = DmColors.primary)
-                    Text(if (bn) selectedExtra.virtueBn else selectedExtra.virtueEn, fontSize = 13.sp, lineHeight = 20.sp)
-                    Text(tx("Reference: ", "সূত্র: ") + selectedExtra.source, fontSize = 11.sp, color = DmColors.accent, fontWeight = FontWeight.SemiBold)
-                    HorizontalDivider()
-                    Text(extraCount.toString() + (if (selectedExtra.target == null) "" else " / " + extraTarget), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-                    WoodenBeadRow(if (bn) "কাঠের দানা" else "Wooden beads", selectedExtra.arabic, extraTarget, extraCount.coerceAtMost(extraTarget)) {
-                        if (selectedExtra.target == null || extraCount < extraTarget) { extraCount++; prefs.edit().putInt("extra_" + selectedExtra.id, extraCount).apply() }
+            Card(modifier = Modifier.weight(.96f).fillMaxHeight(), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = DmColors.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .42f))) {
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(if (bn) "যিকির গণনা" else "DHIKR COUNTER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+                    Text(animatedCount.toString(), fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+                    Text(if (selected.target == null) (if (bn) "ব্যক্তিগত গণনা" else "PERSONAL COUNT") else "/ " + target.toString(),
+                        fontSize = 10.sp, color = DmColors.onSurface.copy(alpha = .65f))
+                    LinearProgressIndicator(progress = { (count.toFloat() / target.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(.88f).height(4.dp), color = DmColors.accent,
+                        trackColor = DmColors.primary.copy(alpha = .12f))
+                    Text(if (bn) "দানাটি নিচে টানুন" else "PULL DOWN", fontSize = 9.sp,
+                        color = DmColors.onSurface.copy(alpha = .68f), fontWeight = FontWeight.SemiBold)
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth().pointerInput(selectedId, count) {
+                        var totalDrag = 0f
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { change, amount ->
+                                change.consume()
+                                if (amount > 0f) {
+                                    totalDrag += amount
+                                    dragProgress = (totalDrag / 150f).coerceIn(0f, 1f)
+                                    if (totalDrag >= 150f) { countOne(); totalDrag = 0f }
+                                } else if (totalDrag > 0f) {
+                                    totalDrag = (totalDrag + amount).coerceAtLeast(0f)
+                                    dragProgress = (totalDrag / 150f).coerceIn(0f, 1f)
+                                }
+                            },
+                            onDragEnd = { totalDrag = 0f; dragProgress = 0f },
+                            onDragCancel = { totalDrag = 0f; dragProgress = 0f }
+                        )
+                    }, contentAlignment = Alignment.Center) {
+                        Column(modifier = Modifier.fillMaxHeight().padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+                            repeat(9) { index ->
+                                val activeBead = index == 4
+                                val scale by animateFloatAsState(if (activeBead) 1f + beadTravel * .22f else 1f,
+                                    animationSpec = tween(140), label = "wood_bead_scale_" + index.toString())
+                                Box(modifier = Modifier.size(if (activeBead) 37.dp else 27.dp).scale(scale)
+                                    .background(brush = androidx.compose.ui.graphics.Brush.radialGradient(colors = listOf(
+                                        Color(0xFFE8C18A), Color(0xFFB4773F), Color(0xFF70401F), Color(0xFF3C2113))),
+                                        shape = androidx.compose.foundation.shape.CircleShape)
+                                    .border(1.dp, Color(0xFF4A2B18), androidx.compose.foundation.shape.CircleShape)
+                                    .clickable { countOne() })
+                            }
+                        }
                     }
-                    Button(onClick = { if (selectedExtra.target == null || extraCount < extraTarget) { extraCount++; prefs.edit().putInt("extra_" + selectedExtra.id, extraCount).apply() } }, modifier = Modifier.fillMaxWidth(), enabled = selectedExtra.target == null || extraCount < extraTarget) { Text(tx("COUNT", "গণনা")) }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { if (extraCount > 0) { extraCount--; prefs.edit().putInt("extra_" + selectedExtra.id, extraCount).apply() } }, modifier = Modifier.weight(1f), enabled = extraCount > 0) { Text(tx("Undo", "ফিরিয়ে নিন")) }
-                        OutlinedButton(onClick = { extraCount = 0; prefs.edit().putInt("extra_" + selectedExtra.id, 0).apply() }, modifier = Modifier.weight(1f)) { Text(tx("Reset", "রিসেট")) }
+                    Text(selected.arabic, fontSize = 16.sp, lineHeight = 24.sp, color = DmColors.accent,
+                        fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3)
+                    Text(if (bn) selected.timeBn else selected.timeEn, fontSize = 9.sp, lineHeight = 12.sp,
+                        color = DmColors.onSurface.copy(alpha = .68f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton(onClick = { save(count - 1) }, modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp), enabled = count > 0) { Text("Undo", fontSize = 10.sp) }
+                        OutlinedButton(onClick = { showReset = true }, modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)) { Text(if (bn) "রিসেট" else "Reset", fontSize = 10.sp) }
                     }
                 }
             }
         }
-
-        Button(
-            onClick = {
-                if (count < 100) {
-                    saveCount(count + 1)
-                    if (count == 100) {
-                        Toast.makeText(
-                            context,
-                            if (bn) "১০০ বার যিকির সম্পন্ন হয়েছে" else "100-count dhikr completed",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(58.dp),
-            shape = RoundedCornerShape(18.dp),
-            enabled = count < 100
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (count >= 100) tx("COMPLETED", "সম্পন্ন") else tx("COUNT", "গণনা"),
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedButton(
-                onClick = { if (count > 0) saveCount(count - 1) },
-                modifier = Modifier.weight(1f),
-                enabled = count > 0
-            ) {
-                Icon(Icons.Default.Undo, contentDescription = null)
-                Spacer(Modifier.width(5.dp))
-                Text(tx("Undo", "ফিরিয়ে নিন"))
-            }
-            OutlinedButton(
-                onClick = { showReset = true },
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = null)
-                Spacer(Modifier.width(5.dp))
-                Text(tx("Reset", "রিসেট"))
-            }
-        }
-
-        Text(
-            tx(
-                "33 SubhanAllah + 33 Alhamdulillah + 34 Allahu Akbar = 100",
-                "৩৩ সুবহানাল্লাহ + ৩৩ আলহামদুলিল্লাহ + ৩৪ আল্লাহু আকবার = ১০০"
-            ),
-            color = DmColors.onSurface.copy(alpha = .65f),
-            fontSize = 12.sp
-        )
-        Text(
-            tx(
-                "Your count is saved automatically on this device.",
-                "আপনার গণনা এই ডিভাইসে স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়।"
-            ),
-            color = DmColors.onSurface.copy(alpha = .60f),
-            fontSize = 11.sp
-        )
+        Text(if (bn) "জিকির নির্বাচন করুন • কাঠের দানা নিচে টানলে গণনা হবে"
+            else "Choose a dhikr • Pull the wooden beads down to count",
+            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = DmColors.onSurface.copy(alpha = .60f), fontSize = 10.sp)
     }
-
     if (showReset) {
-        AlertDialog(
-            onDismissRequest = { showReset = false },
-            title = { Text(tx("Reset this tasbih?", "তাসবিহের গণনা রিসেট করবেন?")) },
-            text = { Text(tx("The current 100-count session will return to zero.", "বর্তমান ১০০ গণনার সেশন শূন্য থেকে শুরু হবে।")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    saveCount(0)
-                    showReset = false
-                }) { Text(tx("Reset", "রিসেট")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showReset = false }) { Text(tx("Cancel", "বাতিল")) }
-            }
-        )
+        AlertDialog(onDismissRequest = { showReset = false },
+            title = { Text(tx("Reset this dhikr?", "এই যিকিরের গণনা রিসেট করবেন?")) },
+            text = { Text(tx("Only this dhikr's saved count will be reset.", "শুধু এই যিকিরের সংরক্ষিত গণনা শূন্য হবে।")) },
+            confirmButton = { TextButton(onClick = { save(0); showReset = false }) { Text(tx("Reset", "রিসেট")) } },
+            dismissButton = { TextButton(onClick = { showReset = false }) { Text(tx("Cancel", "বাতিল")) } })
     }
 }
+
