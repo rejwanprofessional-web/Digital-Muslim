@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 
-private data class DmPalette(
+internal data class DmPalette(
     val id: String, val name: String, val primary: Color, val accent: Color,
     val background: Color, val surface: Color, val onSurface: Color
 ) {
@@ -62,11 +62,11 @@ private data class DmPalette(
         darkColorScheme(primary = Color(0xFFB7CDBF), secondary = accent, background = background, surface = surface, onSurface = onSurface)
     else lightColorScheme(primary = primary, secondary = accent, background = background, surface = surface, onSurface = onSurface)
 }
-private val LocalDmPalette = androidx.compose.runtime.staticCompositionLocalOf {
+internal val LocalDmPalette = androidx.compose.runtime.staticCompositionLocalOf {
     DmPalette("light", "Ivory Emerald", Color(0xFF145B46), Color(0xFFC5A46D), Color(0xFFF5F2E9), Color(0xFFFFFEFA), Color(0xFF202C26))
 }
 private val KalpurushFont = FontFamily(Font(R.font.kalpurush, FontWeight.Normal))
-private val DmColors: DmPalette @Composable get() = LocalDmPalette.current
+internal val DmColors: DmPalette @Composable get() = LocalDmPalette.current
 val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
 @Composable fun tx(english: String, bangla: String): String =
     if (LocalDmLanguage.current == "bn") bangla else english
@@ -902,9 +902,9 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
     }
 }
 
-private data class DhikrLibraryItem(val id: String, val bn: String, val en: String, val arabic: String, val translit: String, val meaningBn: String, val meaningEn: String, val target: Int?, val timeBn: String, val timeEn: String, val virtueBn: String, val virtueEn: String, val source: String)
+internal data class DhikrLibraryItem(val id: String, val bn: String, val en: String, val arabic: String, val translit: String, val meaningBn: String, val meaningEn: String, val target: Int?, val timeBn: String, val timeEn: String, val virtueBn: String, val virtueEn: String, val source: String)
 
-private val dhikrLibrary = listOf(
+internal val dhikrLibrary = listOf(
     DhikrLibraryItem("subhan_wabihamdihi", "সুবহানাল্লাহি ওয়া বিহামদিহি", "SubhanAllahi wa bihamdihi", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", "SubhanAllahi wa bihamdihi", "আল্লাহ পবিত্র, সমস্ত প্রশংসা তাঁরই।", "Glory be to Allah and praise is His.", 100, "প্রতিদিন ১০০ বার", "100 times daily", "১০০ বার পাঠ করলে সমুদ্রের ফেনার সমপরিমাণ গুনাহ ক্ষমার সুসংবাদ এসেছে।", "Forgiveness is promised even if sins are like the foam of the sea.", "সহিহ বুখারি ৬৪০৫"),
     DhikrLibraryItem("istighfar", "আস্তাগফিরুল্লাহ ওয়া আতুবু ইলাইহি", "Astaghfirullah wa atubu ilayh", "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ", "Astaghfirullaha wa atubu ilayh", "আমি আল্লাহর কাছে ক্ষমা চাই এবং তাঁর কাছে তওবা করি।", "I seek Allah's forgiveness and repent to Him.", 100, "প্রতিদিন ১০০ বার", "100 times daily", "নবী ﷺ দিনে ১০০ বার আল্লাহর কাছে তওবা করতেন।", "The Prophet ﷺ said he repented to Allah one hundred times a day.", "সহিহ মুসলিম ২৭০২"),
     DhikrLibraryItem("bismillah_protection", "বিসমিল্লাহিল্লাযী লা ইয়াদুররু", "Bismillahilladhi la yadurru", "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ", "Bismillahilladhi la yadurru ma'asmihi shay'un fil-ardi wa la fis-sama'i wa huwas-Sami'ul-'Alim", "আল্লাহর নামে, যাঁর নামের সঙ্গে আসমান-জমিনের কোনো কিছুই ক্ষতি করতে পারে না। তিনি সর্বশ্রোতা, সর্বজ্ঞ।", "In the name of Allah, with whose name nothing in earth or heaven can cause harm; He is the All-Hearing, All-Knowing.", 3, "সকাল ৩ বার ও সন্ধ্যা ৩ বার", "3 times morning and evening", "সকাল-সন্ধ্যায় তিনবার পাঠের মাধ্যমে আকস্মিক বিপদ থেকে নিরাপত্তার সুসংবাদ এসেছে।", "The hadith mentions protection from sudden affliction when said three times morning and evening.", "সুনান আবু দাউদ ৫০৮৮; আলবানী: সহিহ"),
@@ -914,122 +914,3 @@ private val dhikrLibrary = listOf(
     DhikrLibraryItem("subhan_adada", "সুবহানাল্লাহি আদাদা খালকিহি", "SubhanAllahi adada khalqihi", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ وَرِضَا نَفْسِهِ وَزِنَةَ عَرْشِهِ وَمِدَادَ كَلِمَاتِهِ", "SubhanAllahi wa bihamdihi adada khalqihi wa rida nafsihi wa zinata arshihi wa midada kalimatih", "আল্লাহর সৃষ্টির সংখ্যা, তাঁর সন্তুষ্টি, আরশের ওজন ও তাঁর কালিমার কালি পরিমাণ তাঁর পবিত্রতা ও প্রশংসা ঘোষণা করছি।", "Glory and praise be to Allah, as numerous as His creation, as pleasing to Him, as weighty as His Throne and as abundant as His words.", 3, "সকালে ৩ বার", "Three times in the morning", "এই বাক্যগুলো তিনবার পাঠের বিশেষ মর্যাদা সম্পর্কে জুয়াইরিয়া (রা.)-এর হাদিস রয়েছে।", "The hadith of Juwayriyah describes the great virtue of saying these words three times.", "সহিহ মুসলিম ২৭২৬"),
     DhikrLibraryItem("dua_afiyah", "আল্লাহুম্মা ইন্নি আসআলুকাল আফওয়া", "Dua for Afiyah", "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", "Allahumma inni as'alukal-'afwa wal-'afiyata fid-dunya wal-akhirah", "হে আল্লাহ! আমি আপনার কাছে দুনিয়া ও আখিরাতে ক্ষমা ও নিরাপত্তা প্রার্থনা করছি।", "O Allah, I ask You for pardon and well-being in this world and the Hereafter.", null, "সকাল ও সন্ধ্যায়; নির্দিষ্ট সংখ্যা বর্ণিত নয়", "Morning and evening; no fixed count stated", "নবী ﷺ সকাল-সন্ধ্যায় এই দোয়া পড়তেন। কাউন্টারটি কেবল ব্যক্তিগত হিসাবের জন্য।", "The Prophet ﷺ regularly said this supplication morning and evening. No fixed count is stated; the counter is optional tracking.", "সুনান আবু দাউদ ৫০৭৪; আলবানী: সহিহ")
 )
-@Composable
-private fun TasbihScreen(modifier: Modifier = Modifier) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val bn = LocalDmLanguage.current == "bn"
-    val prefs = remember { context.getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE) }
-    val items = remember { dhikrLibrary.take(6) }
-    var selectedId by rememberSaveable { mutableStateOf(items.first().id) }
-    var count by remember(selectedId) { mutableIntStateOf(prefs.getInt("new_" + selectedId, 0).coerceAtLeast(0)) }
-    var dragProgress by remember { mutableFloatStateOf(0f) }
-    var showReset by remember { mutableStateOf(false) }
-    val selected = items.first { it.id == selectedId }
-    val target = selected.target ?: 100
-    val animatedCount by animateIntAsState(count, animationSpec = tween(180), label = "wooden_tasbih_count")
-    val beadTravel by animateFloatAsState(dragProgress, animationSpec = tween(180), label = "wooden_bead_travel")
-    fun save(next: Int) { count = next.coerceAtLeast(0); prefs.edit().putInt("new_" + selectedId, count).apply() }
-    fun countOne() { if (count < target) save(count + 1); dragProgress = 0f }
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(modifier = Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(modifier = Modifier.weight(1.04f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) {
-                items.forEach { item ->
-                    val active = item.id == selectedId
-                    val bg by animateColorAsState(if (active) DmColors.primary.copy(alpha = .13f) else DmColors.surface,
-                        animationSpec = tween(180), label = "dhikr_selection_color")
-                    Card(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 2.dp).clickable {
-                        selectedId = item.id
-                        count = prefs.getInt("new_" + item.id, 0).coerceAtLeast(0)
-                    }, shape = RoundedCornerShape(13.dp), colors = CardDefaults.cardColors(containerColor = bg),
-                        border = if (active) androidx.compose.foundation.BorderStroke(1.5.dp, DmColors.accent)
-                        else androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .07f))) {
-                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 5.dp),
-                            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(item.arabic, fontSize = 18.sp, lineHeight = 25.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) DmColors.primary else DmColors.onSurface,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3)
-                            Spacer(Modifier.height(3.dp))
-                            Text(if (bn) item.bn else item.en, fontSize = 10.sp, lineHeight = 13.sp,
-                                color = DmColors.onSurface.copy(alpha = .72f),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
-                            if (active) Text(prefs.getInt("new_" + item.id, 0).toString() + " / " + (item.target ?: 100).toString(),
-                                fontSize = 10.sp, color = DmColors.accent, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-            Card(modifier = Modifier.weight(.96f).fillMaxHeight(), shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .42f))) {
-                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(if (bn) "যিকির গণনা" else "DHIKR COUNTER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-                    Text(animatedCount.toString(), fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-                    Text(if (selected.target == null) (if (bn) "ব্যক্তিগত গণনা" else "PERSONAL COUNT") else "/ " + target.toString(),
-                        fontSize = 10.sp, color = DmColors.onSurface.copy(alpha = .65f))
-                    LinearProgressIndicator(progress = { (count.toFloat() / target.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(.88f).height(4.dp), color = DmColors.accent,
-                        trackColor = DmColors.primary.copy(alpha = .12f))
-                    Text(if (bn) "দানাটি নিচে টানুন" else "PULL DOWN", fontSize = 9.sp,
-                        color = DmColors.onSurface.copy(alpha = .68f), fontWeight = FontWeight.SemiBold)
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth().pointerInput(selectedId, count) {
-                        var totalDrag = 0f
-                        detectVerticalDragGestures(
-                            onVerticalDrag = { change, amount ->
-                                change.consume()
-                                if (amount > 0f) {
-                                    totalDrag += amount
-                                    dragProgress = (totalDrag / 150f).coerceIn(0f, 1f)
-                                    if (totalDrag >= 150f) { countOne(); totalDrag = 0f }
-                                } else if (totalDrag > 0f) {
-                                    totalDrag = (totalDrag + amount).coerceAtLeast(0f)
-                                    dragProgress = (totalDrag / 150f).coerceIn(0f, 1f)
-                                }
-                            },
-                            onDragEnd = { totalDrag = 0f; dragProgress = 0f },
-                            onDragCancel = { totalDrag = 0f; dragProgress = 0f }
-                        )
-                    }, contentAlignment = Alignment.Center) {
-                        Column(modifier = Modifier.fillMaxHeight().padding(vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
-                            repeat(9) { index ->
-                                val activeBead = index == 4
-                                val scale by animateFloatAsState(if (activeBead) 1f + beadTravel * .22f else 1f,
-                                    animationSpec = tween(140), label = "wood_bead_scale_" + index.toString())
-                                Box(modifier = Modifier.size(if (activeBead) 37.dp else 27.dp).scale(scale)
-                                    .background(brush = androidx.compose.ui.graphics.Brush.radialGradient(colors = listOf(
-                                        Color(0xFFE8C18A), Color(0xFFB4773F), Color(0xFF70401F), Color(0xFF3C2113))),
-                                        shape = androidx.compose.foundation.shape.CircleShape)
-                                    .border(1.dp, Color(0xFF4A2B18), androidx.compose.foundation.shape.CircleShape)
-                                    .clickable { countOne() })
-                            }
-                        }
-                    }
-                    Text(selected.arabic, fontSize = 16.sp, lineHeight = 24.sp, color = DmColors.accent,
-                        fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3)
-                    Text(if (bn) selected.timeBn else selected.timeEn, fontSize = 9.sp, lineHeight = 12.sp,
-                        color = DmColors.onSurface.copy(alpha = .68f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedButton(onClick = { save(count - 1) }, modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp), enabled = count > 0) { Text("Undo", fontSize = 10.sp) }
-                        OutlinedButton(onClick = { showReset = true }, modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)) { Text(if (bn) "রিসেট" else "Reset", fontSize = 10.sp) }
-                    }
-                }
-            }
-        }
-        Text(if (bn) "জিকির নির্বাচন করুন • কাঠের দানা নিচে টানলে গণনা হবে"
-            else "Choose a dhikr • Pull the wooden beads down to count",
-            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            color = DmColors.onSurface.copy(alpha = .60f), fontSize = 10.sp)
-    }
-    if (showReset) {
-        AlertDialog(onDismissRequest = { showReset = false },
-            title = { Text(tx("Reset this dhikr?", "এই যিকিরের গণনা রিসেট করবেন?")) },
-            text = { Text(tx("Only this dhikr's saved count will be reset.", "শুধু এই যিকিরের সংরক্ষিত গণনা শূন্য হবে।")) },
-            confirmButton = { TextButton(onClick = { save(0); showReset = false }) { Text(tx("Reset", "রিসেট")) } },
-            dismissButton = { TextButton(onClick = { showReset = false }) { Text(tx("Cancel", "বাতিল")) } })
-    }
-}
-
