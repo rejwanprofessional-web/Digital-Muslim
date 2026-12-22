@@ -281,7 +281,7 @@ private fun DigitalMuslimApp() {
                         "Appearance" -> AppearanceScreen(Modifier.padding(padding), themeId,
                             onThemeSelected = { id -> themeId = id; prefs.edit().putString("theme_id", id).apply() })
                         "Tools" -> ModuleGrid(modules.filter { it.group == "tools" }, Modifier.padding(padding), onModule = { navigateTo(it) })
-                        "Worship" -> ModuleGrid(modules.filter { it.group == "worship" }, Modifier.padding(padding), onModule = { selected = it })
+                        "Worship" -> ModuleGrid(modules.filter { it.group == "worship" }, Modifier.padding(padding), onModule = { navigateTo(it) })
                         "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
                         "Tasbih" -> TasbihScreen(Modifier.padding(padding))
                         "Zakat" -> ZakatCalculatorScreen(Modifier.padding(padding))
