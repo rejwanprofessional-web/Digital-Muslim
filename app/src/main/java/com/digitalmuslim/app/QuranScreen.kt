@@ -498,14 +498,16 @@ private fun QuranReaderScreen(
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(wordGap),
+                                // Distribute inter-word space across each RTL line for a Mushaf-like justified edge.
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalArrangement = Arrangement.spacedBy(0.dp),
                             ) {
                                 ayahs.forEach { verse ->
                                     val verseText = if (quranScript == "IndoPak") verse.indopakText
                                         else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
                                             verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
-                                    verseText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.forEach { word ->
+                                    val words = verseText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                                    words.dropLast(1).forEach { word ->
                                         Text(
                                             modifier = Modifier.align(Alignment.CenterVertically),
                                             text = word,
@@ -517,25 +519,42 @@ private fun QuranReaderScreen(
                                             softWrap = false
                                         )
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.CenterVertically)
-                                            .size(markerSize)
-                                            .border(BorderStroke(1.1.dp, palette.third), CircleShape)
-                                            .padding(2.dp)
-                                            .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            arabicIndic(verse.ayah),
-                                            color = palette.third,
-                                            fontSize = (arabicSize * .48f).sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFamily = FontFamily(Font(R.font.amiri_regular)),
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
+                                    // Keep the final word and its ayah marker together while justifying the line.
+                                    if (words.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier.align(Alignment.CenterVertically),
+                                            horizontalArrangement = Arrangement.spacedBy(wordGap),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = words.last(),
+                                                fontSize = arabicSize.sp,
+                                                lineHeight = (arabicSize * lineSpacing).sp,
+                                                fontFamily = arabicFamily,
+                                                color = palette.second,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(markerSize)
+                                                    .border(BorderStroke(1.1.dp, palette.third), CircleShape)
+                                                    .padding(2.dp)
+                                                    .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    arabicIndic(verse.ayah),
+                                                    color = palette.third,
+                                                    fontSize = (arabicSize * .48f).sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
