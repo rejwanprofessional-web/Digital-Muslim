@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -236,19 +237,15 @@ private fun QuranLandingScreen(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("۞", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary.copy(alpha = .78f))
-                    Spacer(Modifier.width(9.dp))
                     Text(
-                        "ٱلْقُرْآنُ ٱلْكَرِيمُ",
-                        fontSize = 40.sp,
+                        "القرآن الكريم",
+                        fontSize = 43.sp,
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Normal,
-                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily(Font(R.font.reem_kufi_variable)),
                         textAlign = TextAlign.Center,
                         maxLines = 1
                     )
-                    Spacer(Modifier.width(9.dp))
-                    Text("۞", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary.copy(alpha = .78f))
                 }
                 Text("THE NOBLE QURAN", fontSize = 11.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("IndoPak Quran · Offline · 114 Surahs · 30 Juz", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -442,18 +439,18 @@ private fun QuranReaderScreen(
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    width = 1.62.em,
-                    height = 1.62.em,
+                    width = 2.08.em,
+                    height = 1.82.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(1.dp)
-                        .border(BorderStroke(1.dp, palette.third.copy(alpha = .9f)), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(with(LocalDensity.current) { (arabicSize * 1.48f).sp.toDp() })
+                            .border(BorderStroke(1.25.dp, palette.third.copy(alpha = .95f)), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
                     Text(
                         arabicIndic(verse.ayah),
                         color = palette.third,
@@ -499,9 +496,9 @@ private fun QuranReaderScreen(
                                     else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
                                         verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
                                 append(text)
-                                append(" ")
+                                append("\u00A0")
                                 appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
-                                append(" ")
+                                append("\u00A0")
                             }
                         }
                         Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
