@@ -148,6 +148,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var quranScript by rememberSaveable { mutableStateOf(readerPrefs.getString("script", "IndoPak") ?: "IndoPak") }
     var arabicFont by rememberSaveable { mutableStateOf((readerPrefs.getString("font", "Amiri") ?: "Amiri").let { if (it == "Naskh") "Amiri" else it }) }
     var arabicSize by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("font_size", 30f)) }
+    var wordSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("word_spacing", 0f)) }
+    var lineSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("line_spacing", 1.95f)) }
+    var ayahSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("ayah_spacing", 0.35f)) }
     var showReaderSettings by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = page != "home") { page = "home" }
@@ -192,6 +195,10 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             onScript = { quranScript = it; readerPrefs.edit().putString("script", it).apply() },
             onFont = { arabicFont = it; readerPrefs.edit().putString("font", it).apply() },
             onFontSize = { arabicSize = it; readerPrefs.edit().putFloat("font_size", it).apply() },
+            wordSpacing = wordSpacing, lineSpacing = lineSpacing, ayahSpacing = ayahSpacing,
+            onWordSpacing = { wordSpacing = it; readerPrefs.edit().putFloat("word_spacing", it).apply() },
+            onLineSpacing = { lineSpacing = it; readerPrefs.edit().putFloat("line_spacing", it).apply() },
+            onAyahSpacing = { ayahSpacing = it; readerPrefs.edit().putFloat("ayah_spacing", it).apply() },
             onDismiss = { showReaderSettings = false }
         )
     }
@@ -202,7 +209,18 @@ fun QuranScreen(modifier: Modifier = Modifier) {
         "reader" -> {
             val endExclusive = (readerEnd + 1).coerceIn((readerStart + 1).coerceAtMost(data.verses.size), data.verses.size)
             val selectedVerses = data.verses.subList(readerStart.coerceIn(0, data.verses.size - 1), endExclusive)
-            QuranReaderScreen(modifier, readerTitle, mode, selectedVerses, data.surahs, readingTheme, quranScript, arabicFont, arabicSize, { showReaderSettings = true }) { page = "home" }
+            val selectedSurahNumber = selectedVerses.firstOrNull()?.surah
+            val navigationSurah = selectedSurahNumber?.takeIf {
+                !readerTitle.startsWith("Juz ") && readerTitle != "Ayat al-Kursi"
+            }?.let { number -> data.surahs.firstOrNull { it.index == number } }
+            QuranReaderScreen(
+                modifier, readerTitle, mode, selectedVerses, data.surahs, readingTheme, quranScript, arabicFont,
+                arabicSize, wordSpacing, lineSpacing, ayahSpacing,
+                onSettings = { showReaderSettings = true }, onBack = { page = "home" },
+                navigationSurah = navigationSurah,
+                onPreviousSurah = { number -> if (number >= 1) openSurah(number, null) },
+                onNextSurah = { number -> if (number <= 114) openSurah(number, null) }
+            )
         }
         else -> QuranLandingScreen(modifier, mode,
             onMode = { mode = it; page = "surahs" },
@@ -363,7 +381,10 @@ private fun JuzIndexScreen(modifier: Modifier, onBack: () -> Unit, onSelect: (In
 @Composable
 private fun QuranReaderSettingsDialog(
     theme: String, script: String, font: String, fontSize: Float, onTheme: (String) -> Unit,
-    onScript: (String) -> Unit, onFont: (String) -> Unit, onFontSize: (Float) -> Unit, onDismiss: () -> Unit
+    onScript: (String) -> Unit, onFont: (String) -> Unit, onFontSize: (Float) -> Unit,
+    wordSpacing: Float, lineSpacing: Float, ayahSpacing: Float,
+    onWordSpacing: (Float) -> Unit, onLineSpacing: (Float) -> Unit, onAyahSpacing: (Float) -> Unit,
+    onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -409,6 +430,13 @@ private fun QuranReaderSettingsDialog(
                     Text("Small", fontSize = 11.sp)
                     Text("Large", fontSize = 11.sp)
                 }
+                HorizontalDivider()
+                Text("Word spacing · ${wordSpacing.toInt() + 1}", fontWeight = FontWeight.SemiBold)
+                Slider(value = wordSpacing, onValueChange = onWordSpacing, valueRange = 0f..3f, steps = 2)
+                Text("Line spacing · ${"%.2f".format(lineSpacing)}", fontWeight = FontWeight.SemiBold)
+                Slider(value = lineSpacing, onValueChange = onLineSpacing, valueRange = 1.5f..2.4f, steps = 8)
+                Text("Ayah marker spacing · ${"%.1f".format(ayahSpacing)}", fontWeight = FontWeight.SemiBold)
+                Slider(value = ayahSpacing, onValueChange = onAyahSpacing, valueRange = 0f..1.5f, steps = 5)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
@@ -419,7 +447,9 @@ private fun QuranReaderSettingsDialog(
 private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
     surahs: List<QuranSurah>, readingTheme: String, quranScript: String, arabicFont: String, arabicSize: Float,
-    onSettings: () -> Unit, onBack: () -> Unit
+    wordSpacing: Float, lineSpacing: Float, ayahSpacing: Float,
+    onSettings: () -> Unit, onBack: () -> Unit,
+    navigationSurah: QuranSurah?, onPreviousSurah: (Int) -> Unit, onNextSurah: (Int) -> Unit
 ) {
     val palette = when (readingTheme) {
         "Night" -> Triple(Color(0xFF101412), Color(0xFFE7E9E5), Color(0xFFB8D2C2))
@@ -439,7 +469,7 @@ private fun QuranReaderScreen(
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    width = 2.08.em,
+                    width = (2.08f + ayahSpacing * 0.12f).em,
                     height = 1.82.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
@@ -496,16 +526,56 @@ private fun QuranReaderScreen(
                                 val text = if (quranScript == "IndoPak") verse.indopakText
                                     else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
                                         verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
-                                append(text)
+                                val spacedText = if (wordSpacing > 0f) {
+                                    text.replace(" ", " ".repeat(1 + wordSpacing.toInt()))
+                                } else text
+                                append(spacedText)
                                 append("\u00A0")
                                 appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
                                 append("\u00A0")
                             }
                         }
                         Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.95f).sp,
+                            fontSize = arabicSize.sp, lineHeight = (arabicSize * lineSpacing).sp,
                             textAlign = TextAlign.Justify, fontFamily = arabicFamily, color = palette.second,
                             inlineContent = ayahInlineContent)
+                    }
+                }
+                if (navigationSurah != null) {
+                    item(key = "surah_navigation") {
+                        val number = navigationSurah.index
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            HorizontalDivider(color = palette.third.copy(alpha = .35f))
+                            Text("Continue reading", color = palette.second.copy(alpha = .7f), fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (number > 1) {
+                                    OutlinedButton(
+                                        onClick = { onPreviousSurah(number - 1) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("‹ Previous Surah", fontSize = 12.sp)
+                                            Text(surahs.first { it.index == number - 1 }.transliteration, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                                if (number < 114) {
+                                    Button(
+                                        onClick = { onNextSurah(number + 1) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("Next Surah ›", fontSize = 12.sp)
+                                            Text(surahs.first { it.index == number + 1 }.transliteration, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 item {
