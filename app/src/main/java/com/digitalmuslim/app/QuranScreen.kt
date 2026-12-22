@@ -229,6 +229,14 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 onSettings = { showReaderSettings = true }, onBack = { page = "home" },
                 navigationSurah = navigationSurah,
                 progressAyah = navigationSurah?.let { surahProgress[it.index] ?: 0 } ?: 0,
+                savedScrollIndex = navigationSurah?.let { readerPrefs.getInt("surah_scroll_index_${it.index}", 0) } ?: 0,
+                savedScrollOffset = navigationSurah?.let { readerPrefs.getInt("surah_scroll_offset_${it.index}", 0) } ?: 0,
+                onScrollPosition = { surahNumber, index, offset ->
+                    readerPrefs.edit()
+                        .putInt("surah_scroll_index_$surahNumber", index)
+                        .putInt("surah_scroll_offset_$surahNumber", offset)
+                        .apply()
+                },
                 onProgress = { surahNumber, ayah ->
                     val previous = surahProgress[surahNumber] ?: 0
                     if (ayah > previous) {
@@ -480,6 +488,8 @@ private fun QuranReaderScreen(
     wordSpacing: Float, lineSpacing: Float,
     onSettings: () -> Unit, onBack: () -> Unit,
     navigationSurah: QuranSurah?, progressAyah: Int,
+    savedScrollIndex: Int, savedScrollOffset: Int,
+    onScrollPosition: (Int, Int, Int) -> Unit,
     onProgress: (Int, Int) -> Unit, onResetProgress: () -> Unit,
     onPreviousSurah: (Int) -> Unit, onNextSurah: (Int) -> Unit
 ) {
@@ -507,9 +517,10 @@ private fun QuranReaderScreen(
     var isNavigating by remember { mutableStateOf(false) }
     var showResetProgressDialog by remember { mutableStateOf(false) }
     var resetProgressSignal by remember { mutableIntStateOf(0) }
-    LaunchedEffect(title, verses.firstOrNull()?.surah, verses.firstOrNull()?.ayah) {
+    LaunchedEffect(title, verses.firstOrNull()?.surah, verses.firstOrNull()?.ayah, savedScrollIndex, savedScrollOffset) {
         isNavigating = true
-        listState.scrollToItem(0)
+        val restoreIndex = if (navigationSurah != null) savedScrollIndex.coerceIn(0, (groups.size - 1).coerceAtLeast(0)) else 0
+        listState.scrollToItem(restoreIndex, if (navigationSurah != null) savedScrollOffset.coerceAtLeast(0) else 0)
         withFrameNanos { }
         withFrameNanos { }
         isNavigating = false
@@ -517,14 +528,28 @@ private fun QuranReaderScreen(
     LaunchedEffect(navigationSurah?.index, groups) {
         val surah = navigationSurah ?: return@LaunchedEffect
         snapshotFlow {
-            if (listState.isScrollInProgress) {
-                listState.layoutInfo.visibleItemsInfo.lastOrNull { it.index in groups.indices }?.index ?: -1
-            } else -1
-        }.collect { chunkIndex ->
-            if (chunkIndex >= 0) {
-                val lastVisibleAyah = groups[chunkIndex].ayahs.last().ayah
-                onProgress(surah.index, lastVisibleAyah)
+            Triple(
+                listState.isScrollInProgress,
+                listState.layoutInfo.visibleItemsInfo.lastOrNull { it.index in groups.indices },
+                listState.layoutInfo.viewportEndOffset
+            )
+        }.collect { (scrolling, lastVisibleItem, viewportEnd) ->
+            if (scrolling && lastVisibleItem != null && lastVisibleItem.size > 0) {
+                val chunk = groups[lastVisibleItem.index]
+                val visibleFraction = ((viewportEnd - lastVisibleItem.offset).toFloat() / lastVisibleItem.size)
+                    .coerceIn(0f, 1f)
+                val verseOffset = (visibleFraction * chunk.ayahs.size).toInt()
+                    .coerceIn(0, chunk.ayahs.lastIndex)
+                onProgress(surah.index, chunk.ayahs[verseOffset].ayah)
             }
+        }
+    }
+    LaunchedEffect(navigationSurah?.index) {
+        val surah = navigationSurah ?: return@LaunchedEffect
+        snapshotFlow {
+            Triple(listState.isScrollInProgress, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }.collect { (scrolling, index, offset) ->
+            if (scrolling) onScrollPosition(surah.index, index, offset)
         }
     }
     LaunchedEffect(resetProgressSignal) {
