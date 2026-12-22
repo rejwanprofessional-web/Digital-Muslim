@@ -99,14 +99,14 @@ private fun SharedLocationControls() {
             }.maxByOrNull { it.time }
             if (last != null) {
                 DmLocationManager.update(context, last.latitude, last.longitude)
-                message = tx("Current location updated.", "বর্তমান অবস্থান আপডেট হয়েছে।")
+                message = if (bn) "বর্তমান অবস্থান আপডেট হয়েছে।" else "Current location updated."
                 return
             }
-            message = tx("Getting your location…", "আপনার অবস্থান খোঁজা হচ্ছে…")
+            message = if (bn) "আপনার অবস্থান খোঁজা হচ্ছে…" else "Getting your location…"
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
                     DmLocationManager.update(context, location.latitude, location.longitude)
-                    message = tx("Current location updated.", "বর্তমান অবস্থান আপডেট হয়েছে।")
+                    message = if (bn) "বর্তমান অবস্থান আপডেট হয়েছে।" else "Current location updated."
                     try { manager.removeUpdates(this) } catch (_: SecurityException) { }
                 }
                 @Deprecated("Deprecated by Android")
@@ -118,13 +118,13 @@ private fun SharedLocationControls() {
                 ?: providers.firstOrNull() ?: throw IllegalStateException("Location is turned off")
             manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
         } catch (e: Exception) {
-            message = tx("Could not get location. Turn on Location or search manually.", "অবস্থান পাওয়া যায়নি। Location চালু করুন অথবা নিজে জায়গার নাম লিখে খুঁজুন।")
+            message = if (bn) "অবস্থান পাওয়া যায়নি। Location চালু করুন অথবা নিজে জায়গার নাম লিখে খুঁজুন।" else "Could not get location. Turn on Location or search manually."
         }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) applyGpsLocation()
-        else message = tx("Location permission denied. Use manual search instead.", "লোকেশন অনুমতি দেওয়া হয়নি। নিজে জায়গার নাম লিখে খুঁজুন।")
+        else message = if (bn) "লোকেশন অনুমতি দেওয়া হয়নি। নিজে জায়গার নাম লিখে খুঁজুন।" else "Location permission denied. Use manual search instead."
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -180,7 +180,7 @@ private fun SharedLocationControls() {
                             Handler(Looper.getMainLooper()).post {
                                 matches = found
                                 searching = false
-                                if (found.isEmpty()) message = tx("No results. Check spelling or try a nearby city.", "কোনও ফল পাওয়া যায়নি। বানান ঠিক করে বা কাছের শহরের নাম দিয়ে চেষ্টা করুন।")
+                                if (found.isEmpty()) message = if (bn) "কোনও ফল পাওয়া যায়নি। বানান ঠিক করে বা কাছের শহরের নাম দিয়ে চেষ্টা করুন।" else "No results. Check spelling or try a nearby city."
                             }
                         }.start()
                     }, enabled = !searching && query.isNotBlank()) {
@@ -190,7 +190,7 @@ private fun SharedLocationControls() {
                         TextButton(onClick = {
                             DmLocationManager.update(context, location.latitude, location.longitude)
                             searchOpen = false
-                            message = tx("Location selected: $name", "অবস্থান নির্বাচন: $name")
+                            message = if (bn) "অবস্থান নির্বাচন: $name" else "Location selected: $name"
                         }) {
                             Column(horizontalAlignment = Alignment.Start) {
                                 Text(name)
