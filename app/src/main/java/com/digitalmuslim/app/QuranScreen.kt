@@ -150,7 +150,6 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var arabicSize by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("font_size", 30f)) }
     var wordSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("word_spacing", 0f)) }
     var lineSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("line_spacing", 1.95f)) }
-    var ayahSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("ayah_spacing", 0.35f)) }
     var showReaderSettings by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = page != "home") { page = "home" }
@@ -195,10 +194,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             onScript = { quranScript = it; readerPrefs.edit().putString("script", it).apply() },
             onFont = { arabicFont = it; readerPrefs.edit().putString("font", it).apply() },
             onFontSize = { arabicSize = it; readerPrefs.edit().putFloat("font_size", it).apply() },
-            wordSpacing = wordSpacing, lineSpacing = lineSpacing, ayahSpacing = ayahSpacing,
+            wordSpacing = wordSpacing, lineSpacing = lineSpacing,
             onWordSpacing = { wordSpacing = it; readerPrefs.edit().putFloat("word_spacing", it).apply() },
             onLineSpacing = { lineSpacing = it; readerPrefs.edit().putFloat("line_spacing", it).apply() },
-            onAyahSpacing = { ayahSpacing = it; readerPrefs.edit().putFloat("ayah_spacing", it).apply() },
             onDismiss = { showReaderSettings = false }
         )
     }
@@ -215,7 +213,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             }?.let { number -> data.surahs.firstOrNull { it.index == number } }
             QuranReaderScreen(
                 modifier, readerTitle, mode, selectedVerses, data.surahs, readingTheme, quranScript, arabicFont,
-                arabicSize, wordSpacing, lineSpacing, ayahSpacing,
+                arabicSize, wordSpacing, lineSpacing,
                 onSettings = { showReaderSettings = true }, onBack = { page = "home" },
                 navigationSurah = navigationSurah,
                 onPreviousSurah = { number -> if (number >= 1) openSurah(number, null) },
@@ -382,8 +380,8 @@ private fun JuzIndexScreen(modifier: Modifier, onBack: () -> Unit, onSelect: (In
 private fun QuranReaderSettingsDialog(
     theme: String, script: String, font: String, fontSize: Float, onTheme: (String) -> Unit,
     onScript: (String) -> Unit, onFont: (String) -> Unit, onFontSize: (Float) -> Unit,
-    wordSpacing: Float, lineSpacing: Float, ayahSpacing: Float,
-    onWordSpacing: (Float) -> Unit, onLineSpacing: (Float) -> Unit, onAyahSpacing: (Float) -> Unit,
+    wordSpacing: Float, lineSpacing: Float,
+    onWordSpacing: (Float) -> Unit, onLineSpacing: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -435,8 +433,6 @@ private fun QuranReaderSettingsDialog(
                 Slider(value = wordSpacing, onValueChange = onWordSpacing, valueRange = 0f..3f, steps = 2)
                 Text("Line spacing · ${"%.2f".format(lineSpacing)}", fontWeight = FontWeight.SemiBold)
                 Slider(value = lineSpacing, onValueChange = onLineSpacing, valueRange = 1.5f..2.4f, steps = 8)
-                Text("Ayah marker spacing · ${"%.1f".format(ayahSpacing)}", fontWeight = FontWeight.SemiBold)
-                Slider(value = ayahSpacing, onValueChange = onAyahSpacing, valueRange = 0f..1.5f, steps = 5)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
@@ -447,7 +443,7 @@ private fun QuranReaderSettingsDialog(
 private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
     surahs: List<QuranSurah>, readingTheme: String, quranScript: String, arabicFont: String, arabicSize: Float,
-    wordSpacing: Float, lineSpacing: Float, ayahSpacing: Float,
+    wordSpacing: Float, lineSpacing: Float,
     onSettings: () -> Unit, onBack: () -> Unit,
     navigationSurah: QuranSurah?, onPreviousSurah: (Int) -> Unit, onNextSurah: (Int) -> Unit
 ) {
@@ -465,39 +461,33 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    val ayahInlineContent = remember(verses, palette.third, arabicSize, ayahSpacing) {
+    val ayahInlineContent = remember(verses, palette.third, arabicSize) {
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    // Reserve a deliberately generous inline slot so the medallion
-                    // never collides with the Arabic glyphs on either side.
-                    width = (2.48f + ayahSpacing * 0.18f).em,
-                    height = 2.18.em,
+                    width = 1.34.em,
+                    height = 1.34.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
-                Box(
-                    Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 1.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Double-ring Islamic ayah medallion. The inner ring and
-                    // centered numeral remain inside the reserved placeholder.
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight(.82f)
-                            .aspectRatio(1f)
-                            .border(BorderStroke(1.35.dp, palette.third.copy(alpha = .98f)), CircleShape)
-                            .padding(3.dp)
-                            .border(BorderStroke(.8.dp, palette.third.copy(alpha = .82f)), CircleShape),
+                            .size((arabicSize * 1.12f).dp)
+                            .border(BorderStroke(1.1.dp, palette.third), CircleShape)
+                            .padding(2.dp)
+                            .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             arabicIndic(verse.ayah),
                             color = palette.third,
-                            fontSize = (arabicSize * .43f).sp,
+                            fontSize = (arabicSize * .48f).sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily(Font(R.font.amiri_regular)),
                             textAlign = TextAlign.Center,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -540,9 +530,9 @@ private fun QuranReaderScreen(
                                     text.replace(" ", " ".repeat(1 + wordSpacing.toInt()))
                                 } else text
                                 append(spacedText)
-                                append("\u2005")
+                                append("\u200A")
                                 appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
-                                append("\u2005")
+                                append("\u200A")
                             }
                         }
                         Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
