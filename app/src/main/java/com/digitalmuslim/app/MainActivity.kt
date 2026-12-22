@@ -902,15 +902,56 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
     }
 }
 
-internal data class DhikrLibraryItem(val id: String, val bn: String, val en: String, val arabic: String, val translit: String, val meaningBn: String, val meaningEn: String, val target: Int?, val timeBn: String, val timeEn: String, val virtueBn: String, val virtueEn: String, val source: String)
+internal data class DhikrLibraryItem(
+    val id: String,
+    val arabic: String,
+    val benefitBn: String,
+    val target: Int?,
+    val repetitionBn: String,
+    val repetitionEn: String,
+    val arabicMissing: Boolean = false
+)
 
 internal val dhikrLibrary = listOf(
-    DhikrLibraryItem("subhan_wabihamdihi", "সুবহানাল্লাহি ওয়া বিহামদিহি", "SubhanAllahi wa bihamdihi", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", "SubhanAllahi wa bihamdihi", "আল্লাহ পবিত্র, সমস্ত প্রশংসা তাঁরই।", "Glory be to Allah and praise is His.", 100, "প্রতিদিন ১০০ বার", "100 times daily", "১০০ বার পাঠ করলে সমুদ্রের ফেনার সমপরিমাণ গুনাহ ক্ষমার সুসংবাদ এসেছে।", "Forgiveness is promised even if sins are like the foam of the sea.", "সহিহ বুখারি ৬৪০৫"),
-    DhikrLibraryItem("istighfar", "আস্তাগফিরুল্লাহ ওয়া আতুবু ইলাইহি", "Astaghfirullah wa atubu ilayh", "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ", "Astaghfirullaha wa atubu ilayh", "আমি আল্লাহর কাছে ক্ষমা চাই এবং তাঁর কাছে তওবা করি।", "I seek Allah's forgiveness and repent to Him.", 100, "প্রতিদিন ১০০ বার", "100 times daily", "নবী ﷺ দিনে ১০০ বার আল্লাহর কাছে তওবা করতেন।", "The Prophet ﷺ said he repented to Allah one hundred times a day.", "সহিহ মুসলিম ২৭০২"),
-    DhikrLibraryItem("bismillah_protection", "বিসমিল্লাহিল্লাযী লা ইয়াদুররু", "Bismillahilladhi la yadurru", "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ", "Bismillahilladhi la yadurru ma'asmihi shay'un fil-ardi wa la fis-sama'i wa huwas-Sami'ul-'Alim", "আল্লাহর নামে, যাঁর নামের সঙ্গে আসমান-জমিনের কোনো কিছুই ক্ষতি করতে পারে না। তিনি সর্বশ্রোতা, সর্বজ্ঞ।", "In the name of Allah, with whose name nothing in earth or heaven can cause harm; He is the All-Hearing, All-Knowing.", 3, "সকাল ৩ বার ও সন্ধ্যা ৩ বার", "3 times morning and evening", "সকাল-সন্ধ্যায় তিনবার পাঠের মাধ্যমে আকস্মিক বিপদ থেকে নিরাপত্তার সুসংবাদ এসেছে।", "The hadith mentions protection from sudden affliction when said three times morning and evening.", "সুনান আবু দাউদ ৫০৮৮; আলবানী: সহিহ"),
-    DhikrLibraryItem("sayyid_istighfar", "সাইয়্যিদুল ইস্তিগফার", "Sayyidul Istighfar", "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ خَلَقْتَنِي وَأَنَا عَبْدُكَ وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ", "Allahumma anta Rabbi la ilaha illa anta, khalaqtani wa ana abduka...", "হে আল্লাহ! আপনি আমার রব, আপনি ছাড়া কোনো ইলাহ নেই। আপনি আমাকে সৃষ্টি করেছেন, আমি আপনার বান্দা...", "O Allah, You are my Lord; none has the right to be worshipped but You. You created me and I am Your servant...", 1, "সকাল ১ বার ও সন্ধ্যা ১ বার", "Once morning and once evening", "দৃঢ় বিশ্বাসের সঙ্গে পাঠ করে সেই দিন বা রাতে মারা গেলে জান্নাতের সুসংবাদ এসেছে।", "Glad tidings of Paradise are given to one who recites it with firm faith and dies before the next period.", "সহিহ বুখারি ৬৩০৬"),
-    DhikrLibraryItem("ayat_kursi", "আয়াতুল কুরসি", "Ayat al-Kursi", "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ", "Allahu la ilaha illa huwal-Hayyul-Qayyum...", "আল্লাহ, তিনি ছাড়া কোনো ইলাহ নেই; তিনি চিরঞ্জীব, সবকিছুর ধারক...", "Allah, there is no deity except Him, the Ever-Living, the Sustainer...", 1, "ঘুমানোর আগে ১ বার", "Once before sleeping", "রাতে পাঠ করলে সকাল পর্যন্ত শয়তান কাছে না আসার কথা সহিহ বুখারির বর্ণনায় এসেছে।", "A narration in Sahih al-Bukhari mentions protection through the night until morning.", "সহিহ বুখারি ২৩১১"),
-    DhikrLibraryItem("three_quls", "তিন কুল", "The Three Quls", "قُلْ هُوَ اللَّهُ أَحَدٌ ۞ قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۞ قُلْ أَعُوذُ بِرَبِّ النَّاسِ", "Surah al-Ikhlas, al-Falaq and an-Nas", "সুরা ইখলাস, সুরা ফালাক ও সুরা নাস পাঠ।", "Recite Surah al-Ikhlas, al-Falaq and an-Nas.", 3, "ঘুমানোর আগে ৩ বার", "Three times before sleeping", "নবী ﷺ তিনটি সুরা পড়ে হাতে ফুঁ দিয়ে শরীরে মুছতেন; এভাবে তিনবার করতেন।", "The Prophet ﷺ recited these surahs, blew into his hands and wiped his body, repeating this three times.", "সহিহ বুখারি ৫০১৭"),
-    DhikrLibraryItem("subhan_adada", "সুবহানাল্লাহি আদাদা খালকিহি", "SubhanAllahi adada khalqihi", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ وَرِضَا نَفْسِهِ وَزِنَةَ عَرْشِهِ وَمِدَادَ كَلِمَاتِهِ", "SubhanAllahi wa bihamdihi adada khalqihi wa rida nafsihi wa zinata arshihi wa midada kalimatih", "আল্লাহর সৃষ্টির সংখ্যা, তাঁর সন্তুষ্টি, আরশের ওজন ও তাঁর কালিমার কালি পরিমাণ তাঁর পবিত্রতা ও প্রশংসা ঘোষণা করছি।", "Glory and praise be to Allah, as numerous as His creation, as pleasing to Him, as weighty as His Throne and as abundant as His words.", 3, "সকালে ৩ বার", "Three times in the morning", "এই বাক্যগুলো তিনবার পাঠের বিশেষ মর্যাদা সম্পর্কে জুয়াইরিয়া (রা.)-এর হাদিস রয়েছে।", "The hadith of Juwayriyah describes the great virtue of saying these words three times.", "সহিহ মুসলিম ২৭২৬"),
-    DhikrLibraryItem("dua_afiyah", "আল্লাহুম্মা ইন্নি আসআলুকাল আফওয়া", "Dua for Afiyah", "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", "Allahumma inni as'alukal-'afwa wal-'afiyata fid-dunya wal-akhirah", "হে আল্লাহ! আমি আপনার কাছে দুনিয়া ও আখিরাতে ক্ষমা ও নিরাপত্তা প্রার্থনা করছি।", "O Allah, I ask You for pardon and well-being in this world and the Hereafter.", null, "সকাল ও সন্ধ্যায়; নির্দিষ্ট সংখ্যা বর্ণিত নয়", "Morning and evening; no fixed count stated", "নবী ﷺ সকাল-সন্ধ্যায় এই দোয়া পড়তেন। কাউন্টারটি কেবল ব্যক্তিগত হিসাবের জন্য।", "The Prophet ﷺ regularly said this supplication morning and evening. No fixed count is stated; the counter is optional tracking.", "সুনান আবু দাউদ ৫০৭৪; আলবানী: সহিহ")
+    DhikrLibraryItem(
+        id = "evening_protection_3",
+        arabic = "",
+        benefitBn = "(আল্লাহর সৃষ্টির অনিষ্ট, ক্ষতিকর বস্তু ও অকল্যাণ থেকে তাঁর কাছে নিরাপত্তা প্রার্থনার দোয়া। বিশেষত সন্ধ্যায় পড়ার ফজিলত বর্ণিত হয়েছে।)",
+        target = 3,
+        repetitionBn = "৩ বার",
+        repetitionEn = "3 times",
+        arabicMissing = true
+    ),
+    DhikrLibraryItem(
+        id = "dua_yunus",
+        arabic = "لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ",
+        benefitBn = "(বিপদ-আপদ, দুশ্চিন্তা ও সংকটের সময় আল্লাহর কাছে ক্ষমা ও সাহায্য প্রার্থনার অত্যন্ত গুরুত্বপূর্ণ দোয়া। এই দোয়ার মাধ্যমে আল্লাহ ইউনুস عليه السلام-কে বিপদ থেকে উদ্ধার করেছিলেন।)",
+        target = null,
+        repetitionBn = "ইচ্ছামতো",
+        repetitionEn = "As many times as desired"
+    ),
+    DhikrLibraryItem(
+        id = "dua_spouse_children",
+        arabic = "رَبَّنَا هَبْ لَنَا مِنْ أَزْوَاجِنَا وَذُرِّيَّاتِنَا قُرَّةَ أَعْيُنٍ وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا",
+        benefitBn = "(নেককার স্ত্রী, সন্তান ও পরিবার লাভ এবং তাদের মাধ্যমে চোখের শীতলতা অর্জনের কুরআনি দোয়া।)",
+        target = null,
+        repetitionBn = "ইচ্ছামতো (নির্দিষ্ট সংখ্যা নেই)",
+        repetitionEn = "As many times as desired. No fixed number."
+    ),
+    DhikrLibraryItem(
+        id = "dhikr_allah",
+        arabic = "اللَّهُ",
+        benefitBn = "(সর্বদা আল্লাহকে স্মরণ করা, তাঁর প্রতি ভালোবাসা ও অন্তরের সম্পর্ক দৃঢ় রাখার জন্য জিকির।)",
+        target = null,
+        repetitionBn = "ইচ্ছামতো",
+        repetitionEn = "As many times as desired"
+    ),
+    DhikrLibraryItem(
+        id = "short_durood",
+        arabic = "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ",
+        benefitBn = "(রাসূলুল্লাহ ﷺ-এর প্রতি দরুদ পাঠ করলে আল্লাহর পক্ষ থেকে রহমত ও বিশেষ প্রতিদান লাভ হয়।)",
+        target = null,
+        repetitionBn = "ইচ্ছামতো",
+        repetitionEn = "As many times as desired"
+    )
 )
