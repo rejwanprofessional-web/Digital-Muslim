@@ -439,6 +439,7 @@ private fun QuranReaderSettingsDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
@@ -491,7 +492,6 @@ private fun QuranReaderScreen(
                         // Render Arabic words and ayah medallions as separate layout children.
                         // This avoids InlineTextContent placeholders inside a bidirectional Arabic Text node.
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            @OptIn(ExperimentalLayoutApi::class)
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy((arabicSize * (0.10f + wordSpacing * 0.10f)).sp),
