@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -452,118 +453,125 @@ private fun qiblaBearing(lat: Double, lon: Double): Float {
 
 @Composable
 fun WeatherScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val location = DmLocationManager.current
     val lat = location.latitude
     val lon = location.longitude
     val bn = LocalDmLanguage.current == "bn"
+    var placeName by remember { mutableStateOf("") }
     var temperature by remember { mutableStateOf<Double?>(null) }
     var feelsLike by remember { mutableStateOf<Double?>(null) }
     var humidity by remember { mutableStateOf<Int?>(null) }
     var wind by remember { mutableStateOf<Double?>(null) }
     var precipitation by remember { mutableStateOf<Double?>(null) }
     var weatherCode by remember { mutableStateOf(0) }
-    var isDay by remember { mutableStateOf(true) }
+    var hourly by remember { mutableStateOf(listOf<Triple<String, Double, Int>>()) }
+    var daily by remember { mutableStateOf(listOf<List<String>>()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var stamp by remember { mutableStateOf("") }
 
+    LaunchedEffect(lat, lon) {
+        placeName = ""
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val geocoder = Geocoder(context, Locale.getDefault())
+                @Suppress("DEPRECATION")
+                val address = geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
+                val name = listOfNotNull(address?.locality, address?.subAdminArea, address?.adminArea, address?.countryName).distinct().joinToString(", ")
+                if (name.isNotBlank()) placeName = name
+            } catch (_: Exception) { }
+        }
+    }
     fun load() {
         loading = true
         error = false
         Thread {
             try {
-                val url = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&timezone=auto")
-                val connection = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 10000; readTimeout = 10000 }
-                val current = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONObject("current")
+                val url = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto")
+                val connection = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 12000; readTimeout = 12000 }
+                val body = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 connection.disconnect()
+                val current = body.getJSONObject("current")
+                val h = body.getJSONObject("hourly")
+                val ht = h.getJSONArray("time"); val hv = h.getJSONArray("temperature_2m"); val hc = h.getJSONArray("weather_code")
+                val now = current.optString("time")
+                var first = 0
+                for (i in 0 until ht.length()) if (ht.optString(i) >= now) { first = i; break }
+                val hours = (first until minOf(first + 24, ht.length())).map { i -> Triple(ht.getString(i).substringAfter("T"), hv.getDouble(i), hc.getInt(i)) }
+                val d = body.getJSONObject("daily")
+                val dates = d.getJSONArray("time"); val max = d.getJSONArray("temperature_2m_max"); val min = d.getJSONArray("temperature_2m_min")
+                val codes = d.getJSONArray("weather_code"); val rain = d.getJSONArray("precipitation_probability_max")
+                val days = (0 until dates.length()).map { i -> listOf(dates.getString(i), "%.0f".format(Locale.US,max.getDouble(i)), "%.0f".format(Locale.US,min.getDouble(i)), codes.getInt(i).toString(), rain.getInt(i).toString()) }
                 Handler(Looper.getMainLooper()).post {
-                    temperature = current.getDouble("temperature_2m")
-                    feelsLike = current.getDouble("apparent_temperature")
-                    humidity = current.getInt("relative_humidity_2m")
-                    wind = current.getDouble("wind_speed_10m")
-                    precipitation = current.getDouble("precipitation")
-                    weatherCode = current.getInt("weather_code")
-                    isDay = current.optInt("is_day", 1) == 1
-                    stamp = current.optString("time")
-                    loading = false
+                    temperature = current.getDouble("temperature_2m"); feelsLike = current.getDouble("apparent_temperature")
+                    humidity = current.getInt("relative_humidity_2m"); wind = current.getDouble("wind_speed_10m")
+                    precipitation = current.getDouble("precipitation"); weatherCode = current.getInt("weather_code")
+                    hourly = hours; daily = days; stamp = now; loading = false
                 }
-            } catch (_: Exception) {
-                Handler(Looper.getMainLooper()).post { error = true; loading = false }
-            }
+            } catch (_: Exception) { Handler(Looper.getMainLooper()).post { error = true; loading = false } }
         }.start()
     }
-
     LaunchedEffect(lat, lon) { load() }
-    val condition = when (weatherCode) {
+    fun condition(code: Int) = when (code) {
         0 -> if (bn) "পরিষ্কার আকাশ" else "Clear sky"
         1, 2 -> if (bn) "আংশিক মেঘলা" else "Partly cloudy"
-        3 -> if (bn) "মেঘলা আকাশ" else "Overcast"
+        3 -> if (bn) "মেঘলা" else "Overcast"
         45, 48 -> if (bn) "কুয়াশা" else "Fog"
-        in 51..67 -> if (bn) "বৃষ্টি" else "Rain"
+        in 51..67, in 80..82 -> if (bn) "বৃষ্টি" else "Rain"
         in 71..77 -> if (bn) "তুষারপাত" else "Snow"
-        in 80..82 -> if (bn) "বৃষ্টির ঝরনা" else "Rain showers"
         in 95..99 -> if (bn) "বজ্রঝড়" else "Thunderstorm"
-        else -> if (bn) "আবহাওয়ার অবস্থা" else "Current conditions"
+        else -> if (bn) "আবহাওয়ার অবস্থা" else "Conditions"
     }
-    val weatherIcon = when {
-        weatherCode in 95..99 -> Icons.Default.Thunderstorm
-        weatherCode in 51..82 -> Icons.Default.Cloud
-        weatherCode in 45..48 -> Icons.Default.CloudQueue
-        weatherCode in 1..3 -> Icons.Default.CloudQueue
-        !isDay -> Icons.Default.NightsStay
+    fun weatherIcon(code: Int): androidx.compose.ui.graphics.vector.ImageVector = when {
+        code in 95..99 -> Icons.Default.Thunderstorm
+        code in 51..82 -> Icons.Default.Cloud
+        code in 1..3 || code in 45..48 -> Icons.Default.CloudQueue
         else -> Icons.Default.WbSunny
     }
     val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "weather-icon")
-    val iconScale by infinite.animateFloat(
-        initialValue = 0.96f, targetValue = 1.04f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(1800),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-        ), label = "weather-icon-scale"
-    )
+    val iconScale by infinite.animateFloat(0.96f, 1.04f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+        animation = androidx.compose.animation.core.tween(1800), repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+    ), label = "weather-icon-scale")
 
     @Composable
     fun MetricCard(cardModifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String) {
         Card(modifier = cardModifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
                 Text(title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
-
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(tx("Weather", "আবহাওয়া"), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(tx("Live conditions", "বর্তমান আবহাওয়া"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            }
-            IconButton(onClick = { load() }, enabled = !loading) {
-                if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Default.Refresh, contentDescription = tx("Refresh", "রিফ্রেশ"))
-            }
+            Column { Text(tx("Weather", "আবহাওয়া"), fontSize = 26.sp, fontWeight = FontWeight.Bold); Text(tx("Live conditions", "বর্তমান আবহাওয়া"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
+            IconButton(onClick = { load() }, enabled = !loading) { if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, contentDescription = tx("Refresh", "রিফ্রেশ")) }
         }
         SharedLocationControls()
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            shape = MaterialTheme.shapes.extraLarge
-        ) {
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = MaterialTheme.shapes.extraLarge) {
             Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(weatherIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(68.dp).scale(iconScale))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.LocationOn, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(placeName.ifBlank { tx("Selected location", "নির্বাচিত অবস্থান") }, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                Icon(weatherIcon(weatherCode), null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(68.dp).scale(iconScale))
                 if (temperature != null) {
                     Text("%.1f°".format(Locale.US, temperature!!), fontSize = 58.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(condition, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(condition(weatherCode), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Text(tx("Feels like", "অনুভূত তাপমাত্রা") + " " + "%.1f°C".format(Locale.US, feelsLike ?: 0.0), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                } else if (loading) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(tx("Loading weather…", "আবহাওয়ার তথ্য আসছে…"), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 } else {
-                    Text(if (error) tx("Weather unavailable", "আবহাওয়ার তথ্য পাওয়া যায়নি") else tx("Weather", "আবহাওয়া"), fontSize = 20.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    if (error) Text(tx("Check your internet connection and try again.", "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Button(onClick = { load() }) { Text(tx("Try again", "আবার চেষ্টা করুন")) }
+                    if (loading) CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(if (error) tx("Weather unavailable. Check internet and retry.", "আবহাওয়ার তথ্য পাওয়া যায়নি। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।") else tx("Loading weather…", "আবহাওয়ার তথ্য আসছে…"), color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(tx("Location coordinates", "অবস্থানের স্থানাঙ্ক"), fontWeight = FontWeight.SemiBold)
+                Text("Latitude: %.5f".format(Locale.US, lat), fontSize = 14.sp)
+                Text("Longitude: %.5f".format(Locale.US, lon), fontSize = 14.sp)
             }
         }
         Text(tx("Today's details", "আজকের আবহাওয়ার তথ্য"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -574,6 +582,31 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard(Modifier.weight(1f), Icons.Default.Thermostat, tx("Feels like", "অনুভূত তাপমাত্রা"), feelsLike?.let { "%.1f°C".format(Locale.US, it) } ?: "—")
             MetricCard(Modifier.weight(1f), Icons.Default.Opacity, tx("Precipitation", "বৃষ্টিপাত"), precipitation?.let { "%.1f mm".format(Locale.US, it) } ?: "—")
+        }
+        Text(tx("Hourly forecast", "ঘণ্টাভিত্তিক পূর্বাভাস"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            hourly.forEach { (time, temp, code) ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.width(92.dp).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(time, fontWeight = FontWeight.Medium)
+                        Icon(weatherIcon(code), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
+                        Text("%.0f°".format(Locale.US, temp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(condition(code), fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        Text(tx("7-day forecast", "আগামী ৭ দিনের পূর্বাভাস"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        daily.forEach { day ->
+            val date = try { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day[0]) } catch (_: Exception) { null }
+            val dayName = date?.let { SimpleDateFormat("EEE, dd MMM", if (bn) Locale("bn","IN") else Locale.getDefault()).format(it) } ?: day[0]
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(dayName, modifier = Modifier.weight(1.2f), fontSize = 13.sp)
+                Icon(weatherIcon(day[3].toInt()), null, tint = MaterialTheme.colorScheme.primary)
+                Text(day[2] + "° / " + day[1] + "°", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text("☂ " + day[4] + "%", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            HorizontalDivider()
         }
         if (stamp.isNotBlank()) Text(tx("Updated", "সর্বশেষ আপডেট") + ": $stamp", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
