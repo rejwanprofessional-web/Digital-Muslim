@@ -908,26 +908,64 @@ internal data class DhikrLibraryItem(
     val benefitBn: String,
     val target: Int?,
     val repetitionBn: String,
-    val repetitionEn: String,
-    val arabicMissing: Boolean = false
+    val repetitionEn: String
 )
 
 internal val dhikrLibrary = listOf(
     DhikrLibraryItem(
+        id = "tasbih_fatimah",
+        arabic = "سُبْحَانَ اللَّهِ × ৩৩\nالْحَمْدُ لِلَّهِ × ৩৩\nاللَّهُ أَكْبَرُ × ৩৪",
+        benefitBn = "(আল্লাহর পবিত্রতা, প্রশংসা ও বড়ত্ব ঘোষণা করার অত্যন্ত ফজিলতপূর্ণ আমল। রাসূলুল্লাহ ﷺ এটি ঘুমানোর আগে পড়তে শিক্ষা দিয়েছেন।)",
+        target = 100,
+        repetitionBn = "৩৩ + ৩৩ + ৩৪ = ১০০ বার",
+        repetitionEn = "33 + 33 + 34 = 100 times"
+    ),
+    DhikrLibraryItem(
+        id = "astaghfirullah_100",
+        arabic = "أَسْتَغْفِرُ اللَّهَ",
+        benefitBn = "(ক্ষমা ও রহমতের মাধ্যম।)",
+        target = 100,
+        repetitionBn = "১০০ বার।",
+        repetitionEn = "100 times"
+    ),
+    DhikrLibraryItem(
+        id = "la_ilaha_illallah",
+        arabic = "لَا إِلَهَ إِلَّا اللَّهُ",
+        benefitBn = "(তাওহিদের ঘোষণা ও আল্লাহর একত্বের স্বীকৃতি।)",
+        target = null,
+        repetitionBn = "যতবার ইচ্ছা।",
+        repetitionEn = "As many times as desired"
+    ),
+    DhikrLibraryItem(
+        id = "subhanallah_wabihamdihi_alazim",
+        arabic = "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ",
+        benefitBn = "(আল্লাহর কাছে অত্যন্ত প্রিয় ও ফজিলতপূর্ণ জিকির।)",
+        target = null,
+        repetitionBn = "যতবার ইচ্ছা।",
+        repetitionEn = "As many times as desired"
+    ),
+    DhikrLibraryItem(
+        id = "bismillah_protection_3",
+        arabic = "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ",
+        benefitBn = "(আল্লাহর নামের বরকতে আসমান-জমিনের কোনো কিছু ক্ষতি করতে পারে না।)",
+        target = 3,
+        repetitionBn = "৩ বার।",
+        repetitionEn = "3 times"
+    ),
+    DhikrLibraryItem(
         id = "evening_protection_3",
-        arabic = "",
+        arabic = "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ",
         benefitBn = "(আল্লাহর সৃষ্টির অনিষ্ট, ক্ষতিকর বস্তু ও অকল্যাণ থেকে তাঁর কাছে নিরাপত্তা প্রার্থনার দোয়া। বিশেষত সন্ধ্যায় পড়ার ফজিলত বর্ণিত হয়েছে।)",
         target = 3,
-        repetitionBn = "৩ বার",
-        repetitionEn = "3 times",
-        arabicMissing = true
+        repetitionBn = "৩ বার।",
+        repetitionEn = "3 times"
     ),
     DhikrLibraryItem(
         id = "dua_yunus",
         arabic = "لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ",
         benefitBn = "(বিপদ-আপদ, দুশ্চিন্তা ও সংকটের সময় আল্লাহর কাছে ক্ষমা ও সাহায্য প্রার্থনার অত্যন্ত গুরুত্বপূর্ণ দোয়া। এই দোয়ার মাধ্যমে আল্লাহ ইউনুস عليه السلام-কে বিপদ থেকে উদ্ধার করেছিলেন।)",
         target = null,
-        repetitionBn = "ইচ্ছামতো",
+        repetitionBn = "যতবার ইচ্ছা।",
         repetitionEn = "As many times as desired"
     ),
     DhikrLibraryItem(
@@ -935,7 +973,7 @@ internal val dhikrLibrary = listOf(
         arabic = "رَبَّنَا هَبْ لَنَا مِنْ أَزْوَاجِنَا وَذُرِّيَّاتِنَا قُرَّةَ أَعْيُنٍ وَاجْعَلْنَا لِلْمُتَّقِينَ إِمَامًا",
         benefitBn = "(নেককার স্ত্রী, সন্তান ও পরিবার লাভ এবং তাদের মাধ্যমে চোখের শীতলতা অর্জনের কুরআনি দোয়া।)",
         target = null,
-        repetitionBn = "ইচ্ছামতো (নির্দিষ্ট সংখ্যা নেই)",
+        repetitionBn = "যতবার ইচ্ছা। নির্দিষ্ট সংখ্যা নেই।",
         repetitionEn = "As many times as desired. No fixed number."
     ),
     DhikrLibraryItem(
@@ -943,7 +981,7 @@ internal val dhikrLibrary = listOf(
         arabic = "اللَّهُ",
         benefitBn = "(সর্বদা আল্লাহকে স্মরণ করা, তাঁর প্রতি ভালোবাসা ও অন্তরের সম্পর্ক দৃঢ় রাখার জন্য জিকির।)",
         target = null,
-        repetitionBn = "ইচ্ছামতো",
+        repetitionBn = "যতবার ইচ্ছা।",
         repetitionEn = "As many times as desired"
     ),
     DhikrLibraryItem(
@@ -951,7 +989,7 @@ internal val dhikrLibrary = listOf(
         arabic = "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ",
         benefitBn = "(রাসূলুল্লাহ ﷺ-এর প্রতি দরুদ পাঠ করলে আল্লাহর পক্ষ থেকে রহমত ও বিশেষ প্রতিদান লাভ হয়।)",
         target = null,
-        repetitionBn = "ইচ্ছামতো",
+        repetitionBn = "যতবার ইচ্ছা।",
         repetitionEn = "As many times as desired"
     )
 )
