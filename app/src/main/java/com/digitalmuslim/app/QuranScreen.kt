@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.InlineTextContent
@@ -444,55 +445,6 @@ private fun QuranReaderSettingsDialog(
     )
 }
 
-/** Full rows are justified; a short final row is centered with equal side margins. */
-@Composable
-private fun JustifiedArabicFlow(
-    modifier: Modifier = Modifier,
-    horizontalSpacing: Dp,
-    content: @Composable () -> Unit
-) {
-    Layout(content = content, modifier = modifier) { measurables, constraints ->
-        val maxWidth = constraints.maxWidth
-        val spacingPx = horizontalSpacing.roundToPx()
-        val rows = mutableListOf<MutableList<androidx.compose.ui.layout.Placeable>>()
-        var current = mutableListOf<androidx.compose.ui.layout.Placeable>()
-        var currentWidth = 0
-        measurables.forEach { measurable ->
-            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints(maxWidth = maxWidth))
-            val needed = placeable.width + if (current.isEmpty()) 0 else spacingPx
-            if (current.isNotEmpty() && currentWidth + needed > maxWidth) {
-                rows.add(current)
-                current = mutableListOf()
-                currentWidth = 0
-            }
-            if (current.isNotEmpty()) currentWidth += spacingPx
-            current.add(placeable)
-            currentWidth += placeable.width
-        }
-        if (current.isNotEmpty()) rows.add(current)
-        val heights = rows.map { row -> row.maxOfOrNull { it.height } ?: 0 }
-        val desiredHeight = heights.sum().coerceAtLeast(constraints.minHeight)
-        val layoutHeight = if (constraints.hasBoundedHeight) desiredHeight.coerceAtMost(constraints.maxHeight) else desiredHeight
-        layout(maxWidth, layoutHeight) {
-            var y = 0
-            rows.forEachIndexed { index, row ->
-                val contentWidth = row.sumOf { it.width }
-                val isLast = index == rows.lastIndex
-                val gap = if (!isLast && row.size > 1 && contentWidth < maxWidth) {
-                    (maxWidth - contentWidth).toFloat() / (row.size - 1)
-                } else spacingPx.toFloat()
-                val rowWidth = contentWidth + gap * (row.size - 1).coerceAtLeast(0)
-                var x = if (isLast || row.size == 1) ((maxWidth - rowWidth) / 2f).coerceAtLeast(0f) else 0f
-                row.forEach { placeable ->
-                    placeable.placeRelative(x.roundToInt(), y + (heights[index] - placeable.height) / 2)
-                    x += placeable.width + gap
-                }
-                y += heights[index]
-            }
-        }
-    }
-}
-
 @Composable
 private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
@@ -515,8 +467,43 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    val markerSize = with(LocalDensity.current) { (arabicSize * 1.08f).sp.toDp() }
-    val wordGap = with(LocalDensity.current) { (arabicSize * (0.10f + wordSpacing * 0.10f)).sp.toDp() }
+    val surahByIndex = remember(surahs) { surahs.associateBy { it.index } }
+    val ayahInlineContent = remember(verses, palette.third, arabicSize) {
+        verses.associate { verse ->
+            "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
+                placeholder = Placeholder(
+                    width = 1.68.em,
+                    height = 1.68.em,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(1.dp)
+                        .border(BorderStroke(1.1.dp, palette.third), CircleShape)
+                        .padding(2.dp)
+                        .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        arabicIndic(verse.ayah),
+                        color = palette.third,
+                        fontSize = (arabicSize * .46f).sp,
+                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+    val groups = remember(verses) { verses.groupBy { it.surah }.toList() }
+    val listState = rememberLazyListState()
+    LaunchedEffect(title, verses.firstOrNull()?.surah, verses.firstOrNull()?.ayah) {
+        listState.scrollToItem(0)
+    }
     Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = palette.second) }
@@ -526,130 +513,116 @@ private fun QuranReaderScreen(
             }
             IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, contentDescription = "Reading settings", tint = palette.third) }
         }
-        val groups = verses.groupBy { it.surah }.toList()
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                items(groups, key = { it.first }) { (surahNumber, ayahs) ->
-                    val surah = surahs.firstOrNull { it.index == surahNumber }
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (surah != null) {
-                            if (groups.firstOrNull()?.first != surahNumber) Spacer(Modifier.height(10.dp))
-                            Text(surah.arabicName, color = palette.third, fontSize = 27.sp, fontFamily = FontFamily(Font(R.font.amiri_regular)), fontWeight = FontWeight.Bold)
-                            Text(surah.transliteration, color = palette.second.copy(alpha = .65f), fontSize = 11.sp)
-                            if (ayahs.firstOrNull()?.ayah == 1 && ((quranScript == "IndoPak" && surahNumber != 9) || (quranScript == "Uthmani" && surahNumber != 1 && surahNumber != 9))) {
-                                Spacer(Modifier.height(9.dp))
-                                val basmala = if (quranScript == "IndoPak") INDOPAK_BASMALA else QURAN_BASMALA
-                                Text(basmala, fontSize = (arabicSize * .88f).sp,
-                                    lineHeight = (arabicSize * 1.55f).sp, textAlign = TextAlign.Center,
-                                    fontFamily = arabicFamily, color = palette.second)
-                            }
-                        }
-                        // Render Arabic words and ayah medallions as separate layout children.
-                        // This avoids InlineTextContent placeholders inside a bidirectional Arabic Text node.
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            JustifiedArabicFlow(
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                horizontalSpacing = wordGap
-                            ) {
-                                ayahs.forEach { verse ->
-                                    val verseText = if (quranScript == "IndoPak") verse.indopakText
-                                        else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
-                                            verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
-                                    val words = verseText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-                                    words.dropLast(1).forEach { word ->
-                                        Text(
-                                            text = word,
-                                            fontSize = arabicSize.sp,
-                                            lineHeight = (arabicSize * lineSpacing).sp,
-                                            fontFamily = arabicFamily,
-                                            color = palette.second,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                    if (words.isNotEmpty()) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(wordGap),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = words.last(),
-                                                fontSize = arabicSize.sp,
-                                                lineHeight = (arabicSize * lineSpacing).sp,
-                                                fontFamily = arabicFamily,
-                                                color = palette.second,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(markerSize)
-                                                    .border(BorderStroke(1.1.dp, palette.third), CircleShape)
-                                                    .padding(2.dp)
-                                                    .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    arabicIndic(verse.ayah),
-                                                    color = palette.third,
-                                                    fontSize = (arabicSize * .48f).sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontFamily = FontFamily(Font(R.font.amiri_regular)),
-                                                    textAlign = TextAlign.Center,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            items(
+                items = groups,
+                key = { "surah_${it.first}" },
+                contentType = { "surah_content" }
+            ) { (surahNumber, ayahs) ->
+                val surah = surahByIndex[surahNumber]
+                val continuousText = remember(ayahs, quranScript) {
+                    buildAnnotatedString {
+                        ayahs.forEach { verse ->
+                            val text = if (quranScript == "IndoPak") verse.indopakText
+                                else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
+                                    verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
+                            append(text)
+                            append(" ")
+                            appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
+                            append(" ")
                         }
                     }
                 }
-                if (navigationSurah != null) {
-                    item(key = "surah_navigation") {
-                        val number = navigationSurah.index
-                        Column(
-                            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            HorizontalDivider(color = palette.third.copy(alpha = .35f))
-                            Text("Continue reading", color = palette.second.copy(alpha = .7f), fontSize = 12.sp)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (number > 1) {
-                                    OutlinedButton(
-                                        onClick = { onPreviousSurah(number - 1) },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("‹ Previous Surah", fontSize = 12.sp)
-                                            Text(surahs.first { it.index == number - 1 }.transliteration, fontSize = 11.sp)
-                                        }
-                                    }
-                                }
-                                if (number < 114) {
-                                    Button(
-                                        onClick = { onNextSurah(number + 1) },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("Next Surah ›", fontSize = 12.sp)
-                                            Text(surahs.first { it.index == number + 1 }.transliteration, fontSize = 11.sp)
-                                        }
-                                    }
-                                }
-                            }
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (surah != null) {
+                        if (groups.firstOrNull()?.first != surahNumber) Spacer(Modifier.height(10.dp))
+                        Text(
+                            surah.arabicName,
+                            color = palette.third,
+                            fontSize = 27.sp,
+                            fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(surah.transliteration, color = palette.second.copy(alpha = .65f), fontSize = 11.sp)
+                        if (ayahs.firstOrNull()?.ayah == 1 &&
+                            ((quranScript == "IndoPak" && surahNumber != 9) ||
+                             (quranScript == "Uthmani" && surahNumber != 1 && surahNumber != 9))) {
+                            Spacer(Modifier.height(9.dp))
+                            val basmala = if (quranScript == "IndoPak") INDOPAK_BASMALA else QURAN_BASMALA
+                            Text(
+                                basmala,
+                                fontSize = (arabicSize * .88f).sp,
+                                lineHeight = (arabicSize * 1.55f).sp,
+                                textAlign = TextAlign.Center,
+                                fontFamily = arabicFamily,
+                                color = palette.second
+                            )
                         }
                     }
-                }
-                item {
-                    Text(if (quranScript == "IndoPak") "DigitalKhatt IndoPak · Offline Quran Text" else "Tanzil Project · Uthmani Quran Text",
-                        Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center,
-                        fontSize = 10.sp, color = palette.second.copy(alpha = .6f))
+                    Text(
+                        text = continuousText,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        fontSize = arabicSize.sp,
+                        lineHeight = (arabicSize * lineSpacing).sp,
+                        textAlign = TextAlign.Justify,
+                        fontFamily = arabicFamily,
+                        color = palette.second,
+                        inlineContent = ayahInlineContent
+                    )
                 }
             }
+            if (navigationSurah != null) {
+                item(key = "surah_navigation", contentType = "navigation") {
+                    val number = navigationSurah.index
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HorizontalDivider(color = palette.third.copy(alpha = .35f))
+                        Text("Continue reading", color = palette.second.copy(alpha = .7f), fontSize = 12.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (number > 1) {
+                                OutlinedButton(
+                                    onClick = { onPreviousSurah(number - 1) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("‹ Previous Surah", fontSize = 12.sp)
+                                        Text(surahs.first { it.index == number - 1 }.transliteration, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                            if (number < 114) {
+                                Button(
+                                    onClick = { onNextSurah(number + 1) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("Next Surah ›", fontSize = 12.sp)
+                                        Text(surahs.first { it.index == number + 1 }.transliteration, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "quran_attribution", contentType = "footer") {
+                Text(
+                    if (quranScript == "IndoPak") "DigitalKhatt IndoPak · Offline Quran Text" else "Tanzil Project · Uthmani Quran Text",
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    textAlign = TextAlign.Center,
+                    fontSize = 10.sp,
+                    color = palette.second.copy(alpha = .6f)
+                )
+            }
+        }
     }
 }
 
