@@ -7,12 +7,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.animateColorAsState
@@ -20,6 +24,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -36,15 +42,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 
 private data class DmPalette(
@@ -156,7 +166,11 @@ private fun DigitalMuslimApp() {
         )
     }
     var selected by remember { mutableStateOf(context.findComponentActivity()?.intent?.getStringExtra("open_screen") ?: "Home") }
+    var isQuranReaderActive by remember { mutableStateOf(false) }
     var showExitConfirmation by remember { mutableStateOf(false) }
+    LaunchedEffect(selected) {
+        if (selected != "Quran") isQuranReaderActive = false
+    }
     BackHandler {
         if (selected != "Home") {
             selected = "Home"
@@ -164,7 +178,20 @@ private fun DigitalMuslimApp() {
             showExitConfirmation = true
         }
     }
-    val palette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
+    val rawPalette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
+    val animPrimary by animateColorAsState(rawPalette.primary, tween(280), label = "dm_primary")
+    val animAccent by animateColorAsState(rawPalette.accent, tween(280), label = "dm_accent")
+    val animBackground by animateColorAsState(rawPalette.background, tween(280), label = "dm_background")
+    val animSurface by animateColorAsState(rawPalette.surface, tween(280), label = "dm_surface")
+    val animOnSurface by animateColorAsState(rawPalette.onSurface, tween(280), label = "dm_on_surface")
+    val palette = rawPalette.copy(
+        primary = animPrimary,
+        accent = animAccent,
+        background = animBackground,
+        surface = animSurface,
+        onSurface = animOnSurface
+    )
+    val showAppChrome = !(selected == "Quran" && isQuranReaderActive)
     val modules = listOf(
         AppModule("Prayer Times", "", Icons.Outlined.AccessTime, "worship"),
         AppModule("Prayer Tracker", "", Icons.Outlined.FactCheck, "worship"),
@@ -211,62 +238,93 @@ private fun DigitalMuslimApp() {
             Scaffold(
                 containerColor = DmColors.background,
                 topBar = {
-                    TopAppBar(
-                        title = {
-                            Column {
-                                Text("Digital Muslim", fontWeight = FontWeight.SemiBold, color = DmColors.primary, fontSize = 20.sp)
-                                Text(tx("A simpler companion for worship", "ইবাদতের সহজ সঙ্গী"), fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .72f))
-                            }
-                        },
-                        actions = {
-                            TextButton(onClick = {
-                                language = if (language == "bn") "en" else "bn"
-                                prefs.edit().putString("language", language).apply()
-                            }) { Text(if (language == "bn") "EN" else "বাংলা", color = DmColors.primary, fontWeight = FontWeight.SemiBold) }
-                            IconButton(onClick = { selected = "Appearance" }) {
-                                Icon(Icons.Outlined.Settings, contentDescription = tx("Settings", "সেটিংস"), tint = DmColors.primary)
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = DmColors.background)
-                    )
+                    AnimatedVisibility(
+                        visible = showAppChrome,
+                        enter = slideInVertically(tween(220)) { -it } + fadeIn(tween(180)),
+                        exit = slideOutVertically(tween(200)) { -it } + fadeOut(tween(140))
+                    ) {
+                        TopAppBar(
+                            title = {
+                                Column {
+                                    Text("Digital Muslim", fontWeight = FontWeight.SemiBold, color = DmColors.primary, fontSize = 20.sp)
+                                    Text(tx("A simpler companion for worship", "ইবাদতের সহজ সঙ্গী"), fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .72f))
+                                }
+                            },
+                            actions = {
+                                TextButton(onClick = {
+                                    language = if (language == "bn") "en" else "bn"
+                                    prefs.edit().putString("language", language).apply()
+                                }) { Text(if (language == "bn") "EN" else "বাংলা", color = DmColors.primary, fontWeight = FontWeight.SemiBold) }
+                                IconButton(onClick = { selected = "Appearance" }) {
+                                    Icon(Icons.Outlined.Settings, contentDescription = tx("Settings", "সেটিংস"), tint = DmColors.primary)
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = DmColors.background)
+                        )
+                    }
                 },
                 bottomBar = {
-                    NavigationBar(containerColor = DmColors.surface, tonalElevation = 0.dp) {
-                        val tabs = listOf(
-                            Triple("Home", Icons.Outlined.Home, tx("Home", "হোম")),
-                            Triple("Worship", Icons.Outlined.AccountBalance, tx("Worship", "ইবাদত")),
-                            Triple("Quran", Icons.Outlined.MenuBook, tx("Quran", "কুরআন")),
-                            Triple("Tools", Icons.Outlined.GridView, tx("Tools", "টুলস")),
-                            Triple("Support", Icons.Outlined.FavoriteBorder, tx("Support", "সহায়তা"))
-                        )
-                        tabs.forEach { (key, icon, label) ->
-                            NavigationBarItem(
-                                selected = selected == key,
-                                onClick = { selected = key },
-                                icon = { if (key == "Worship") Icon(painter = painterResource(R.drawable.ic_mosque), contentDescription = label) else Icon(icon, contentDescription = label) },
-                                label = { Text(label, maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = DmColors.primary,
-                                    selectedTextColor = DmColors.primary,
-                                    indicatorColor = DmColors.primary.copy(alpha = .10f),
-                                    unselectedIconColor = DmColors.onSurface.copy(alpha = .55f),
-                                    unselectedTextColor = DmColors.onSurface.copy(alpha = .60f)
-                                )
+                    AnimatedVisibility(
+                        visible = showAppChrome,
+                        enter = slideInVertically(tween(220)) { it } + fadeIn(tween(180)),
+                        exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(140))
+                    ) {
+                        NavigationBar(containerColor = DmColors.surface, tonalElevation = 0.dp) {
+                            val tabs = listOf(
+                                Triple("Home", Icons.Outlined.Home, tx("Home", "হোম")),
+                                Triple("Worship", Icons.Outlined.AccountBalance, tx("Worship", "ইবাদত")),
+                                Triple("Quran", Icons.Outlined.MenuBook, tx("Quran", "কুরআন")),
+                                Triple("Tools", Icons.Outlined.GridView, tx("Tools", "টুলস")),
+                                Triple("Support", Icons.Outlined.FavoriteBorder, tx("Support", "সহায়তা"))
                             )
+                            tabs.forEach { (key, icon, label) ->
+                                NavigationBarItem(
+                                    selected = selected == key,
+                                    onClick = { selected = key },
+                                    icon = { if (key == "Worship") Icon(painter = painterResource(R.drawable.ic_mosque), contentDescription = label) else Icon(icon, contentDescription = label) },
+                                    label = { Text(label, maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = DmColors.primary,
+                                        selectedTextColor = DmColors.primary,
+                                        indicatorColor = DmColors.primary.copy(alpha = .10f),
+                                        unselectedIconColor = DmColors.onSurface.copy(alpha = .55f),
+                                        unselectedTextColor = DmColors.onSurface.copy(alpha = .60f)
+                                    )
+                                )
+                            }
                         }
                     }
                 }
             ) { padding ->
+                val tabOrder = listOf("Home", "Worship", "Quran", "Tools", "Support")
                 AnimatedContent(
                     targetState = selected,
                     transitionSpec = {
-                        fadeIn(tween(180)).togetherWith(fadeOut(tween(130)))
+                        val fromIdx = tabOrder.indexOf(initialState)
+                        val toIdx = tabOrder.indexOf(targetState)
+                        if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+                            val forward = toIdx > fromIdx
+                            (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { w ->
+                                if (forward) (w * 0.14f).roundToInt() else -(w * 0.14f).roundToInt()
+                            } + fadeIn(tween(210))) togetherWith
+                                (slideOutHorizontally(tween(210, easing = FastOutSlowInEasing)) { w ->
+                                    if (forward) -(w * 0.10f).roundToInt() else (w * 0.10f).roundToInt()
+                                } + fadeOut(tween(150)))
+                        } else if (toIdx == -1) {
+                            (slideInVertically(tween(240, easing = FastOutSlowInEasing)) { (it * 0.08f).roundToInt() } +
+                                fadeIn(tween(200))) togetherWith fadeOut(tween(140))
+                        } else {
+                            fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                        }
                     },
                     label = "screen_transition"
                 ) { screen ->
                     when (screen) {
                         "Support" -> SupportScreen(Modifier.padding(padding))
-                        "Quran" -> QuranScreen(Modifier.padding(padding))
+                        "Quran" -> QuranScreen(
+                            modifier = Modifier.padding(padding),
+                            onReaderActiveChanged = { active -> isQuranReaderActive = active }
+                        )
                         "Appearance" -> AppearanceScreen(Modifier.padding(padding), themeId,
                             onThemeSelected = { id -> themeId = id; prefs.edit().putString("theme_id", id).apply() })
                         "Tools" -> ModuleGrid(modules.filter { it.group == "tools" }, Modifier.padding(padding), onModule = { selected = it })
@@ -484,11 +542,19 @@ private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, 
 @Composable
 private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val bn = LocalDmLanguage.current == "bn"
-    Card(modifier = modifier.height(126.dp).clickable(onClick = onClick),
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(120), label = "module_card_scale")
+    Card(
+        modifier = modifier
+            .height(126.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = DmColors.surface),
         shape = RoundedCornerShape(20.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .07f))) {
+        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .07f))
+    ) {
         Column(Modifier.fillMaxSize().padding(15.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.size(42.dp).background(DmColors.primary.copy(alpha = .09f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center) {
@@ -804,6 +870,7 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun TasbihScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val targetCompletedMessage = if (LocalDmLanguage.current == "bn") "লক্ষ্যমাত্রা পূর্ণ হয়েছে" else "Target completed"
     val prefs = remember { context.getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE) }
     val dhikrOptions = listOf("SubhanAllah", "Alhamdulillah", "Allahu Akbar", "Astaghfirullah", "Salawat")
@@ -814,6 +881,9 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
     val progress = (count.toFloat() / target.toFloat()).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(progress, animationSpec = tween(320), label = "tasbih_progress")
     val animatedCount by animateIntAsState(count, animationSpec = tween(180), label = "tasbih_count")
+    val countInteraction = remember { MutableInteractionSource() }
+    val countPressed by countInteraction.collectIsPressedAsState()
+    val countScale by animateFloatAsState(if (countPressed) 0.96f else 1f, tween(100), label = "tasbih_btn_scale")
     Column(
         modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -864,9 +934,18 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
                     onClick = {
                         count += 1
                         prefs.edit().putInt("count_$dhikr", count).putInt("count", count).apply()
-                        if (count == target) Toast.makeText(context, targetCompletedMessage, Toast.LENGTH_SHORT).show()
+                        if (count == target) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            Toast.makeText(context, targetCompletedMessage, Toast.LENGTH_SHORT).show()
+                        } else {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                     },
-                    modifier = Modifier.fillMaxWidth().height(58.dp),
+                    interactionSource = countInteraction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .graphicsLayer { scaleX = countScale; scaleY = countScale },
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
