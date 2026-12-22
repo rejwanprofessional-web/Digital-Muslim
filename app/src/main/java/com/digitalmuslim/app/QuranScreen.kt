@@ -462,7 +462,7 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    val markerSize = with(LocalDensity.current) { (arabicSize * 1.08f).sp.toDp() }\n    val wordGap = with(LocalDensity.current) { (arabicSize * (0.10f + wordSpacing * 0.10f)).sp.toDp() }\n    val lineGap = with(LocalDensity.current) { (arabicSize * (lineSpacing - 1f)).sp.toDp() }\n    Column(modifier.fillMaxSize().background(palette.first)) {
+    val markerSize = with(LocalDensity.current) { (arabicSize * 1.08f).sp.toDp() }\n    val wordGap = with(LocalDensity.current) { (arabicSize * (0.10f + wordSpacing * 0.10f)).sp.toDp() }\n    Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = palette.second) }
             Column(Modifier.weight(1f)) {
@@ -495,7 +495,7 @@ private fun QuranReaderScreen(
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(wordGap),
-                                verticalArrangement = Arrangement.spacedBy(lineGap),
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
                                 itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 ayahs.forEach { verse ->
