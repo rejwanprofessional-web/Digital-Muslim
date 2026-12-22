@@ -443,6 +443,54 @@ private fun QuranReaderSettingsDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+
+/** Full rows are justified; a short final row is centered with equal side margins. */
+@Composable
+private fun JustifiedArabicFlow(
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp,
+    content: @Composable () -> Unit
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val maxWidth = constraints.maxWidth
+        val spacingPx = horizontalSpacing.roundToPx()
+        val rows = mutableListOf<MutableList<androidx.compose.ui.layout.Placeable>>()
+        var current = mutableListOf<androidx.compose.ui.layout.Placeable>()
+        var currentWidth = 0
+        measurables.forEach { measurable ->
+            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints(maxWidth = maxWidth))
+            val needed = placeable.width + if (current.isEmpty()) 0 else spacingPx
+            if (current.isNotEmpty() && currentWidth + needed > maxWidth) {
+                rows.add(current)
+                current = mutableListOf()
+                currentWidth = 0
+            }
+            if (current.isNotEmpty()) currentWidth += spacingPx
+            current.add(placeable)
+            currentWidth += placeable.width
+        }
+        if (current.isNotEmpty()) rows.add(current)
+        val heights = rows.map { row -> row.maxOfOrNull { it.height } ?: 0 }
+        layout(maxWidth, constraints.constrainHeight(heights.sum())) {
+            var y = 0
+            rows.forEachIndexed { index, row ->
+                val contentWidth = row.sumOf { it.width }
+                val isLast = index == rows.lastIndex
+                val gap = if (!isLast && row.size > 1 && contentWidth < maxWidth) {
+                    (maxWidth - contentWidth).toFloat() / (row.size - 1)
+                } else spacingPx.toFloat()
+                val rowWidth = contentWidth + gap * (row.size - 1).coerceAtLeast(0)
+                var x = if (isLast || row.size == 1) ((maxWidth - rowWidth) / 2f).coerceAtLeast(0f) else 0f
+                row.forEach { placeable ->
+                    placeable.placeRelative(x.roundToInt(), y + (heights[index] - placeable.height) / 2)
+                    x += placeable.width + gap
+                }
+                y += heights[index]
+            }
+        }
+    }
+}
+
 private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
     surahs: List<QuranSurah>, readingTheme: String, quranScript: String, arabicFont: String, arabicSize: Float,
@@ -496,11 +544,9 @@ private fun QuranReaderScreen(
                         // Render Arabic words and ayah medallions as separate layout children.
                         // This avoids InlineTextContent placeholders inside a bidirectional Arabic Text node.
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            FlowRow(
+                            JustifiedArabicFlow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                // Distribute inter-word space across each RTL line for a Mushaf-like justified edge.
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                                horizontalSpacing = wordGap
                             ) {
                                 ayahs.forEach { verse ->
                                     val verseText = if (quranScript == "IndoPak") verse.indopakText
@@ -509,7 +555,6 @@ private fun QuranReaderScreen(
                                     val words = verseText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                                     words.dropLast(1).forEach { word ->
                                         Text(
-                                            modifier = Modifier.align(Alignment.CenterVertically),
                                             text = word,
                                             fontSize = arabicSize.sp,
                                             lineHeight = (arabicSize * lineSpacing).sp,
@@ -519,10 +564,8 @@ private fun QuranReaderScreen(
                                             softWrap = false
                                         )
                                     }
-                                    // Keep the final word and its ayah marker together while justifying the line.
                                     if (words.isNotEmpty()) {
                                         Row(
-                                            modifier = Modifier.align(Alignment.CenterVertically),
                                             horizontalArrangement = Arrangement.spacedBy(wordGap),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
