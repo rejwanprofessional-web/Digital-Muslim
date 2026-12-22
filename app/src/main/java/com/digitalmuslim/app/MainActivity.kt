@@ -168,11 +168,13 @@ private fun DigitalMuslimApp() {
         }
     }
 
-    BackHandler(enabled = navigationStack.size > 1 || showExitConfirmation) {
+    BackHandler {
         if (showExitConfirmation) {
             showExitConfirmation = false
         } else if (navigationStack.size > 1) {
             navigationStack.removeAt(navigationStack.lastIndex)
+        } else {
+            showExitConfirmation = true
         }
     }
     val palette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
