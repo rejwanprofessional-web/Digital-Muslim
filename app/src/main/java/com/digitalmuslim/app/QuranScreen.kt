@@ -461,43 +461,6 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    // Reserve a deliberately wider and taller inline slot around each marker.
-    // The extra slot area, rather than invisible Unicode spacing, keeps Arabic
-    // glyphs and their diacritics clear of the circular marker in RTL layout.
-    val markerDiameter = with(LocalDensity.current) { (arabicSize * 1.05f).sp.toDp() }
-    val ayahInlineContent = remember(verses, palette.third, markerDiameter) {
-        verses.associate { verse ->
-            "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
-                placeholder = Placeholder(
-                    width = 1.65.em,
-                    height = 1.55.em,
-                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center
-                )
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Box(
-                        modifier = Modifier
-                            .size(markerDiameter)
-                            .border(BorderStroke(1.1.dp, palette.third), CircleShape)
-                            .padding(2.dp)
-                            .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            arabicIndic(verse.ayah),
-                            color = palette.third,
-                            fontSize = (arabicSize * .48f).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = FontFamily(Font(R.font.amiri_regular)),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-    }
     Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = palette.second) }
@@ -525,23 +488,53 @@ private fun QuranReaderScreen(
                                     fontFamily = arabicFamily, color = palette.second)
                             }
                         }
-                        val continuousText = buildAnnotatedString {
-                            ayahs.forEach { verse ->
-                                val text = if (quranScript == "IndoPak") verse.indopakText
-                                    else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
-                                        verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
-                                val spacedText = if (wordSpacing > 0f) {
-                                    text.replace(" ", " ".repeat(1 + wordSpacing.toInt()))
-                                } else text
-                                append(spacedText)
-                                // The inline placeholder itself provides the full clearance.
-                                appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
+                        // Render Arabic words and ayah medallions as separate layout children.
+                        // This avoids InlineTextContent placeholders inside a bidirectional Arabic Text node.
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy((arabicSize * (0.10f + wordSpacing * 0.10f)).sp),
+                                verticalArrangement = Arrangement.spacedBy((arabicSize * (lineSpacing - 1f)).sp),
+                                itemVerticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ayahs.forEach { verse ->
+                                    val verseText = if (quranScript == "IndoPak") verse.indopakText
+                                        else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
+                                            verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
+                                    verseText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.forEach { word ->
+                                        Text(
+                                            text = word,
+                                            fontSize = arabicSize.sp,
+                                            lineHeight = (arabicSize * lineSpacing).sp,
+                                            fontFamily = arabicFamily,
+                                            color = palette.second,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size((arabicSize * 1.08f).sp)
+                                            .border(BorderStroke(1.1.dp, palette.third), CircleShape)
+                                            .padding(2.dp)
+                                            .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            arabicIndic(verse.ayah),
+                                            color = palette.third,
+                                            fontSize = (arabicSize * .48f).sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             }
                         }
-                        Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            fontSize = arabicSize.sp, lineHeight = (arabicSize * lineSpacing).sp,
-                            textAlign = TextAlign.Justify, fontFamily = arabicFamily, color = palette.second,
-                            inlineContent = ayahInlineContent)
                     }
                 }
                 if (navigationSurah != null) {
