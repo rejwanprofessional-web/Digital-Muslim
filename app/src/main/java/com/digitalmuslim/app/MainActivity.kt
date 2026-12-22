@@ -899,6 +899,18 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
     }
 }
 
+private data class DhikrLibraryItem(val id: String, val bn: String, val en: String, val arabic: String, val translit: String, val meaningBn: String, val meaningEn: String, val target: Int?, val timeBn: String, val timeEn: String, val virtueBn: String, val virtueEn: String, val source: String)
+
+private val dhikrLibrary = listOf(
+    DhikrLibraryItem("subhan_wabihamdihi", "সুবহানাল্লাহি ওয়া বিহামদিহি", "SubhanAllahi wa bihamdihi", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", "SubhanAllahi wa bihamdihi", "আল্লাহ পবিত্র, সমস্ত প্রশংসা তাঁরই।", "Glory be to Allah and praise is His.", 100, "প্রতিদিন ১০০ বার", "100 times daily", "১০০ বার পাঠ করলে সমুদ্রের ফেনার সমপরিমাণ গুনাহ ক্ষমার সুসংবাদ এসেছে।", "Forgiveness is promised even if sins are like the foam of the sea.", "সহিহ বুখারি ৬৪০৫"),
+    DhikrLibraryItem("istighfar", "আস্তাগফিরুল্লাহ ওয়া আতুবু ইলাইহি", "Astaghfirullah wa atubu ilayh", "أَسْتَغْفِرُ اللَّهَ وَأَتُوبُ إِلَيْهِ", "Astaghfirullaha wa atubu ilayh", "আমি আল্লাহর কাছে ক্ষমা চাই এবং তাঁর কাছে তওবা করি।", "I seek Allah's forgiveness and repent to Him.", 100, "প্রতিদিন ১০০ বার", "100 times daily", "নবী ﷺ দিনে ১০০ বার আল্লাহর কাছে তওবা করতেন।", "The Prophet ﷺ said he repented to Allah one hundred times a day.", "সহিহ মুসলিম ২৭০২"),
+    DhikrLibraryItem("bismillah_protection", "বিসমিল্লাহিল্লাযী লা ইয়াদুররু", "Bismillahilladhi la yadurru", "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ", "Bismillahilladhi la yadurru ma'asmihi shay'un fil-ardi wa la fis-sama'i wa huwas-Sami'ul-'Alim", "আল্লাহর নামে, যাঁর নামের সঙ্গে আসমান-জমিনের কোনো কিছুই ক্ষতি করতে পারে না। তিনি সর্বশ্রোতা, সর্বজ্ঞ।", "In the name of Allah, with whose name nothing in earth or heaven can cause harm; He is the All-Hearing, All-Knowing.", 3, "সকাল ৩ বার ও সন্ধ্যা ৩ বার", "3 times morning and evening", "সকাল-সন্ধ্যায় তিনবার পাঠের মাধ্যমে আকস্মিক বিপদ থেকে নিরাপত্তার সুসংবাদ এসেছে।", "The hadith mentions protection from sudden affliction when said three times morning and evening.", "সুনান আবু দাউদ ৫০৮৮; আলবানী: সহিহ"),
+    DhikrLibraryItem("sayyid_istighfar", "সাইয়্যিদুল ইস্তিগফার", "Sayyidul Istighfar", "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ خَلَقْتَنِي وَأَنَا عَبْدُكَ وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ", "Allahumma anta Rabbi la ilaha illa anta, khalaqtani wa ana abduka...", "হে আল্লাহ! আপনি আমার রব, আপনি ছাড়া কোনো ইলাহ নেই। আপনি আমাকে সৃষ্টি করেছেন, আমি আপনার বান্দা...", "O Allah, You are my Lord; none has the right to be worshipped but You. You created me and I am Your servant...", 1, "সকাল ১ বার ও সন্ধ্যা ১ বার", "Once morning and once evening", "দৃঢ় বিশ্বাসের সঙ্গে পাঠ করে সেই দিন বা রাতে মারা গেলে জান্নাতের সুসংবাদ এসেছে।", "Glad tidings of Paradise are given to one who recites it with firm faith and dies before the next period.", "সহিহ বুখারি ৬৩০৬"),
+    DhikrLibraryItem("ayat_kursi", "আয়াতুল কুরসি", "Ayat al-Kursi", "اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ", "Allahu la ilaha illa huwal-Hayyul-Qayyum...", "আল্লাহ, তিনি ছাড়া কোনো ইলাহ নেই; তিনি চিরঞ্জীব, সবকিছুর ধারক...", "Allah, there is no deity except Him, the Ever-Living, the Sustainer...", 1, "ঘুমানোর আগে ১ বার", "Once before sleeping", "রাতে পাঠ করলে সকাল পর্যন্ত শয়তান কাছে না আসার কথা সহিহ বুখারির বর্ণনায় এসেছে।", "A narration in Sahih al-Bukhari mentions protection through the night until morning.", "সহিহ বুখারি ২৩১১"),
+    DhikrLibraryItem("three_quls", "তিন কুল", "The Three Quls", "قُلْ هُوَ اللَّهُ أَحَدٌ ۞ قُلْ أَعُوذُ بِرَبِّ الْفَلَقِ ۞ قُلْ أَعُوذُ بِرَبِّ النَّاسِ", "Surah al-Ikhlas, al-Falaq and an-Nas", "সুরা ইখলাস, সুরা ফালাক ও সুরা নাস পাঠ।", "Recite Surah al-Ikhlas, al-Falaq and an-Nas.", 3, "ঘুমানোর আগে ৩ বার", "Three times before sleeping", "নবী ﷺ তিনটি সুরা পড়ে হাতে ফুঁ দিয়ে শরীরে মুছতেন; এভাবে তিনবার করতেন।", "The Prophet ﷺ recited these surahs, blew into his hands and wiped his body, repeating this three times.", "সহিহ বুখারি ৫০১৭"),
+    DhikrLibraryItem("subhan_adada", "সুবহানাল্লাহি আদাদা খালকিহি", "SubhanAllahi adada khalqihi", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ عَدَدَ خَلْقِهِ وَرِضَا نَفْسِهِ وَزِنَةَ عَرْشِهِ وَمِدَادَ كَلِمَاتِهِ", "SubhanAllahi wa bihamdihi adada khalqihi wa rida nafsihi wa zinata arshihi wa midada kalimatih", "আল্লাহর সৃষ্টির সংখ্যা, তাঁর সন্তুষ্টি, আরশের ওজন ও তাঁর কালিমার কালি পরিমাণ তাঁর পবিত্রতা ও প্রশংসা ঘোষণা করছি।", "Glory and praise be to Allah, as numerous as His creation, as pleasing to Him, as weighty as His Throne and as abundant as His words.", 3, "সকালে ৩ বার", "Three times in the morning", "এই বাক্যগুলো তিনবার পাঠের বিশেষ মর্যাদা সম্পর্কে জুয়াইরিয়া (রা.)-এর হাদিস রয়েছে।", "The hadith of Juwayriyah describes the great virtue of saying these words three times.", "সহিহ মুসলিম ২৭২৬"),
+    DhikrLibraryItem("dua_afiyah", "আল্লাহুম্মা ইন্নি আসআলুকাল আফওয়া", "Dua for Afiyah", "اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ", "Allahumma inni as'alukal-'afwa wal-'afiyata fid-dunya wal-akhirah", "হে আল্লাহ! আমি আপনার কাছে দুনিয়া ও আখিরাতে ক্ষমা ও নিরাপত্তা প্রার্থনা করছি।", "O Allah, I ask You for pardon and well-being in this world and the Hereafter.", null, "সকাল ও সন্ধ্যায়; নির্দিষ্ট সংখ্যা বর্ণিত নয়", "Morning and evening; no fixed count stated", "নবী ﷺ সকাল-সন্ধ্যায় এই দোয়া পড়তেন। কাউন্টারটি কেবল ব্যক্তিগত হিসাবের জন্য।", "The Prophet ﷺ regularly said this supplication morning and evening. No fixed count is stated; the counter is optional tracking.", "সুনান আবু দাউদ ৫০৭৪; আলবানী: সহিহ")
+)
 @Composable
 private fun WoodenBeadRow(
     title: String,
@@ -977,6 +989,10 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
     val prefs = remember { context.getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE) }
     var count by remember { mutableIntStateOf(prefs.getInt("count_100_session", 0).coerceIn(0, 100)) }
     var showReset by remember { mutableStateOf(false) }
+    var selectedExtraId by remember { mutableStateOf<String?>(null) }
+    var extraCount by remember(selectedExtraId) { mutableIntStateOf(selectedExtraId?.let { prefs.getInt("extra_" + it, 0) } ?: 0) }
+    val selectedExtra = dhikrLibrary.firstOrNull { it.id == selectedExtraId }
+    val extraTarget = selectedExtra?.target ?: 100
     val firstCount = count.coerceIn(0, 33)
     val secondCount = (count - 33).coerceIn(0, 33)
     val thirdCount = (count - 66).coerceIn(0, 34)
@@ -1080,6 +1096,48 @@ private fun TasbihScreen(modifier: Modifier = Modifier) {
                     completed = thirdCount,
                     onBeadClick = { if (count < 100) saveCount(count + 1) }
                 )
+            }
+        }
+
+        Text(tx("OTHER AUTHENTIC ADHKAR & DUAS", "অন্যান্য যাচাইকৃত যিকির ও দোয়া"), modifier = Modifier.fillMaxWidth(), fontWeight = FontWeight.Bold, color = DmColors.primary)
+        dhikrLibrary.forEach { dhikr ->
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { selectedExtraId = dhikr.id },
+                shape = RoundedCornerShape(15.dp),
+                colors = CardDefaults.cardColors(containerColor = if (selectedExtraId == dhikr.id) DmColors.primary.copy(alpha = .10f) else DmColors.surface)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(if (bn) dhikr.bn else dhikr.en, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
+                    Text(dhikr.arabic, color = DmColors.accent, fontSize = 19.sp, lineHeight = 32.sp)
+                    Text(if (bn) dhikr.timeBn else dhikr.timeEn, fontSize = 11.sp, color = DmColors.onSurface.copy(alpha = .7f))
+                }
+            }
+        }
+        if (selectedExtra != null) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = DmColors.surface), border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .45f))) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(if (bn) selectedExtra.bn else selectedExtra.en, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+                    Text(selectedExtra.arabic, fontSize = 23.sp, color = DmColors.accent, lineHeight = 40.sp)
+                    Text(selectedExtra.translit, fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .7f))
+                    Text(if (bn) selectedExtra.meaningBn else selectedExtra.meaningEn, fontSize = 14.sp, lineHeight = 21.sp)
+                    HorizontalDivider()
+                    Text(tx("Time and count", "পাঠের সময় ও সংখ্যা"), fontWeight = FontWeight.Bold, color = DmColors.primary)
+                    Text(if (bn) selectedExtra.timeBn else selectedExtra.timeEn, fontSize = 13.sp)
+                    if (selectedExtra.target == null) Text(tx("No fixed count is specified. Use the counter only for personal tracking.", "নির্দিষ্ট সংখ্যা বর্ণিত নেই। কাউন্টারটি শুধু ব্যক্তিগত হিসাবের জন্য ব্যবহার করুন।"), fontSize = 11.sp)
+                    Text(tx("Virtue", "ফজিলত"), fontWeight = FontWeight.Bold, color = DmColors.primary)
+                    Text(if (bn) selectedExtra.virtueBn else selectedExtra.virtueEn, fontSize = 13.sp, lineHeight = 20.sp)
+                    Text(tx("Reference: ", "সূত্র: ") + selectedExtra.source, fontSize = 11.sp, color = DmColors.accent, fontWeight = FontWeight.SemiBold)
+                    HorizontalDivider()
+                    Text(extraCount.toString() + (if (selectedExtra.target == null) "" else " / " + extraTarget), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+                    WoodenBeadRow(if (bn) "কাঠের দানা" else "Wooden beads", selectedExtra.arabic, extraTarget, extraCount.coerceAtMost(extraTarget)) {
+                        if (selectedExtra.target == null || extraCount < extraTarget) { extraCount++; prefs.edit().putInt("extra_" + selectedExtra.id, extraCount).apply() }
+                    }
+                    Button(onClick = { if (selectedExtra.target == null || extraCount < extraTarget) { extraCount++; prefs.edit().putInt("extra_" + selectedExtra.id, extraCount).apply() } }, modifier = Modifier.fillMaxWidth(), enabled = selectedExtra.target == null || extraCount < extraTarget) { Text(tx("COUNT", "গণনা")) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { if (extraCount > 0) { extraCount--; prefs.edit().putInt("extra_" + selectedExtra.id, extraCount).apply() } }, modifier = Modifier.weight(1f), enabled = extraCount > 0) { Text(tx("Undo", "ফিরিয়ে নিন")) }
+                        OutlinedButton(onClick = { extraCount = 0; prefs.edit().putInt("extra_" + selectedExtra.id, 0).apply() }, modifier = Modifier.weight(1f)) { Text(tx("Reset", "রিসেট")) }
+                    }
+                }
             }
         }
 
