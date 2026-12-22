@@ -457,154 +457,7 @@ private fun AppearanceScreen(modifier: Modifier = Modifier, selectedTheme: Strin
     }
 }
 
-@Composable
-private fun HomeScreen(
-    modules: List<AppModule>,
-    modifier: Modifier = Modifier,
-    onModule: (String) -> Unit,
-    isNightMode: Boolean,
-    onToggleDayNight: () -> Unit
-) {
-    val bn = LocalDmLanguage.current == "bn"
-    androidx.compose.foundation.lazy.LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tx("ASSALAMU ALAIKUM", "আসসালামু আলাইকুম"), color = DmColors.primary,
-                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text(tx("A mindful day starts here.", "ইবাদতে সাজুক প্রতিটি দিন।"),
-                        color = DmColors.onSurface, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 29.sp)
-                    Text(java.text.SimpleDateFormat("EEEE, dd MMMM yyyy",
-                        if (bn) java.util.Locale("bn", "IN") else java.util.Locale.ENGLISH).format(java.util.Date()),
-                        color = DmColors.onSurface.copy(alpha = .58f), fontSize = 12.sp)
-                }
-                androidx.compose.material3.IconButton(
-                    onClick = onToggleDayNight,
-                    modifier = Modifier.size(42.dp).background(DmColors.primary.copy(alpha = .09f), RoundedCornerShape(15.dp))
-                ) {
-                    Icon(
-                        if (isNightMode) Icons.Outlined.WbSunny else Icons.Outlined.DarkMode,
-                        contentDescription = if (isNightMode) tx("Switch to day mode", "ডে মোড চালু করুন") else tx("Switch to night mode", "নাইট মোড চালু করুন"),
-                        tint = DmColors.primary
-                    )
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = DmColors.primary),
-                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tx("YOUR DAILY COMPANION", "দৈনন্দিন ইবাদতের সঙ্গী"), modifier = Modifier.weight(1f),
-                            color = DmColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Icon(painter = painterResource(R.drawable.ic_mosque), contentDescription = null, tint = DmColors.accent, modifier = Modifier.size(22.dp))
-                    }
-                    Text(tx("Prayer brings structure to your day.", "নামাজ আপনার দিনকে সুশৃঙ্খল করে।"),
-                        color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, lineHeight = 27.sp)
-                    Text(tx("View today's prayer timetable and settings.", "আজকের নামাজের সময়সূচি ও সেটিংস দেখুন।"),
-                        color = Color.White.copy(alpha = .76f), fontSize = 12.sp)
-                    OutlinedButton(onClick = { onModule("Prayer Times") },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .42f)),
-                        shape = RoundedCornerShape(12.dp)) {
-                        Text(tx("Prayer times", "নামাজের সময়"))
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tx("Quick access", "দ্রুত ব্যবহার"), modifier = Modifier.weight(1f),
-                    color = DmColors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(tx("Essentials", "প্রয়োজনীয়"), color = DmColors.onSurface.copy(alpha = .52f), fontSize = 11.sp)
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                modules.filter { it.title in listOf("Prayer Tracker", "Tasbih", "Qibla", "Hijri Calendar") }
-                    .chunked(2).forEach { rowModules ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowModules.forEach { module ->
-                                ModuleCard(module, Modifier.weight(1f)) { onModule(module.title) }
-                            }
-                            if (rowModules.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-            }
-        }
-        item {
-            Text(tx("All features", "সব সুবিধা"), color = DmColors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                modules.forEach { module ->
-                    ListItem(
-                        headlineContent = { Text(moduleLabel(module.title, bn), color = DmColors.onSurface, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text(moduleSubtitle(module.title, bn), color = DmColors.onSurface.copy(alpha = .58f), fontSize = 12.sp) },
-                        leadingContent = {
-                            Box(Modifier.size(38.dp).background(DmColors.primary.copy(alpha = .08f), RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center) {
-                                Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(20.dp))
-                            }
-                        },
-                        trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = DmColors.onSurface.copy(alpha = .42f)) },
-                        modifier = Modifier.clickable { onModule(module.title) },
-                        colors = ListItemDefaults.colors(containerColor = DmColors.background)
-                    )
-                    HorizontalDivider(color = DmColors.onSurface.copy(alpha = .07f))
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, onModule: (String) -> Unit) {
-    val bn = LocalDmLanguage.current == "bn"
-    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(if (modules.firstOrNull()?.group == "worship") tx("Worship", "ইবাদত") else tx("Tools", "প্রয়োজনীয় টুলস"),
-            color = DmColors.primary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text(if (modules.firstOrNull()?.group == "worship") tx("Your daily worship tools", "দৈনন্দিন ইবাদতের প্রয়োজনীয় সুবিধা")
-            else tx("Useful tools in one place", "প্রয়োজনীয় সব টুলস এক জায়গায়"),
-            color = DmColors.onSurface.copy(alpha = .62f), fontSize = 13.sp)
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(modules) { module -> ModuleCard(module, Modifier.fillMaxWidth()) { onModule(module.title) } }
-        }
-    }
-}
-
-@Composable
-private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val bn = LocalDmLanguage.current == "bn"
-    Card(modifier = modifier.height(126.dp).clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.onSurface.copy(alpha = .07f))) {
-        Column(Modifier.fillMaxSize().padding(15.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.size(42.dp).background(DmColors.primary.copy(alpha = .09f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center) {
-                Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(23.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(moduleLabel(module.title, bn), modifier = Modifier.weight(1f),
-                    fontWeight = FontWeight.SemiBold, color = DmColors.onSurface, fontSize = 14.sp, maxLines = 1)
-                Icon(Icons.Outlined.ArrowForward, contentDescription = null,
-                    tint = DmColors.onSurface.copy(alpha = .42f), modifier = Modifier.size(15.dp))
-            }
-        }
-    }
-}
 
 private const val SUPPORT_UPI_ID = "8101531164@axisbank"
 private const val SUPPORT_UPI_NAME = "REZ"
@@ -1041,13 +894,19 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
     }
 
     Column(
-        modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier
+            .fillMaxSize()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(tx("Zakat Calculator", "যাকাতের হিসাব"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text(tx("Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.", "যাকাতযোগ্য সম্পদ ও প্রযোজ্য দায়ের বর্তমান মূল্য লিখুন। সব হিসাব ভারতীয় রুপিতে।"),
-            color = Color.Gray, fontSize = 13.sp)
-        Text(tx("Assets", "সম্পদ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        DmScreenHeader(
+            title = tx("Zakat Calculator", "যাকাতের হিসাব"),
+            subtitle = tx(
+                "Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.",
+                "যাকাতযোগ্য সম্পদ ও প্রযোজ্য দায়ের বর্তমান মূল্য লিখুন। সব হিসাব ভারতীয় রুপিতে।"
+            )
+        )
         @Composable
         fun amountField(label: String, value: String, onValueChange: (String) -> Unit) {
             OutlinedTextField(
@@ -1061,33 +920,49 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
                 )
             )
         }
-        amountField(tx("Cash in hand", "নগদ অর্থ"), cash) { cash = it }
-        amountField(tx("Bank balances", "ব্যাংকে জমা অর্থ"), bank) { bank = it }
-        amountField(tx("Gold value", "স্বর্ণের বর্তমান মূল্য"), gold) { gold = it }
-        amountField(tx("Silver value", "রুপার বর্তমান মূল্য"), silver) { silver = it }
-        amountField(tx("Business stock / trade inventory", "ব্যবসার পণ্য ও মজুত"), business) { business = it }
-        amountField(tx("Eligible investments", "যাকাতযোগ্য বিনিয়োগ"), investments) { investments = it }
-        amountField(tx("Money owed to you (receivables)", "আপনার পাওনা অর্থ"), receivables) { receivables = it }
-        Text(tx("Deductions and Nisab", "বাদ ও নিসাব"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        amountField(tx("Eligible short-term liabilities", "বাদযোগ্য স্বল্পমেয়াদি দায়"), liabilities) { liabilities = it }
-        amountField(tx("Nisab threshold in INR (enter current value)", "নিসাবের পরিমাণ (বর্তমান রুপিতে)"), nisab) { nisab = it }
-        Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(16.dp)) {
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tx("Assets", "সম্পদ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                amountField(tx("Cash in hand", "নগদ অর্থ"), cash) { cash = it }
+                amountField(tx("Bank balances", "ব্যাংকে জমা অর্থ"), bank) { bank = it }
+                amountField(tx("Gold value", "স্বর্ণের বর্তমান মূল্য"), gold) { gold = it }
+                amountField(tx("Silver value", "রুপার বর্তমান মূল্য"), silver) { silver = it }
+                amountField(tx("Business stock / trade inventory", "ব্যবসার পণ্য ও মজুত"), business) { business = it }
+                amountField(tx("Eligible investments", "যাকাতযোগ্য বিনিয়োগ"), investments) { investments = it }
+                amountField(tx("Money owed to you (receivables)", "আপনার পাওনা অর্থ"), receivables) { receivables = it }
+            }
+        }
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tx("Deductions and Nisab", "বাদ ও নিসাব"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                amountField(tx("Eligible short-term liabilities", "বাদযোগ্য স্বল্পমেয়াদি দায়"), liabilities) { liabilities = it }
+                amountField(tx("Nisab threshold in INR (enter current value)", "নিসাবের পরিমাণ (বর্তমান রুপিতে)"), nisab) { nisab = it }
+            }
+        }
+        DmCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = DmColors.accent.copy(alpha = 0.36f)
+        ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tx("Calculation summary", "হিসাবের সারাংশ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text(tx("Total entered assets: ${currency.format(gross)}", "মোট সম্পদ: ${currency.format(gross)}"))
-                Text(tx("Net zakatable amount: ${currency.format(net)}", "নিট যাকাতযোগ্য সম্পদ: ${currency.format(net)}"))
-                Text(if (threshold <= 0.0) tx("Enter a Nisab threshold to check eligibility.", "নিসাবের পরিমাণ লিখে যাকাত প্রযোজ্য কি না যাচাই করুন।")
-                    else if (eligible) "The entered amount meets or exceeds the entered Nisab threshold."
-                    else "The entered amount is below the entered Nisab threshold.",
-                    color = if (eligible) DmColors.primary else Color.DarkGray, fontWeight = FontWeight.SemiBold)
-                Divider()
-                Text(tx("Estimated Zakat at 2.5%", "২.৫% হারে আনুমানিক যাকাত"), color = Color.Gray, fontSize = 12.sp)
+                Text(tx("Calculation summary", "হিসাবের সারাংশ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(tx("Total entered assets: ${currency.format(gross)}", "মোট সম্পদ: ${currency.format(gross)}"), color = DmColors.textPrimary)
+                Text(tx("Net zakatable amount: ${currency.format(net)}", "নিট যাকাতযোগ্য সম্পদ: ${currency.format(net)}"), color = DmColors.textPrimary)
+                Text(
+                    if (threshold <= 0.0) tx("Enter a Nisab threshold to check eligibility.", "নিসাবের পরিমাণ লিখে যাকাত প্রযোজ্য কি না যাচাই করুন।")
+                    else if (eligible) tx("The entered amount meets or exceeds the entered Nisab threshold.", "প্রদত্ত সম্পদ নিসাবের সমান বা বেশি।")
+                    else tx("The entered amount is below the entered Nisab threshold.", "প্রদত্ত সম্পদ নিসাবের নিচে।"),
+                    color = if (eligible) DmColors.statusSuccess else DmColors.textSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                HorizontalDivider(color = DmColors.borderColor)
+                Text(tx("Estimated Zakat at 2.5%", "২.৫% হারে আনুমানিক যাকাত"), color = DmColors.textMuted, fontSize = 12.sp)
                 Text(currency.format(zakat), color = DmColors.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
         }
         Text(
             "Important: This is a basic arithmetic aid, not a fatwa. Asset eligibility, debt deductions, ownership period (hawl), business assets, gold/silver valuation and applicable Nisab can differ by madhhab and circumstances. Confirm the inputs and method with a qualified scholar.",
-            color = Color.Gray, fontSize = 12.sp, lineHeight = 18.sp
+            color = DmColors.textMuted, fontSize = 12.sp, lineHeight = 18.sp
         )
     }
 }

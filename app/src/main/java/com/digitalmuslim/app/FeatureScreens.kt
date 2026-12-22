@@ -243,16 +243,24 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         val key = when { name == "Fajr" -> "fajr"; name == "Dhuhr" -> "dhuhr"; name.startsWith("Asr") -> "asr"; name == "Maghrib" -> "maghrib"; name == "Isha" -> "isha"; else -> "" }
         name to adjustPrayerTime(value, offsets[key]?.toIntOrNull() ?: 0)
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tx("Prayer Times", "নামাজের সময়"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Prayer Times", "নামাজের সময়"),
+            subtitle = tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।")
+        )
         SharedLocationControls()
-        Card {
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 adjustedTimes.forEach { (name, value) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (!bn) name else when (name) { "Fajr" -> "ফজর"; "Sunrise" -> "সূর্যোদয়"; "Dhuhr" -> "যোহর"; "Asr (Hanafi)" -> "আসর (হানাফি)"; "Asr (Standard)" -> "আসর (সাধারণ)"; "Maghrib" -> "মাগরিব"; "Isha" -> "ইশা"; else -> name }, fontWeight = FontWeight.SemiBold)
-                        Text(value, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text(if (!bn) name else when (name) { "Fajr" -> "ফজর"; "Sunrise" -> "সূর্যোদয়"; "Dhuhr" -> "যোহর"; "Asr (Hanafi)" -> "আসর (হানাফি)"; "Asr (Standard)" -> "আসর (সাধারণ)"; "Maghrib" -> "মাগরিব"; "Isha" -> "ইশা"; else -> name }, fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                        Text(value, fontWeight = FontWeight.Bold, color = DmColors.primary)
                     }
                 }
             }
@@ -800,24 +808,32 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
             PrayerNotificationScheduler.scheduleNext(context)
         }
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(tx("Prayer Notifications", "নামাজের নোটিফিকেশন"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(tx("Daily alerts use the calculation method and location saved in Prayer Times.", "Prayer Times-এ সংরক্ষিত গণনা-পদ্ধতি ও অবস্থান অনুযায়ী প্রতিদিনের নোটিফিকেশন নির্ধারণ হবে।"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card {
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Prayer Notifications", "নামাজের নোটিফিকেশন"),
+            subtitle = tx("Daily alerts use the calculation method and location saved in Prayer Times.", "Prayer Times-এ সংরক্ষিত গণনা-পদ্ধতি ও অবস্থান অনুযায়ী প্রতিদিনের নোটিফিকেশন নির্ধারণ হবে।")
+        )
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tx("Prayer alerts", "নামাজের নোটিফিকেশন"), fontWeight = FontWeight.SemiBold)
-                    Text(tx("Fajr, Dhuhr, Asr, Maghrib and Isha.", "ফজর, যোহর, আসর, মাগরিব ও ইশার সময়ে জানাবে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("Prayer alerts", "নামাজের নোটিফিকেশন"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    Text(tx("Fajr, Dhuhr, Asr, Maghrib and Isha.", "ফজর, যোহর, আসর, মাগরিব ও ইশার সময়ে জানাবে।"), fontSize = 12.sp, color = DmColors.textMuted)
                 }
                 Switch(checked = enabled, onCheckedChange = { setEnabled(it) })
             }
         }
-        Card {
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tx("Play Adhan audio", "আযানের অডিও চালান"), fontWeight = FontWeight.SemiBold)
-                        Text(if (adhanUri.isNullOrBlank()) tx("Choose an audio file from your device.", "আপনার ডিভাইস থেকে একটি অডিও ফাইল নির্বাচন করুন।") else tx("Adhan audio file selected.", "আযানের অডিও ফাইল নির্বাচন করা হয়েছে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tx("Play Adhan audio", "আযানের অডিও চালান"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                        Text(if (adhanUri.isNullOrBlank()) tx("Choose an audio file from your device.", "আপনার ডিভাইস থেকে একটি অডিও ফাইল নির্বাচন করুন।") else tx("Adhan audio file selected.", "আযানের অডিও ফাইল নির্বাচন করা হয়েছে।"), fontSize = 12.sp, color = DmColors.textMuted)
                     }
                     Switch(checked = adhanEnabled, enabled = !adhanUri.isNullOrBlank(), onCheckedChange = {
                         adhanEnabled = it
@@ -829,11 +845,11 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Card {
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tx("Device alarm tone", "ফোনের অ্যালার্ম টোন"), fontWeight = FontWeight.SemiBold)
-                    Text(tx("Use your phone's default alarm sound.", "ফোনের ডিফল্ট অ্যালার্মের শব্দ ব্যবহার হবে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("Device alarm tone", "ফোনের অ্যালার্ম টোন"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    Text(tx("Use your phone's default alarm sound.", "ফোনের ডিফল্ট অ্যালার্মের শব্দ ব্যবহার হবে।"), fontSize = 12.sp, color = DmColors.textMuted)
                 }
                 Switch(checked = sound, onCheckedChange = {
                     sound = it
@@ -844,7 +860,7 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
         }
         Text(tx("Select your own Adhan audio file to play at prayer time. If no file is selected, the phone alarm tone is used. Android battery restrictions may affect delivery. Open the app after changing location or calculation settings to refresh the next alert.",
             "নামাজের সময়ে চালানোর জন্য নিজের আযানের অডিও ফাইল নির্বাচন করুন। ফাইল নির্বাচন না করলে ফোনের অ্যালার্ম টোন ব্যবহার হবে। Android-এর ব্যাটারি সীমাবদ্ধতায় নোটিফিকেশন প্রভাবিত হতে পারে। অবস্থান বা হিসাবের সেটিংস বদলালে পরবর্তী নোটিফিকেশন আপডেট করতে অ্যাপ খুলুন।"),
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            fontSize = 12.sp, color = DmColors.textMuted, lineHeight = 18.sp)
     }
 }
 
@@ -944,27 +960,40 @@ fun BackupScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tx("Encrypted Backup & Restore", "এনক্রিপ্টেড ব্যাকআপ ও পুনরুদ্ধার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(if (message.isBlank()) tx("Set a strong password. The backup is encrypted before export.", "শক্তিশালী পাসওয়ার্ড দিন। Export করার আগে ব্যাকআপ এনক্রিপ্ট করা হবে।") else message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(
-            value = password, onValueChange = { password = it },
-            label = { Text(tx("Backup password", "ব্যাকআপ পাসওয়ার্ড")) },
-            supportingText = { Text(tx("Minimum 10 characters. The app does not save your password.", "কমপক্ষে ১০ অক্ষর। অ্যাপ আপনার পাসওয়ার্ড সংরক্ষণ করে না।")) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation()
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Encrypted Backup & Restore", "এনক্রিপ্টেড ব্যাকআপ ও পুনরুদ্ধার"),
+            subtitle = if (message.isBlank()) tx("Set a strong password. The backup is encrypted before export.", "শক্তিশালী পাসওয়ার্ড দিন। Export করার আগে ব্যাকআপ এনক্রিপ্ট করা হবে।") else message
         )
-        Button(onClick = { create.launch("digital-muslim-encrypted-backup.json") }, enabled = password.length >= 10, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Create encrypted backup", "এনক্রিপ্টেড ব্যাকআপ তৈরি করুন"))
-        }
-        OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/json")) }, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx("Restore encrypted backup", "এনক্রিপ্টেড ব্যাকআপ ফিরিয়ে আনুন"))
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    label = { Text(tx("Backup password", "ব্যাকআপ পাসওয়ার্ড")) },
+                    supportingText = { Text(tx("Minimum 10 characters. The app does not save your password.", "কমপক্ষে ১০ অক্ষর। অ্যাপ আপনার পাসওয়ার্ড সংরক্ষণ করে না।")) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(onClick = { create.launch("digital-muslim-encrypted-backup.json") }, enabled = password.length >= 10, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Create encrypted backup", "এনক্রিপ্টেড ব্যাকআপ তৈরি করুন"))
+                }
+                OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/json")) }, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx("Restore encrypted backup", "এনক্রিপ্টেড ব্যাকআপ ফিরিয়ে আনুন"))
+                }
+            }
         }
         Text(
             tx(
                 "Uses PBKDF2 key derivation and AES-256-GCM authenticated encryption. If you forget the password, the backup cannot be opened. Restore replaces appearance, prayer tracker, Tasbih and saved location settings and prayer notification preferences. Only supported personal settings are included.",
                 "PBKDF2 key derivation এবং AES-256-GCM এনক্রিপশন ব্যবহার করা হয়। পাসওয়ার্ড ভুলে গেলে ব্যাকআপ খোলা যাবে না। Restore করলে থিম, নামাজের হিসাব, তাসবিহ ও সংরক্ষিত অবস্থানের সেটিংস প্রতিস্থাপিত হবে। রমজান ট্র্যাকার এবং কুরআন/হাদীস/দোয়ার মডিউল অন্তর্ভুক্ত নয়।"
-            ), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+            ), color = DmColors.textMuted, fontSize = 12.sp, lineHeight = 18.sp
         )
     }
 
