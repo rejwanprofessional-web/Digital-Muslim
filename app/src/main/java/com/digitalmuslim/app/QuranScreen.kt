@@ -32,6 +32,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.Layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.graphics.Color
@@ -441,11 +444,8 @@ private fun QuranReaderSettingsDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-
 /** Full rows are justified; a short final row is centered with equal side margins. */
-@Composable
 private fun JustifiedArabicFlow(
     modifier: Modifier = Modifier,
     horizontalSpacing: Dp,
