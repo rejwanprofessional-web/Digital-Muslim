@@ -38,8 +38,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,6 +50,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,26 +62,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -87,6 +99,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
+
+private val UthmaniArabicFont = FontFamily(Font(R.font.amiri_regular))
 
 private enum class BeadWood(val labelEn: String, val labelBn: String) {
     WALNUT("Walnut", "আখরোট"),
@@ -159,11 +173,11 @@ private object TasbihHaptics {
                     vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
                     return
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vib.vibrate(VibrationEffect.createOneShot(22L, 125))
+                    vib.vibrate(VibrationEffect.createOneShot(20L, 120))
                     return
                 } else {
                     @Suppress("DEPRECATION")
-                    vib.vibrate(18L)
+                    vib.vibrate(16L)
                     return
                 }
             } catch (_: Exception) { }
@@ -179,15 +193,15 @@ private object TasbihHaptics {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vib.vibrate(
                         VibrationEffect.createWaveform(
-                            longArrayOf(0L, 26L, 55L, 42L),
-                            intArrayOf(0, 140, 0, 210),
+                            longArrayOf(0L, 24L, 55L, 40L),
+                            intArrayOf(0, 135, 0, 200),
                             -1
                         )
                     )
                     return
                 } else {
                     @Suppress("DEPRECATION")
-                    vib.vibrate(longArrayOf(0L, 25L, 55L, 40L), -1)
+                    vib.vibrate(longArrayOf(0L, 24L, 55L, 38L), -1)
                     return
                 }
             } catch (_: Exception) { }
@@ -209,7 +223,7 @@ private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
 /**
  * Generates 8 unique high-detail procedural 3D wooden bead sphere textures
  * with domain-warped organic wood grain, directional warm studio lighting,
- * glossy Blinn-Phong specular highlight, rim bounce light and cord-hole AO.
+ * glossy Blinn-Phong specular highlight, rim bounce light and crisp cord-hole AO.
  */
 private fun generateWoodBeadBitmaps(wood: BeadWood, sizePx: Int = 160): List<ImageBitmap> {
     val lightX = -0.42f
@@ -248,10 +262,9 @@ private fun generateWoodBeadBitmaps(wood: BeadWood, sizePx: Int = 160): List<Ima
                     continue
                 }
                 val r = sqrt(r2)
-                val alpha = ((1f - smoothStep(0.955f, 1.0f, r)) * 255f).roundToInt().coerceIn(0, 255)
+                val alpha = ((1f - smoothStep(0.958f, 1.0f, r)) * 255f).roundToInt().coerceIn(0, 255)
                 val nz = sqrt(max(0f, 1f - r2))
 
-                // Pseudo-spherical UV coordinates for believable wrapped grain
                 val wrap = 0.62f + 0.38f * nz
                 val u = nx / wrap
                 val v = ny / wrap
@@ -273,20 +286,17 @@ private fun generateWoodBeadBitmaps(wood: BeadWood, sizePx: Int = 160): List<Ima
                 val baseB: Float
                 when (wood) {
                     BeadWood.WALNUT -> {
-                        // Rich walnut wood: espresso grain veins to warm honey-brown midtones
                         baseR = 64f + darkVein * 138f
                         baseG = 35f + darkVein * 86f
                         baseB = 18f + darkVein * 44f
                     }
                     BeadWood.OLIVE -> {
-                        // Reference olive wood: dramatic dark olive-brown swirls to pale warm cream-gold
                         baseR = 72f + darkVein * 164f
                         baseG = 48f + darkVein * 148f
                         baseB = 22f + darkVein * 92f
                     }
                 }
 
-                // 3D Lighting
                 val ndotl = max(0f, nx * lightX + ny * lightY + nz * lightZ)
                 val diffuse = 0.23f + 0.86f * ndotl.pow(1.08f)
 
@@ -297,13 +307,12 @@ private fun generateWoodBeadBitmaps(wood: BeadWood, sizePx: Int = 160): List<Ima
                 val ndotRim = max(0f, nx * rimX + ny * rimY + nz * rimZ)
                 val rimBounce = ndotRim.pow(2.4f) * (1f - nz) * 0.34f
 
-                // Edge depth darkening (Fresnel AO)
                 val edgeAo = 0.34f + 0.66f * nz.pow(0.56f)
 
-                // Subtle top & bottom cord-hole ambient occlusion dimples
-                val topHole = exp(-((nx * nx) * 26f + (ny + 0.91f) * (ny + 0.91f) * 32f))
-                val botHole = exp(-((nx * nx) * 26f + (ny - 0.91f) * (ny - 0.91f) * 32f))
-                val holeAo = 1f - 0.58f * max(topHole, botHole)
+                // Crisp top & bottom cord-hole ambient occlusion dimples
+                val topHole = exp(-((nx * nx) * 28f + (ny + 0.92f) * (ny + 0.92f) * 38f))
+                val botHole = exp(-((nx * nx) * 28f + (ny - 0.92f) * (ny - 0.92f) * 38f))
+                val holeAo = 1f - 0.68f * max(topHole, botHole)
 
                 val shading = diffuse * edgeAo * holeAo
 
@@ -328,8 +337,12 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
     val view = LocalView.current
     val bn = LocalDmLanguage.current == "bn"
     val prefs = remember { context.getSharedPreferences("tasbih", Context.MODE_PRIVATE) }
-    val items = remember { dhikrLibrary.take(6) }
-    var selectedId by rememberSaveable { mutableStateOf(items.first().id) }
+    val items = remember { dhikrLibrary }
+    var selectedId by rememberSaveable {
+        mutableStateOf(
+            items.firstOrNull { it.id == "dua_yunus" }?.id ?: items.first().id
+        )
+    }
     var count by remember(selectedId) {
         mutableIntStateOf(prefs.getInt("new_" + selectedId, 0).coerceAtLeast(0))
     }
@@ -344,19 +357,19 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
     }
     var showReset by remember { mutableStateOf(false) }
 
-    val selected = items.first { it.id == selectedId }
-    val target = selected.target ?: 100
+    val selected = items.firstOrNull { it.id == selectedId } ?: items.first()
+    val fixedTarget = selected.target // null means unlimited / as many times as desired
 
     fun save(next: Int) {
         count = next.coerceAtLeast(0)
-        prefs.edit().putInt("new_" + selectedId, count).apply()
+        prefs.edit().putInt("new_" + selected.id, count).apply()
     }
 
     fun countOne() {
-        if (count < target) {
+        if (fixedTarget == null || count < fixedTarget) {
             val next = count + 1
             save(next)
-            if (next == target) {
+            if (fixedTarget != null && next == fixedTarget) {
                 TasbihHaptics.completeTarget(context, view, hapticsEnabled)
             }
         }
@@ -381,35 +394,115 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        // FULL-WIDTH SELECTED DHIKR DISPLAY inside the counting area (dynamically expands for long duas)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
+            border = BorderStroke(1.2.dp, DmColors.accent.copy(alpha = 0.45f))
+        ) {
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(120))) },
+                label = "selected_dhikr_display"
+            ) { current ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (current.arabic.isNotBlank()) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = current.arabic,
+                                fontFamily = UthmaniArabicFont,
+                                fontSize = 23.sp,
+                                lineHeight = 36.sp,
+                                color = DmColors.primary,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = if (bn) "আরবি পাঠ এখনো প্রদান করা হয়নি" else "Arabic text not yet provided",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = DmColors.accent,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Text(
+                        text = current.benefitBn,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = DmColors.onSurface.copy(alpha = 0.80f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(DmColors.accent.copy(alpha = 0.16f))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = if (bn) current.repetitionBn else current.repetitionEn,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DmColors.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // MAIN INTERACTIVE AREA: Scrollable Dhikr selector (left) + 3D Threaded Tasbih Counter (right)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // LEFT: Approved 6 adhkar simultaneously visible
+            // LEFT: Supplied Dhikr entries (NO separate title/name; large Uthmani Arabic & readable Bengali)
             Column(
                 modifier = Modifier
-                    .weight(1.04f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceEvenly
+                    .weight(1.06f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 items.forEach { item ->
                     val active = item.id == selectedId
                     val bg by animateColorAsState(
-                        targetValue = if (active) DmColors.primary.copy(alpha = if (isDarkTheme) 0.22f else 0.13f) else DmColors.surface,
+                        targetValue = if (active) {
+                            DmColors.primary.copy(alpha = if (isDarkTheme) 0.22f else 0.12f)
+                        } else {
+                            DmColors.surface
+                        },
                         animationSpec = tween(180),
                         label = "dhikr_selection_color"
                     )
                     val savedForItem = if (active) count else prefs.getInt("new_" + item.id, 0).coerceAtLeast(0)
+
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
-                            .padding(vertical = 2.dp)
                             .clickable {
                                 if (!active) {
                                     TasbihHaptics.tickGrab(context, view, hapticsEnabled)
@@ -417,41 +510,70 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                                     count = prefs.getInt("new_" + item.id, 0).coerceAtLeast(0)
                                 }
                             },
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = bg),
-                        border = if (active) BorderStroke(1.5.dp, DmColors.accent)
+                        border = if (active) BorderStroke(1.6.dp, DmColors.accent)
                         else BorderStroke(1.dp, DmColors.onSurface.copy(alpha = 0.08f))
                     ) {
                         Column(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 7.dp, vertical = 5.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = item.arabic,
-                                fontSize = 17.sp,
-                                lineHeight = 24.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) DmColors.primary else DmColors.onSurface,
-                                textAlign = TextAlign.Center,
-                                maxLines = 3
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = if (bn) item.bn else item.en,
-                                fontSize = 10.sp,
-                                lineHeight = 13.sp,
-                                color = DmColors.onSurface.copy(alpha = 0.74f),
-                                textAlign = TextAlign.Center,
-                                maxLines = 2
-                            )
-                            if (active) {
+                            if (item.arabic.isNotBlank()) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                    Text(
+                                        text = item.arabic,
+                                        fontFamily = UthmaniArabicFont,
+                                        fontSize = 20.sp,
+                                        lineHeight = 31.sp,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (active) DmColors.primary else DmColors.onSurface,
+                                        textAlign = TextAlign.Right,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            } else {
                                 Text(
-                                    text = "$savedForItem / ${item.target ?: 100}",
-                                    fontSize = 10.sp,
+                                    text = if (bn) "আরবি পাঠ অপেক্ষমাণ" else "Arabic text pending",
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
                                     color = DmColors.accent,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            Text(
+                                text = item.benefitBn,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = DmColors.onSurface.copy(alpha = 0.78f),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (bn) item.repetitionBn else item.repetitionEn,
+                                    fontSize = 11.sp,
+                                    color = DmColors.onSurface.copy(alpha = 0.65f),
+                                    fontWeight = FontWeight.Medium
+                                )
+                                val badgeText = if (item.target != null) {
+                                    "$savedForItem / ${item.target}"
+                                } else {
+                                    "$savedForItem"
+                                }
+                                Text(
+                                    text = badgeText,
+                                    fontSize = 12.sp,
+                                    color = if (active) DmColors.accent else DmColors.primary.copy(alpha = 0.8f),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -460,10 +582,10 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                 }
             }
 
-            // RIGHT: 3D Elastic Wooden-Bead Tasbih Counter
+            // RIGHT: Counter + Sharp 3D Threaded Wooden-Bead Tasbih Strand
             Card(
                 modifier = Modifier
-                    .weight(0.96f)
+                    .weight(0.94f)
                     .fillMaxHeight(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = DmColors.surface),
@@ -476,14 +598,6 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = if (bn) "যিকির গণনা" else "DHIKR COUNTER",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DmColors.primary,
-                        letterSpacing = 0.6.sp
-                    )
-
                     AnimatedContent(
                         targetState = count,
                         transitionSpec = {
@@ -503,26 +617,27 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                     }
 
                     Text(
-                        text = if (selected.target == null) {
-                            if (bn) "ব্যক্তিগত গণনা" else "PERSONAL COUNT"
+                        text = if (fixedTarget != null) {
+                            "/ $fixedTarget"
                         } else {
-                            "/ $target"
+                            if (bn) "ইচ্ছামতো" else "Unlimited"
                         },
-                        fontSize = 10.sp,
-                        color = DmColors.onSurface.copy(alpha = 0.65f)
+                        fontSize = 12.sp,
+                        color = DmColors.onSurface.copy(alpha = 0.68f)
                     )
 
-                    LinearProgressIndicator(
-                        progress = { (count.toFloat() / target.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth(0.86f)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = DmColors.accent,
-                        trackColor = DmColors.primary.copy(alpha = 0.14f)
-                    )
+                    if (fixedTarget != null) {
+                        LinearProgressIndicator(
+                            progress = { (count.toFloat() / fixedTarget.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth(0.86f)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp)),
+                            color = DmColors.accent,
+                            trackColor = DmColors.primary.copy(alpha = 0.14f)
+                        )
+                    }
 
-                    // Interactive compact toggles: Haptics + Wood Finish
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -542,18 +657,12 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                         )
                     }
 
-                    Text(
-                        text = if (bn) "দানা ধরে নিচে টানুন" else "HOLD & PULL DOWN",
-                        fontSize = 8.5.sp,
-                        color = DmColors.onSurface.copy(alpha = 0.62f),
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.4.sp
-                    )
+                    Spacer(Modifier.height(1.dp))
 
-                    // Interactive 3D Elastic Wooden Bead Strand
-                    Tasbih3DElasticStrand(
+                    // Interactive 3D Threaded Wooden-Bead Strand
+                    Tasbih3DThreadedStrand(
                         count = count,
-                        target = target,
+                        fixedTarget = fixedTarget,
                         wood = selectedWood,
                         hapticsEnabled = hapticsEnabled,
                         surfaceColor = DmColors.surface,
@@ -565,23 +674,6 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                             .clip(RoundedCornerShape(14.dp))
                     )
 
-                    Text(
-                        text = selected.arabic,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = DmColors.accent,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2
-                    )
-                    Text(
-                        text = if (bn) selected.timeBn else selected.timeEn,
-                        fontSize = 8.5.sp,
-                        lineHeight = 11.sp,
-                        color = DmColors.onSurface.copy(alpha = 0.66f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -593,35 +685,27 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                                     save(count - 1)
                                 }
                             },
-                            modifier = Modifier.weight(1f).height(34.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
                             contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
                             enabled = count > 0
                         ) {
-                            Text(if (bn) "পূর্বেরটি" else "Undo", fontSize = 10.sp)
+                            Text(if (bn) "পূর্বেরটি" else "Undo", fontSize = 12.sp)
                         }
                         OutlinedButton(
                             onClick = { showReset = true },
-                            modifier = Modifier.weight(1f).height(34.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
                             contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
                         ) {
-                            Text(if (bn) "রিসেট" else "Reset", fontSize = 10.sp)
+                            Text(if (bn) "রিসেট" else "Reset", fontSize = 12.sp)
                         }
                     }
                 }
             }
         }
-
-        Text(
-            text = if (bn) {
-                "যিকির নির্বাচন করুন • দানা ধরে উপরে-নিচে বা ডানে-বামে টেনে দেখুন, নিচে টানলে গণনা হবে"
-            } else {
-                "Choose a dhikr • Hold & stretch the cord, pull down one bead to count"
-            },
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            color = DmColors.onSurface.copy(alpha = 0.62f),
-            fontSize = 9.5.sp
-        )
     }
 
     if (showReset) {
@@ -653,7 +737,7 @@ private fun TasbihTinyChip(label: String, active: Boolean, onClick: () -> Unit) 
                 else DmColors.onSurface.copy(alpha = 0.06f)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -667,17 +751,40 @@ private fun TasbihTinyChip(label: String, active: Boolean, onClick: () -> Unit) 
         )
         Text(
             text = label,
-            fontSize = 9.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (active) DmColors.onSurface else DmColors.onSurface.copy(alpha = 0.6f)
+            color = if (active) DmColors.onSurface else DmColors.onSurface.copy(alpha = 0.62f)
         )
     }
 }
 
+/**
+ * Evaluates a smooth continuous horizontal displacement along the flexible Tasbih string
+ * centered at (anchorY) with lateral deflection (bowX). Every bead center is sampled from
+ * this EXACT curve so the string always passes cleanly through the center of every bead.
+ */
+private fun stringCurveX(y: Float, centerX: Float, anchorY: Float, bowX: Float, h: Float): Float {
+    if (abs(bowX) < 0.05f || h <= 1f) return centerX
+    val span = (h * 0.56f).coerceAtLeast(1f)
+    val norm = ((y - anchorY) / span).coerceIn(-1.2f, 1.2f)
+    // Smooth Gaussian-like bell curve clamped cleanly at top/bottom anchors
+    val weight = exp(-(norm * norm) * 2.15f)
+    return centerX + bowX * weight
+}
+
+private fun stringTangentAngleDeg(y: Float, centerX: Float, anchorY: Float, bowX: Float, h: Float): Float {
+    val eps = 6f
+    val dx = stringCurveX(y + eps, centerX, anchorY, bowX, h) - stringCurveX(y - eps, centerX, anchorY, bowX, h)
+    val dy = eps * 2f
+    // Slight negative sign so tilting aligns visually with hanging gravity feel
+    val deg = (-atan2(dx, dy) * 180.0 / PI).toFloat()
+    return deg.coerceIn(-12f, 12f)
+}
+
 @Composable
-private fun Tasbih3DElasticStrand(
+private fun Tasbih3DThreadedStrand(
     count: Int,
-    target: Int,
+    fixedTarget: Int?,
     wood: BeadWood,
     hapticsEnabled: Boolean,
     surfaceColor: Color,
@@ -691,23 +798,24 @@ private fun Tasbih3DElasticStrand(
 
     val beadBitmaps = remember(wood) { generateWoodBeadBitmaps(wood, sizePx = 160) }
 
-    // Physics animatables (60/120fps canvas reads)
-    val pullProgress = remember { Animatable(0f) }      // 0 = top of gap, 1 = landed on lower stack
-    val stretchX = remember { Animatable(0f) }          // horizontal elastic cord bow (px)
-    val stretchY = remember { Animatable(0f) }          // vertical rubber-band over-stretch (px)
-    val stackRecoil = remember { Animatable(0f) }       // lower stack spring impact ripple
-    val holdScale = remember { Animatable(1f) }         // subtle grab enlargement
-    val advanceShift = remember { Animatable(0f) }      // smooth upper stack step-down after commit
+    val pullProgress = remember { Animatable(0f) }   // 0 = top of gap, 1 = landed on lower stack
+    val stretchX = remember { Animatable(0f) }       // horizontal elastic swing of string (px)
+    val stretchY = remember { Animatable(0f) }       // vertical rubber-band over-stretch (px)
+    val beadTiltDeg = remember { Animatable(0f) }    // natural slight rotation on drag & settle
+    val stackRecoil = remember { Animatable(0f) }    // lower stack spring catch ripple
+    val holdScale = remember { Animatable(1f) }      // subtle grab enlargement
+    val advanceShift = remember { Animatable(0f) }   // smooth upper stack step-down after commit
 
     var animatingCommit by remember { mutableStateOf(false) }
 
-    val cordBaseColor = if (wood == BeadWood.OLIVE) Color(0xFFB58C5A) else Color(0xFF8C633B)
-    val cordHighlight = if (wood == BeadWood.OLIVE) Color(0xFFE0BF8A) else Color(0xFFC29563)
-    val cordShadow = Color(0xFF1A0E06).copy(alpha = if (isDark) 0.72f else 0.32f)
+    val cordShadow = Color(0xFF140A04).copy(alpha = if (isDark) 0.78f else 0.36f)
+    val cordDarkEdge = if (wood == BeadWood.OLIVE) Color(0xFF6B4E2B) else Color(0xFF4F341D)
+    val cordCoreColor = if (wood == BeadWood.OLIVE) Color(0xFFB38B56) else Color(0xFF8C643C)
+    val cordLitColor = if (wood == BeadWood.OLIVE) Color(0xFFE7CA94) else Color(0xFFD0A370)
 
     Box(
         modifier = modifier
-            .pointerInput(count, target, hapticsEnabled) {
+            .pointerInput(count, fixedTarget, hapticsEnabled) {
                 var isAnimating = false
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -718,10 +826,10 @@ private fun Tasbih3DElasticStrand(
                     val startPos = down.position
                     val h = size.height.toFloat().coerceAtLeast(1f)
                     val w = size.width.toFloat().coerceAtLeast(1f)
-                    val radius = min(w * 0.28f, h * 0.088f).coerceAtLeast(24f)
-                    val gapHeight = max(radius * 2.35f, h * 0.22f)
-                    val maxBowX = w * 0.34f
-                    val maxOverY = radius * 1.1f
+                    val radius = min(w * 0.28f, h * 0.095f).coerceAtLeast(22f)
+                    val gapHeight = max(radius * 2.25f, h * 0.21f)
+                    val maxBowX = w * 0.28f
+                    val maxOverY = radius * 0.95f
 
                     var thresholdCrossed = false
                     var movedBeyondSlop = false
@@ -729,7 +837,7 @@ private fun Tasbih3DElasticStrand(
 
                     TasbihHaptics.tickGrab(context, view, hapticsEnabled)
                     scope.launch {
-                        holdScale.animateTo(1.07f, spring(stiffness = Spring.StiffnessMedium))
+                        holdScale.animateTo(1.06f, spring(stiffness = Spring.StiffnessMedium))
                     }
 
                     var pointerUp = false
@@ -756,12 +864,15 @@ private fun Tasbih3DElasticStrand(
                         val overY: Float
                         if (dy >= 0f) {
                             pullF = (dy / gapHeight).coerceIn(0f, 1f)
-                            overY = if (dy > gapHeight) elasticClamp(dy - gapHeight, radius * 0.65f) else 0f
+                            overY = if (dy > gapHeight) elasticClamp(dy - gapHeight, radius * 0.55f) else 0f
                         } else {
                             pullF = 0f
                             overY = elasticClamp(dy, maxOverY)
                         }
                         lastPull = pullF
+
+                        // Subtle natural wooden bead rotation tied to lateral displacement (clamped ±11°)
+                        val tiltTarget = ((bowedX / maxBowX) * 10.5f).coerceIn(-11f, 11f)
 
                         if (!thresholdCrossed && pullF >= 0.48f) {
                             thresholdCrossed = true
@@ -774,11 +885,13 @@ private fun Tasbih3DElasticStrand(
                             pullProgress.snapTo(pullF)
                             stretchX.snapTo(bowedX)
                             stretchY.snapTo(overY)
+                            beadTiltDeg.snapTo(tiltTarget)
                         }
                     }
 
                     val velocityY = velocityTracker.calculateVelocity().y
-                    val shouldCommit = (count < target) && (
+                    val canCount = fixedTarget == null || count < fixedTarget
+                    val shouldCommit = canCount && (
                         !movedBeyondSlop || // quick tap smoothly pulls one bead down
                         lastPull >= 0.46f ||
                         (velocityY > 680f && lastPull > 0.16f)
@@ -787,38 +900,43 @@ private fun Tasbih3DElasticStrand(
                     if (shouldCommit) {
                         isAnimating = true
                         animatingCommit = true
-                        scope.launch {
-                            holdScale.animateTo(1f, tween(90))
-                        }
+                        scope.launch { holdScale.animateTo(1f, tween(90)) }
                         scope.launch {
                             stretchX.animateTo(
                                 0f,
-                                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                                spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
                             )
                         }
                         scope.launch {
                             stretchY.animateTo(
                                 0f,
-                                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+                            )
+                        }
+                        scope.launch {
+                            beadTiltDeg.animateTo(
+                                0f,
+                                spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMediumLow)
                             )
                         }
                         scope.launch {
                             pullProgress.animateTo(
                                 targetValue = 1f,
-                                animationSpec = tween(durationMillis = if (movedBeyondSlop) 95 else 165, easing = FastOutSlowInEasing)
+                                animationSpec = tween(
+                                    durationMillis = if (movedBeyondSlop) 95 else 160,
+                                    easing = FastOutSlowInEasing
+                                )
                             )
                             TasbihHaptics.clickBead(context, view, hapticsEnabled)
-                            // Lower stack catches the bead with a gentle recoil bump
                             stackRecoil.snapTo(1f)
                             launch {
                                 stackRecoil.animateTo(
                                     0f,
-                                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+                                    spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)
                                 )
                             }
                             onCountOne()
                             pullProgress.snapTo(0f)
-                            // Upper stack smoothly settles downward by one bead slot
                             advanceShift.snapTo(-1f)
                             advanceShift.animateTo(
                                 0f,
@@ -828,26 +946,30 @@ private fun Tasbih3DElasticStrand(
                             isAnimating = false
                         }
                     } else {
-                        // Elastic snap-back with lively damped cord sway
-                        scope.launch {
-                            holdScale.animateTo(1f, spring(stiffness = Spring.StiffnessMedium))
-                        }
+                        // Gentle gravity/elastic damping back to center with slight swing, zero exaggeration
+                        scope.launch { holdScale.animateTo(1f, spring(stiffness = Spring.StiffnessMedium)) }
                         scope.launch {
                             pullProgress.animateTo(
                                 0f,
-                                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+                                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
                             )
                         }
                         scope.launch {
                             stretchX.animateTo(
                                 0f,
-                                spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+                                spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMediumLow)
                             )
                         }
                         scope.launch {
                             stretchY.animateTo(
                                 0f,
-                                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+                                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                            )
+                        }
+                        scope.launch {
+                            beadTiltDeg.animateTo(
+                                0f,
+                                spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
                             )
                         }
                     }
@@ -859,9 +981,9 @@ private fun Tasbih3DElasticStrand(
             val h = size.height
             val centerX = w * 0.5f
 
-            val radius = min(w * 0.285f, h * 0.088f).coerceAtLeast(22f)
-            val spacing = radius * 2.04f
-            val gapHeight = max(radius * 2.35f, h * 0.22f)
+            val radius = min(w * 0.285f, h * 0.092f).coerceAtLeast(20f)
+            val spacing = radius * 2.06f
+            val gapHeight = max(radius * 2.25f, h * 0.21f)
 
             val upperRestY = h * 0.48f - gapHeight * 0.5f
             val lowerRestY = h * 0.48f + gapHeight * 0.5f
@@ -869,141 +991,192 @@ private fun Tasbih3DElasticStrand(
             val pull = pullProgress.value
             val bowX = stretchX.value
             val overY = stretchY.value
+            val userTilt = beadTiltDeg.value
             val recoil = stackRecoil.value
             val activeScale = holdScale.value
             val upperStep = advanceShift.value
 
-            // Subtle ambient studio glow behind the pull gap
+            val activeY = upperRestY + pull * (lowerRestY - upperRestY) + overY + upperStep * spacing
+            val activeX = stringCurveX(activeY, centerX, activeY, bowX, h)
+
+            // Subtle ambient studio warmth behind the pull gap
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
                         (if (wood == BeadWood.OLIVE) Color(0xFFD9AE6A) else Color(0xFFB47A46))
-                            .copy(alpha = if (isDark) 0.14f else 0.12f),
+                            .copy(alpha = if (isDark) 0.14f else 0.11f),
                         Color.Transparent
                     ),
-                    center = Offset(centerX + bowX * 0.22f, h * 0.48f),
-                    radius = max(w, h) * 0.42f
+                    center = Offset(activeX, h * 0.48f),
+                    radius = max(w, h) * 0.40f
                 ),
-                radius = max(w, h) * 0.42f,
-                center = Offset(centerX + bowX * 0.22f, h * 0.48f)
+                radius = max(w, h) * 0.40f,
+                center = Offset(activeX, h * 0.48f)
             )
 
-            // Active bead position (the bottom-most bead of the upper stack being pulled down)
-            val activeY = upperRestY + pull * (lowerRestY - upperRestY) + overY + upperStep * spacing
-            val activeX = centerX + bowX
+            // ------------------------------------------------------------------
+            // SHARP CONTINUOUS BRAIDED STRING (passes strictly through every bead)
+            // ------------------------------------------------------------------
+            val stretchFactor = (abs(bowX) + abs(overY)) / (radius * 3.8f)
+            val cordWidth = (radius * 0.145f * (1f - 0.12f * stretchFactor.coerceIn(0f, 1f))).coerceIn(4.8f, 8.8f)
 
-            // Compute cord tension factor (slightly thins the cord as it stretches taut)
-            val stretchAmount = (abs(bowX) + abs(overY)) / (radius * 3.5f)
-            val cordWidth = (radius * 0.14f * (1f - 0.18f * stretchAmount.coerceIn(0f, 1f))).coerceAtLeast(3.2f)
-
-            // Build smooth elastic Bezier cord path from top edge -> active bead -> bottom edge
-            val upperCtrlX = centerX + bowX * 0.46f
-            val upperCtrlY = activeY * 0.52f
-            val lowerCtrlX = centerX + bowX * 0.42f
-            val lowerCtrlY = activeY + (h - activeY) * 0.48f
-
+            val sampleCount = 72
+            val cordPoints = Array(sampleCount + 1) { i ->
+                val y = -radius + (h + radius * 2f) * (i.toFloat() / sampleCount)
+                val x = stringCurveX(y, centerX, activeY, bowX, h)
+                Offset(x, y)
+            }
             val cordPath = Path().apply {
-                moveTo(centerX, -radius)
-                quadraticBezierTo(upperCtrlX, upperCtrlY, activeX, activeY)
-                quadraticBezierTo(lowerCtrlX, lowerCtrlY, centerX, h + radius)
+                moveTo(cordPoints[0].x, cordPoints[0].y)
+                for (i in 1 until cordPoints.size) {
+                    lineTo(cordPoints[i].x, cordPoints[i].y)
+                }
+            }
+            val shadowPath = Path().apply {
+                moveTo(cordPoints[0].x + 1.8f, cordPoints[0].y)
+                for (i in 1 until cordPoints.size) {
+                    lineTo(cordPoints[i].x + 1.8f, cordPoints[i].y)
+                }
+            }
+            val litPath = Path().apply {
+                moveTo(cordPoints[0].x - cordWidth * 0.22f, cordPoints[0].y)
+                for (i in 1 until cordPoints.size) {
+                    lineTo(cordPoints[i].x - cordWidth * 0.22f, cordPoints[i].y)
+                }
             }
 
-            // Pass 1: Cord soft shadow
+            // Pass 1: Crisp directional drop shadow behind cord
             drawPath(
-                path = cordPath,
+                path = shadowPath,
                 color = cordShadow,
-                style = Stroke(width = cordWidth * 1.45f, cap = StrokeCap.Round)
+                style = Stroke(width = cordWidth * 1.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
-            // Pass 2: Braided hemp/twine base
+            // Pass 2: Dark outer outline for razor-sharp visual definition
             drawPath(
                 path = cordPath,
-                color = cordBaseColor,
-                style = Stroke(width = cordWidth, cap = StrokeCap.Round)
+                color = cordDarkEdge,
+                style = Stroke(width = cordWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
-            // Pass 3: Twisted diagonal braid highlights along the curved cord
-            val steps = 42
-            for (i in 0 until steps) {
-                val t = i.toFloat() / steps
-                val pt = sampleCordPoint(t, centerX, -radius, upperCtrlX, upperCtrlY, activeX, activeY, lowerCtrlX, lowerCtrlY, h + radius)
-                val next = sampleCordPoint((i + 0.55f) / steps, centerX, -radius, upperCtrlX, upperCtrlY, activeX, activeY, lowerCtrlX, lowerCtrlY, h + radius)
-                val alpha = if (i % 2 == 0) 0.58f else 0.16f
+            // Pass 3: Solid braided cord core
+            drawPath(
+                path = cordPath,
+                color = cordCoreColor,
+                style = Stroke(width = cordWidth * 0.72f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            // Pass 4: Cylindrical warm light strip on the key-lit side of the cord
+            drawPath(
+                path = litPath,
+                color = cordLitColor.copy(alpha = 0.70f),
+                style = Stroke(width = cordWidth * 0.28f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            // Pass 5: Crisp perpendicular twisted-braid notches aligned to exact tangent
+            val tickStepPx = max(5.5f, cordWidth * 1.08f)
+            var yWalk = -radius * 0.5f
+            var tickIdx = 0
+            while (yWalk < h + radius * 0.5f) {
+                val px = stringCurveX(yWalk, centerX, activeY, bowX, h)
+                val nx = stringCurveX(yWalk + 4f, centerX, activeY, bowX, h)
+                val dx = nx - px
+                val dy = 4f
+                val len = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                val tx = dx / len
+                val ty = dy / len
+                val perpX = -ty
+                val perpY = tx
+                val slant = if (tickIdx % 2 == 0) 0.34f else -0.34f
+                val halfSpan = cordWidth * 0.42f
                 drawLine(
-                    color = cordHighlight.copy(alpha = alpha),
-                    start = Offset(pt.x - cordWidth * 0.25f, pt.y),
-                    end = Offset(next.x + cordWidth * 0.25f, next.y),
-                    strokeWidth = cordWidth * 0.44f,
+                    color = if (tickIdx % 2 == 0) cordLitColor.copy(alpha = 0.85f) else cordDarkEdge.copy(alpha = 0.65f),
+                    start = Offset(px - perpX * halfSpan + tx * halfSpan * slant, yWalk - perpY * halfSpan + ty * halfSpan * slant),
+                    end = Offset(px + perpX * halfSpan - tx * halfSpan * slant, yWalk + perpY * halfSpan - ty * halfSpan * slant),
+                    strokeWidth = max(1.1f, cordWidth * 0.18f),
                     cap = StrokeCap.Round
                 )
+                yWalk += tickStepPx
+                tickIdx++
             }
 
-            // Draw upper waiting stack (3 beads above the active bead)
+            // ------------------------------------------------------------------
+            // UPPER WAITING STACK (strictly centered on stringCurveX)
+            // ------------------------------------------------------------------
             for (slot in 4 downTo 1) {
                 val baseY = upperRestY - slot * spacing + upperStep * spacing
                 if (baseY < -radius * 1.6f) continue
                 val chainFactor = exp(-slot * 0.72f)
-                val beadX = centerX + bowX * chainFactor
-                val pullFollow = (if (overY < 0f) overY * chainFactor * 0.72f else pull * spacing * 0.14f * chainFactor)
+                val pullFollow = if (overY < 0f) overY * chainFactor * 0.65f else pull * spacing * 0.13f * chainFactor
                 val beadY = baseY + pullFollow
-                val distFade = (1f - ((slot - 1) * 0.16f)).coerceIn(0.45f, 1f)
-                val perspectiveScale = (1f - slot * 0.032f).coerceIn(0.84f, 1f)
+                val beadX = stringCurveX(beadY, centerX, activeY, bowX, h)
+                val beadAngle = stringTangentAngleDeg(beadY, centerX, activeY, bowX, h) * 0.85f
+                val distFade = (1f - ((slot - 1) * 0.14f)).coerceIn(0.48f, 1f)
+                val perspectiveScale = (1f - slot * 0.028f).coerceIn(0.85f, 1f)
                 val bitmapIndex = Math.floorMod(count + slot, beadBitmaps.size)
 
-                draw3DBead(
+                drawThreaded3DBead(
                     bitmap = beadBitmaps[bitmapIndex],
                     center = Offset(beadX, beadY),
                     radius = radius * perspectiveScale,
                     alpha = distFade,
+                    rotationDeg = beadAngle,
                     shadowColor = cordShadow,
-                    glintShift = Offset(-bowX * 0.04f, -overY * 0.04f),
+                    cordWidth = cordWidth,
+                    glintShift = Offset(-bowX * 0.03f, -overY * 0.03f),
                     isActive = false
                 )
             }
 
-            // Draw lower pulled stack (4 beads below the gap)
+            // ------------------------------------------------------------------
+            // LOWER PULLED STACK (strictly centered on stringCurveX)
+            // ------------------------------------------------------------------
             for (slot in 0..3) {
                 val baseY = lowerRestY + slot * spacing
                 if (baseY > h + radius * 1.6f) continue
-                val chainFactor = exp(-(slot + 1) * 0.85f)
-                val beadX = centerX + bowX * chainFactor * 0.48f
-                val recoilOffset = recoil * radius * 0.22f * exp(-slot * 0.65f)
-                val overFollow = if (overY > 0f) overY * exp(-slot * 0.75f) * 0.55f else 0f
+                val recoilOffset = recoil * radius * 0.20f * exp(-slot * 0.68f)
+                val overFollow = if (overY > 0f) overY * exp(-slot * 0.78f) * 0.50f else 0f
                 val beadY = baseY + recoilOffset + overFollow
-                val distFade = (1f - (slot * 0.15f)).coerceIn(0.45f, 1f)
-                val perspectiveScale = (1f - slot * 0.028f).coerceIn(0.84f, 1f)
+                val beadX = stringCurveX(beadY, centerX, activeY, bowX, h)
+                val beadAngle = stringTangentAngleDeg(beadY, centerX, activeY, bowX, h) * 0.75f
+                val distFade = (1f - (slot * 0.14f)).coerceIn(0.48f, 1f)
+                val perspectiveScale = (1f - slot * 0.025f).coerceIn(0.85f, 1f)
                 val bitmapIndex = Math.floorMod(count - 1 - slot, beadBitmaps.size)
 
-                draw3DBead(
+                drawThreaded3DBead(
                     bitmap = beadBitmaps[bitmapIndex],
                     center = Offset(beadX, beadY),
                     radius = radius * perspectiveScale,
                     alpha = distFade,
+                    rotationDeg = beadAngle,
                     shadowColor = cordShadow,
+                    cordWidth = cordWidth,
                     glintShift = Offset.Zero,
                     isActive = false
                 )
             }
 
-            // Draw active grabbed/pulling bead on top for crisp overlap & depth
+            // ------------------------------------------------------------------
+            // ACTIVE THREADED BEAD (smooth 2D elastic swing + subtle rotation)
+            // ------------------------------------------------------------------
             val activeBitmapIndex = Math.floorMod(count, beadBitmaps.size)
-            draw3DBead(
+            drawThreaded3DBead(
                 bitmap = beadBitmaps[activeBitmapIndex],
                 center = Offset(activeX, activeY),
-                radius = radius * activeScale * (1.03f + pull * 0.03f),
+                radius = radius * activeScale * (1.03f + pull * 0.025f),
                 alpha = 1f,
+                rotationDeg = userTilt,
                 shadowColor = cordShadow,
-                glintShift = Offset(-bowX * 0.08f, -overY * 0.06f),
+                cordWidth = cordWidth,
+                glintShift = Offset(-bowX * 0.08f, -overY * 0.05f),
                 isActive = true
             )
 
-            // Top & bottom atmospheric depth fades matching current theme surface
-            val vignetteHeight = h * 0.15f
+            // Soft top/bottom atmospheric depth fade matching active theme surface
+            val vignetteHeight = h * 0.14f
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(surfaceColor, surfaceColor.copy(alpha = 0f)),
                     startY = 0f,
                     endY = vignetteHeight
                 ),
-                size = androidx.compose.ui.geometry.Size(w, vignetteHeight)
+                size = Size(w, vignetteHeight)
             )
             drawRect(
                 brush = Brush.verticalGradient(
@@ -1012,88 +1185,77 @@ private fun Tasbih3DElasticStrand(
                     endY = h
                 ),
                 topLeft = Offset(0f, h - vignetteHeight),
-                size = androidx.compose.ui.geometry.Size(w, vignetteHeight)
+                size = Size(w, vignetteHeight)
             )
         }
     }
 }
 
-private fun sampleCordPoint(
-    t: Float,
-    topX: Float,
-    topY: Float,
-    uCtrlX: Float,
-    uCtrlY: Float,
-    midX: Float,
-    midY: Float,
-    lCtrlX: Float,
-    lCtrlY: Float,
-    botY: Float
-): Offset {
-    return if (t <= 0.5f) {
-        val u = t * 2f
-        val inv = 1f - u
-        Offset(
-            x = inv * inv * topX + 2f * inv * u * uCtrlX + u * u * midX,
-            y = inv * inv * topY + 2f * inv * u * uCtrlY + u * u * midY
-        )
-    } else {
-        val u = (t - 0.5f) * 2f
-        val inv = 1f - u
-        Offset(
-            x = inv * inv * midX + 2f * inv * u * lCtrlX + u * u * topX,
-            y = inv * inv * midY + 2f * inv * u * lCtrlY + u * u * botY
-        )
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.draw3DBead(
+private fun DrawScope.drawThreaded3DBead(
     bitmap: ImageBitmap,
     center: Offset,
     radius: Float,
     alpha: Float,
+    rotationDeg: Float,
     shadowColor: Color,
+    cordWidth: Float,
     glintShift: Offset,
     isActive: Boolean
 ) {
-    // Contact / ambient drop shadow behind sphere
+    // Contact shadow behind sphere
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                shadowColor.copy(alpha = (if (isActive) 0.52f else 0.36f) * alpha),
+                shadowColor.copy(alpha = (if (isActive) 0.50f else 0.34f) * alpha),
                 Color.Transparent
             ),
-            center = Offset(center.x + radius * 0.12f, center.y + radius * 0.24f),
-            radius = radius * (if (isActive) 1.28f else 1.15f)
+            center = Offset(center.x + radius * 0.12f, center.y + radius * 0.22f),
+            radius = radius * (if (isActive) 1.24f else 1.12f)
         ),
-        radius = radius * (if (isActive) 1.28f else 1.15f),
-        center = Offset(center.x + radius * 0.12f, center.y + radius * 0.24f)
+        radius = radius * (if (isActive) 1.24f else 1.12f),
+        center = Offset(center.x + radius * 0.12f, center.y + radius * 0.22f)
     )
 
-    val diameter = (radius * 2f).roundToInt().coerceAtLeast(1)
-    drawImage(
-        image = bitmap,
-        dstOffset = IntOffset(
-            (center.x - radius).roundToInt(),
-            (center.y - radius).roundToInt()
-        ),
-        dstSize = IntSize(diameter, diameter),
-        alpha = alpha
-    )
+    rotate(degrees = rotationDeg, pivot = center) {
+        val diameter = (radius * 2f).roundToInt().coerceAtLeast(1)
+        drawImage(
+            image = bitmap,
+            dstOffset = IntOffset(
+                (center.x - radius).roundToInt(),
+                (center.y - radius).roundToInt()
+            ),
+            dstSize = IntSize(diameter, diameter),
+            alpha = alpha
+        )
 
-    // Dynamic glossy studio specular glint moving subtly with 3D displacement
+        // Subtle crisp top & bottom threaded-hole shadows showing the cord passes through the center
+        val holeRx = (cordWidth * 0.72f).coerceAtLeast(3.2f)
+        val holeColor = Color(0xFF120803).copy(alpha = 0.72f * alpha)
+        drawOval(
+            color = holeColor,
+            topLeft = Offset(center.x - holeRx, center.y - radius * 0.99f),
+            size = Size(holeRx * 2f, max(3.2f, radius * 0.14f))
+        )
+        drawOval(
+            color = holeColor,
+            topLeft = Offset(center.x - holeRx, center.y + radius * 0.86f),
+            size = Size(holeRx * 2f, max(3.2f, radius * 0.14f))
+        )
+    }
+
+    // Dynamic glossy studio specular glint moving opposite displacement
     if (isActive) {
         val glintCenter = Offset(
-            center.x - radius * 0.33f + glintShift.x.coerceIn(-radius * 0.2f, radius * 0.2f),
-            center.y - radius * 0.38f + glintShift.y.coerceIn(-radius * 0.18f, radius * 0.18f)
+            center.x - radius * 0.32f + glintShift.x.coerceIn(-radius * 0.18f, radius * 0.18f),
+            center.y - radius * 0.37f + glintShift.y.coerceIn(-radius * 0.16f, radius * 0.16f)
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.42f * alpha), Color.Transparent),
+                colors = listOf(Color.White.copy(alpha = 0.40f * alpha), Color.Transparent),
                 center = glintCenter,
-                radius = radius * 0.38f
+                radius = radius * 0.36f
             ),
-            radius = radius * 0.38f,
+            radius = radius * 0.36f,
             center = glintCenter
         )
     }
