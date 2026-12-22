@@ -149,6 +149,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var readerStart by rememberSaveable { mutableIntStateOf(0) }
     var readerEnd by rememberSaveable { mutableIntStateOf(6235) }
     val readerPrefs = remember { context.getSharedPreferences("quran_reader", Context.MODE_PRIVATE) }
+    val surahProgress = remember { mutableStateMapOf<Int, Int>().apply {
+        (1..114).forEach { number -> put(number, readerPrefs.getInt("surah_progress_$number", 0)) }
+    } }
     var readingTheme by rememberSaveable { mutableStateOf(readerPrefs.getString("theme", "Paper") ?: "Paper") }
     var quranScript by rememberSaveable { mutableStateOf(readerPrefs.getString("script", "IndoPak") ?: "IndoPak") }
     var arabicFont by rememberSaveable { mutableStateOf((readerPrefs.getString("font", "Amiri") ?: "Amiri").let { if (it == "Naskh") "Amiri" else it }) }
@@ -211,7 +214,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     }
 
     when (page) {
-        "surahs" -> SurahIndexScreen(modifier, data.surahs, mode, onBack = { page = "home" }, onSelect = { openSurah(it, null) })
+        "surahs" -> SurahIndexScreen(modifier, data.surahs, mode, surahProgress, onBack = { page = "home" }, onSelect = { openSurah(it, null) })
         "juz" -> JuzIndexScreen(modifier, onBack = { page = "home" }, onSelect = openJuz)
         "reader" -> {
             val endExclusive = (readerEnd + 1).coerceIn((readerStart + 1).coerceAtMost(data.verses.size), data.verses.size)
@@ -225,6 +228,20 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 arabicSize, wordSpacing, lineSpacing,
                 onSettings = { showReaderSettings = true }, onBack = { page = "home" },
                 navigationSurah = navigationSurah,
+                progressAyah = navigationSurah?.let { surahProgress[it.index] ?: 0 } ?: 0,
+                onProgress = { surahNumber, ayah ->
+                    val previous = surahProgress[surahNumber] ?: 0
+                    if (ayah > previous) {
+                        surahProgress[surahNumber] = ayah
+                        readerPrefs.edit().putInt("surah_progress_$surahNumber", ayah).apply()
+                    }
+                },
+                onResetProgress = {
+                    navigationSurah?.let { surah ->
+                        surahProgress[surah.index] = 0
+                        readerPrefs.edit().putInt("surah_progress_${surah.index}", 0).apply()
+                    }
+                },
                 onPreviousSurah = { number -> if (number >= 1) openSurah(number, null) },
                 onNextSurah = { number -> if (number <= 114) openSurah(number, null) }
             )
@@ -330,7 +347,7 @@ private fun BrowseQuranCard(title: String, subtitle: String, modifier: Modifier,
 }
 
 @Composable
-private fun SurahIndexScreen(modifier: Modifier, surahs: List<QuranSurah>, mode: String, onBack: () -> Unit, onSelect: (Int) -> Unit) {
+private fun SurahIndexScreen(modifier: Modifier, surahs: List<QuranSurah>, mode: String, progress: Map<Int, Int>, onBack: () -> Unit, onSelect: (Int) -> Unit) {
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
@@ -351,6 +368,13 @@ private fun SurahIndexScreen(modifier: Modifier, surahs: List<QuranSurah>, mode:
                         Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(surah.transliteration, fontWeight = FontWeight.SemiBold)
                             Text("${surah.englishName} · ${surah.verses} Ayahs · ${surah.revelation}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val readAyah = (progress[surah.index] ?: 0).coerceIn(0, surah.verses)
+                            if (readAyah > 0) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LinearProgressIndicator(progress = { readAyah.toFloat() / surah.verses.coerceAtLeast(1) }, modifier = Modifier.weight(1f).height(4.dp))
+                                    Text("${(readAyah * 100 / surah.verses)}%", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
                         }
                         Text(surah.arabicName, fontSize = 25.sp, color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily(Font(R.font.amiri_regular)), fontWeight = FontWeight.Medium)
                     }
@@ -455,7 +479,9 @@ private fun QuranReaderScreen(
     surahs: List<QuranSurah>, readingTheme: String, quranScript: String, arabicFont: String, arabicSize: Float,
     wordSpacing: Float, lineSpacing: Float,
     onSettings: () -> Unit, onBack: () -> Unit,
-    navigationSurah: QuranSurah?, onPreviousSurah: (Int) -> Unit, onNextSurah: (Int) -> Unit
+    navigationSurah: QuranSurah?, progressAyah: Int,
+    onProgress: (Int, Int) -> Unit, onResetProgress: () -> Unit,
+    onPreviousSurah: (Int) -> Unit, onNextSurah: (Int) -> Unit
 ) {
     val palette = when (readingTheme) {
         "Night" -> Triple(Color(0xFF101412), Color(0xFFE7E9E5), Color(0xFFB8D2C2))
@@ -479,12 +505,30 @@ private fun QuranReaderScreen(
     }
     val listState = rememberLazyListState()
     var isNavigating by remember { mutableStateOf(false) }
+    var showResetProgressDialog by remember { mutableStateOf(false) }
+    var resetProgressSignal by remember { mutableIntStateOf(0) }
     LaunchedEffect(title, verses.firstOrNull()?.surah, verses.firstOrNull()?.ayah) {
         isNavigating = true
         listState.scrollToItem(0)
         withFrameNanos { }
         withFrameNanos { }
         isNavigating = false
+    }
+    LaunchedEffect(navigationSurah?.index, groups) {
+        val surah = navigationSurah ?: return@LaunchedEffect
+        snapshotFlow {
+            if (listState.isScrollInProgress) {
+                listState.layoutInfo.visibleItemsInfo.lastOrNull { it.index in groups.indices }?.index ?: -1
+            } else -1
+        }.collect { chunkIndex ->
+            if (chunkIndex >= 0) {
+                val lastVisibleAyah = groups[chunkIndex].ayahs.last().ayah
+                onProgress(surah.index, lastVisibleAyah)
+            }
+        }
+    }
+    LaunchedEffect(resetProgressSignal) {
+        if (resetProgressSignal > 0) listState.scrollToItem(0)
     }
     Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -494,6 +538,30 @@ private fun QuranReaderScreen(
                 Text("$mode Quran · Arabic only", fontSize = 11.sp, color = palette.second.copy(alpha = .68f))
             }
             IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, contentDescription = "Reading settings", tint = palette.third) }
+        }
+        if (navigationSurah != null) {
+            val completedAyah = progressAyah.coerceIn(0, navigationSurah.verses)
+            val progressFraction = completedAyah.toFloat() / navigationSurah.verses.coerceAtLeast(1)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Surah progress", color = palette.second.copy(alpha = .75f), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Text("${(progressFraction * 100).toInt()}%", color = palette.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    TextButton(
+                        onClick = { showResetProgressDialog = true },
+                        enabled = completedAyah > 0,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) { Text("Reset", fontSize = 11.sp, color = palette.third) }
+                }
+                LinearProgressIndicator(
+                    progress = { progressFraction },
+                    modifier = Modifier.fillMaxWidth().height(5.dp),
+                    color = palette.third,
+                    trackColor = palette.third.copy(alpha = .18f)
+                )
+            }
         }
         LazyColumn(
             state = listState,
@@ -622,6 +690,23 @@ private fun QuranReaderScreen(
                 }
             }
         }
+    }
+    if (showResetProgressDialog && navigationSurah != null) {
+        AlertDialog(
+            onDismissRequest = { showResetProgressDialog = false },
+            title = { Text("Reset ${navigationSurah.transliteration} progress?") },
+            text = { Text("This will clear the saved reading progress for this Surah only. Other Surahs will not be affected.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onResetProgress()
+                    showResetProgressDialog = false
+                    resetProgressSignal++
+                }) { Text("Reset progress") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetProgressDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
