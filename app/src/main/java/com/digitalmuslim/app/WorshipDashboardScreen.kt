@@ -98,7 +98,7 @@ internal fun WorshipDashboardScreen(
     ) {
         item(key = "header") {
             DmScreenHeader(
-                title = tx("Worship", "ইবাদত"),
+                title = tx("Ibadat", "ইবাদত"),
                 subtitle = tx("Daily prayers, tracking, and remembrance", "দৈনন্দিন নামাজ, হিসাব ও যিকির")
             )
         }

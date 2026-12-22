@@ -318,7 +318,7 @@ private fun DigitalMuslimApp() {
                         NavigationBar(containerColor = DmColors.surface, tonalElevation = 0.dp) {
                             val tabs = listOf(
                                 Triple("Home", Icons.Outlined.Home, tx("Home", "হোম")),
-                                Triple("Worship", Icons.Outlined.AccountBalance, tx("Worship", "ইবাদত")),
+                                Triple("Worship", Icons.Outlined.AccountBalance, tx("Ibadat", "ইবাদত")),
                                 Triple("Quran", Icons.Outlined.MenuBook, tx("Quran", "কুরআন")),
                                 Triple("Tools", Icons.Outlined.GridView, tx("Tools", "টুলস")),
                                 Triple("Support", Icons.Outlined.FavoriteBorder, tx("Support", "সহায়তা"))
@@ -648,7 +648,12 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = null, tint = Color(0xFF25D366), modifier = Modifier.size(20.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_whatsapp),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                         Text(tx("WhatsApp", "হোয়াটসঅ্যাপ"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
