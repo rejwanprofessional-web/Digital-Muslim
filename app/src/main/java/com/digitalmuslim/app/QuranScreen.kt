@@ -462,7 +462,7 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    Column(modifier.fillMaxSize().background(palette.first)) {
+    val markerSize = with(LocalDensity.current) { (arabicSize * 1.08f).sp.toDp() }\n    val wordGap = with(LocalDensity.current) { (arabicSize * (0.10f + wordSpacing * 0.10f)).sp.toDp() }\n    val lineGap = with(LocalDensity.current) { (arabicSize * (lineSpacing - 1f)).sp.toDp() }\n    Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = palette.second) }
             Column(Modifier.weight(1f)) {
@@ -494,8 +494,8 @@ private fun QuranReaderScreen(
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy((arabicSize * (0.10f + wordSpacing * 0.10f)).sp),
-                                verticalArrangement = Arrangement.spacedBy((arabicSize * (lineSpacing - 1f)).sp),
+                                horizontalArrangement = Arrangement.spacedBy(wordGap),
+                                verticalArrangement = Arrangement.spacedBy(lineGap),
                                 itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 ayahs.forEach { verse ->
@@ -515,7 +515,7 @@ private fun QuranReaderScreen(
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .size((arabicSize * 1.08f).sp)
+                                            .size(markerSize)
                                             .border(BorderStroke(1.1.dp, palette.third), CircleShape)
                                             .padding(2.dp)
                                             .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
