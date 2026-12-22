@@ -459,6 +459,7 @@ private fun QuranReaderScreen(
                         textAlign = TextAlign.Center,
                         maxLines = 1
                     )
+                    }
                 }
             }
         }
