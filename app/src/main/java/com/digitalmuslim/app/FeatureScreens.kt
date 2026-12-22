@@ -1,6 +1,13 @@
 package com.digitalmuslim.app
 
 import android.content.Context
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -74,6 +81,132 @@ internal object DmLocationManager {
 }
 
 @Composable
+private fun SharedLocationControls() {
+    val context = LocalContext.current
+    val bn = LocalDmLanguage.current == "bn"
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var matches by remember { mutableStateOf(emptyList<Pair<String, DmLocation>>()) }
+
+    fun applyGpsLocation() {
+        try {
+            val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            val providers = manager.getProviders(true)
+            val last = providers.mapNotNull { provider ->
+                try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
+            }.maxByOrNull { it.time }
+            if (last != null) {
+                DmLocationManager.update(context, last.latitude, last.longitude)
+                message = tx("Current location updated.", "বর্তমান অবস্থান আপডেট হয়েছে।")
+                return
+            }
+            message = tx("Getting your location…", "আপনার অবস্থান খোঁজা হচ্ছে…")
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    DmLocationManager.update(context, location.latitude, location.longitude)
+                    message = tx("Current location updated.", "বর্তমান অবস্থান আপডেট হয়েছে।")
+                    try { manager.removeUpdates(this) } catch (_: SecurityException) { }
+                }
+                @Deprecated("Deprecated by Android")
+                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }
+            val provider = providers.firstOrNull { it == LocationManager.GPS_PROVIDER }
+                ?: providers.firstOrNull() ?: throw IllegalStateException("Location is turned off")
+            manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+        } catch (e: Exception) {
+            message = tx("Could not get location. Turn on Location or search manually.", "অবস্থান পাওয়া যায়নি। Location চালু করুন অথবা নিজে জায়গার নাম লিখে খুঁজুন।")
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) applyGpsLocation()
+        else message = tx("Location permission denied. Use manual search instead.", "লোকেশন অনুমতি দেওয়া হয়নি। নিজে জায়গার নাম লিখে খুঁজুন।")
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = {
+                val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (fine || coarse) applyGpsLocation()
+                else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }) {
+                Icon(Icons.Default.MyLocation, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(tx("Current location", "বর্তমান লোকেশন"))
+            }
+            OutlinedButton(onClick = { searchOpen = true; message = ""; matches = emptyList() }) {
+                Icon(Icons.Default.Search, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(tx("Search place", "জায়গা খুঁজুন"))
+            }
+        }
+        if (message.isNotBlank()) Text(message, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+    }
+
+    if (searchOpen) {
+        AlertDialog(
+            onDismissRequest = { searchOpen = false },
+            title = { Text(tx("Choose a location", "অবস্থান নির্বাচন করুন")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text(tx("City, town or area", "শহর, থানা বা এলাকার নাম")) },
+                        singleLine = true
+                    )
+                    Button(onClick = {
+                        if (query.isBlank()) return@Button
+                        searching = true
+                        matches = emptyList()
+                        message = ""
+                        Thread {
+                            val found = try {
+                                val geocoder = Geocoder(context, Locale.getDefault())
+                                @Suppress("DEPRECATION")
+                                geocoder.getFromLocationName(query.trim(), 6)?.mapNotNull { address ->
+                                    val lat = address.latitude
+                                    val lon = address.longitude
+                                    val name = listOfNotNull(address.locality, address.subAdminArea, address.adminArea, address.countryName)
+                                        .distinct().joinToString(", ").ifBlank { address.getAddressLine(0) ?: query.trim() }
+                                    name to DmLocation(lat, lon)
+                                } ?: emptyList()
+                            } catch (_: Exception) { emptyList() }
+                            Handler(Looper.getMainLooper()).post {
+                                matches = found
+                                searching = false
+                                if (found.isEmpty()) message = tx("No results. Check spelling or try a nearby city.", "কোনও ফল পাওয়া যায়নি। বানান ঠিক করে বা কাছের শহরের নাম দিয়ে চেষ্টা করুন।")
+                            }
+                        }.start()
+                    }, enabled = !searching && query.isNotBlank()) {
+                        Text(if (searching) tx("Searching…", "খোঁজা হচ্ছে…") else tx("Search", "খুঁজুন"))
+                    }
+                    matches.forEach { (name, location) ->
+                        TextButton(onClick = {
+                            DmLocationManager.update(context, location.latitude, location.longitude)
+                            searchOpen = false
+                            message = tx("Location selected: $name", "অবস্থান নির্বাচন: $name")
+                        }) {
+                            Column(horizontalAlignment = Alignment.Start) {
+                                Text(name)
+                                Text("%.4f, %.4f".format(Locale.US, location.latitude, location.longitude), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (message.isNotBlank()) Text(message, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { searchOpen = false }) { Text(tx("Close", "বন্ধ করুন")) } }
+        )
+    }
+}
+
+@Composable
 fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE) }
@@ -110,6 +243,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tx("Prayer Times", "নামাজের সময়"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        SharedLocationControls()
         Card {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 adjustedTimes.forEach { (name, value) ->
@@ -347,9 +481,11 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
             }
         }.start()
     }
+    LaunchedEffect(lat, lon) { load() }
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(tx("Weather", "আবহাওয়া"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(tx("Open-Meteo live weather for the saved coordinates. Internet is required; no API key is embedded.", "সংরক্ষিত অবস্থানের জন্য Open-Meteo থেকে আবহাওয়ার তথ্য। ইন্টারনেট প্রয়োজন; অ্যাপে কোনও API key রাখা নেই।"))
+        SharedLocationControls()
         Card {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tx(result, result.replace("Temperature:", "তাপমাত্রা:").replace("Feels like:", "অনুভূত তাপমাত্রা:").replace("Humidity:", "আর্দ্রতা:").replace("Wind:", "বাতাসের গতি:").replace("Condition code:", "আবহাওয়ার কোড:").replace("Precipitation:", "বৃষ্টিপাত:").replace("Weather could not be loaded. Check your internet connection and try again.", "আবহাওয়ার তথ্য পাওয়া যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।").replace("Network error", "নেটওয়ার্ক সমস্যা")), fontSize = 17.sp, lineHeight = 26.sp)
