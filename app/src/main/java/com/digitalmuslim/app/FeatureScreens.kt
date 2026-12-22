@@ -507,7 +507,7 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
     val weatherIcon = when {
         weatherCode in 95..99 -> Icons.Default.Thunderstorm
         weatherCode in 51..82 -> Icons.Default.Cloud
-        weatherCode in 45..48 -> Icons.Default.Foggy
+        weatherCode in 45..48 -> Icons.Default.CloudQueue
         weatherCode in 1..3 -> Icons.Default.CloudQueue
         !isDay -> Icons.Default.NightsStay
         else -> Icons.Default.WbSunny
@@ -522,8 +522,8 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
     )
 
     @Composable
-    fun MetricCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String) {
-        Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+    fun MetricCard(cardModifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String) {
+        Card(modifier = cardModifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
                 Text(title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -567,12 +567,12 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
         }
         Text(tx("Today's details", "আজকের আবহাওয়ার তথ্য"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard(Icons.Default.WaterDrop, tx("Humidity", "আর্দ্রতা"), humidity?.let { "$it%" } ?: "—")
-            MetricCard(Icons.Default.Air, tx("Wind", "বাতাসের গতি"), wind?.let { "%.1f km/h".format(Locale.US, it) } ?: "—")
+            MetricCard(Modifier.weight(1f), Icons.Default.WaterDrop, tx("Humidity", "আর্দ্রতা"), humidity?.let { "$it%" } ?: "—")
+            MetricCard(Modifier.weight(1f), Icons.Default.Air, tx("Wind", "বাতাসের গতি"), wind?.let { "%.1f km/h".format(Locale.US, it) } ?: "—")
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard(Icons.Default.Thermostat, tx("Feels like", "অনুভূত তাপমাত্রা"), feelsLike?.let { "%.1f°C".format(Locale.US, it) } ?: "—")
-            MetricCard(Icons.Default.Opacity, tx("Precipitation", "বৃষ্টিপাত"), precipitation?.let { "%.1f mm".format(Locale.US, it) } ?: "—")
+            MetricCard(Modifier.weight(1f), Icons.Default.Thermostat, tx("Feels like", "অনুভূত তাপমাত্রা"), feelsLike?.let { "%.1f°C".format(Locale.US, it) } ?: "—")
+            MetricCard(Modifier.weight(1f), Icons.Default.Opacity, tx("Precipitation", "বৃষ্টিপাত"), precipitation?.let { "%.1f mm".format(Locale.US, it) } ?: "—")
         }
         if (stamp.isNotBlank()) Text(tx("Updated", "সর্বশেষ আপডেট") + ": $stamp", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
