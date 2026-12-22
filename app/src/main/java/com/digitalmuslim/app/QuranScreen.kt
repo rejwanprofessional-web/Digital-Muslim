@@ -503,7 +503,7 @@ private fun QuranReaderScreen(
                 val surahNumber = chunk.surah
                 val ayahs = chunk.ayahs
                 val surah = surahByIndex[surahNumber]
-                val continuousText = remember(ayahs, quranScript) {
+                val continuousText = remember(ayahs, quranScript, arabicSize, palette.third) {
                     buildAnnotatedString {
                         ayahs.forEach { verse ->
                             val text = if (quranScript == "IndoPak") verse.indopakText
