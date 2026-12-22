@@ -915,7 +915,7 @@ internal data class DhikrLibraryItem(
 internal val dhikrLibrary = listOf(
     DhikrLibraryItem(
         id = "tasbih_fatimah",
-        arabic = "سُبْحَانَ اللَّهِ × ৩৩\nالْحَمْدُ لِلَّهِ × ৩৩\nاللَّهُ أَكْبَرُ × ৩৪",
+        arabic = "سُبْحَانَ اللَّهِ\nالْحَمْدُ لِلَّهِ\nاللَّهُ أَكْبَرُ",
         benefitBn = "(আল্লাহর পবিত্রতা, প্রশংসা ও বড়ত্ব ঘোষণা করার অত্যন্ত ফজিলতপূর্ণ আমল। রাসূলুল্লাহ ﷺ এটি ঘুমানোর আগে পড়তে শিক্ষা দিয়েছেন।)",
         benefitEn = "(A highly virtuous practice declaring Allah's purity, praise, and greatness. The Messenger of Allah ﷺ taught reciting it before sleeping.)",
         target = 100,
