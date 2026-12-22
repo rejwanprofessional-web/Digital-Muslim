@@ -461,15 +461,16 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    // Keep the circle smaller than its reserved inline slot. Explicit hair spaces
-    // on both sides protect Arabic glyphs and diacritics from touching the medallion.
-    val markerDiameter = with(LocalDensity.current) { (arabicSize * .96f).sp.toDp() }
+    // Reserve a deliberately wider and taller inline slot around each marker.
+    // The extra slot area, rather than invisible Unicode spacing, keeps Arabic
+    // glyphs and their diacritics clear of the circular marker in RTL layout.
+    val markerDiameter = with(LocalDensity.current) { (arabicSize * 1.05f).sp.toDp() }
     val ayahInlineContent = remember(verses, palette.third, markerDiameter) {
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    width = 1.30.em,
-                    height = 1.30.em,
+                    width = 1.65.em,
+                    height = 1.55.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
@@ -533,10 +534,8 @@ private fun QuranReaderScreen(
                                     text.replace(" ", " ".repeat(1 + wordSpacing.toInt()))
                                 } else text
                                 append(spacedText)
-                                // Hair spaces plus the wider inline slot prevent marker/text collision.
-                                append("\u200A")
+                                // The inline placeholder itself provides the full clearance.
                                 appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
-                                append("\u200A")
                             }
                         }
                         Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
