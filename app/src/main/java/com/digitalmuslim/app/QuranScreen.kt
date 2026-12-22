@@ -51,6 +51,7 @@ import org.xmlpull.v1.XmlPullParser
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.withFrameNanos
 
 private const val QURAN_BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
 private const val INDOPAK_BASMALA = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ"
@@ -58,6 +59,7 @@ private data class QuranVerse(val surah: Int, val ayah: Int, val text: String, v
 private data class QuranSurah(val index: Int, val arabicName: String, val transliteration: String, val englishName: String, val verses: Int, val revelation: String, val start: Int)
 private data class QuranJuz(val index: Int, val surah: Int, val ayah: Int)
 private data class QuranData(val verses: List<QuranVerse>, val surahs: List<QuranSurah>, val juz: List<QuranJuz>)
+private data class QuranReaderChunk(val surah: Int, val ayahs: List<QuranVerse>, val showHeader: Boolean)
 
 private fun loadIndopakText(context: Context): Map<String, String> {
     val json = context.assets.open("quran-indopak.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -468,12 +470,17 @@ private fun QuranReaderScreen(
         else -> FontFamily(Font(R.font.amiri_regular))
     }
     val surahByIndex = remember(surahs) { surahs.associateBy { it.index } }
-    val ayahInlineContent = remember(verses, palette.third, arabicSize) {
-        verses.associate { verse ->
+    val groups = remember(verses) {
+        verses.groupBy { it.surah }.flatMap { (surahNumber, surahAyahs) ->
+            surahAyahs.chunked(12).mapIndexed { index, chunk -> QuranReaderChunk(surahNumber, chunk, index == 0) }
+        }
+    }
+    val ayahInlineContent = remember(groups, palette.third, arabicSize) {
+        groups.flatMap { it.ayahs }.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    width = 1.68.em,
-                    height = 1.68.em,
+                    width = 2.05.em,
+                    height = 2.05.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
@@ -499,10 +506,14 @@ private fun QuranReaderScreen(
             }
         }
     }
-    val groups = remember(verses) { verses.groupBy { it.surah }.toList() }
     val listState = rememberLazyListState()
+    var isNavigating by remember { mutableStateOf(false) }
     LaunchedEffect(title, verses.firstOrNull()?.surah, verses.firstOrNull()?.ayah) {
+        isNavigating = true
         listState.scrollToItem(0)
+        withFrameNanos { }
+        withFrameNanos { }
+        isNavigating = false
     }
     Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -521,9 +532,11 @@ private fun QuranReaderScreen(
         ) {
             items(
                 items = groups,
-                key = { "surah_${it.first}" },
-                contentType = { "surah_content" }
-            ) { (surahNumber, ayahs) ->
+                key = { "surah_${it.surah}_ayah_${it.ayahs.first().ayah}" },
+                contentType = { "surah_text_chunk" }
+            ) { chunk ->
+                val surahNumber = chunk.surah
+                val ayahs = chunk.ayahs
                 val surah = surahByIndex[surahNumber]
                 val continuousText = remember(ayahs, quranScript) {
                     buildAnnotatedString {
@@ -540,16 +553,16 @@ private fun QuranReaderScreen(
                 }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (surah != null) {
-                        if (groups.firstOrNull()?.first != surahNumber) Spacer(Modifier.height(10.dp))
-                        Text(
+                        if (chunk.showHeader && groups.firstOrNull()?.surah != surahNumber) Spacer(Modifier.height(10.dp))
+                        if (chunk.showHeader) Text(
                             surah.arabicName,
                             color = palette.third,
                             fontSize = 27.sp,
                             fontFamily = FontFamily(Font(R.font.amiri_regular)),
                             fontWeight = FontWeight.Bold
                         )
-                        Text(surah.transliteration, color = palette.second.copy(alpha = .65f), fontSize = 11.sp)
-                        if (ayahs.firstOrNull()?.ayah == 1 &&
+                        if (chunk.showHeader) Text(surah.transliteration, color = palette.second.copy(alpha = .65f), fontSize = 11.sp)
+                        if (chunk.showHeader && ayahs.firstOrNull()?.ayah == 1 &&
                             ((quranScript == "IndoPak" && surahNumber != 9) ||
                              (quranScript == "Uthmani" && surahNumber != 1 && surahNumber != 9))) {
                             Spacer(Modifier.height(9.dp))
@@ -621,6 +634,13 @@ private fun QuranReaderScreen(
                     fontSize = 10.sp,
                     color = palette.second.copy(alpha = .6f)
                 )
+            }
+        }
+        if (isNavigating) {
+            Box(Modifier.fillMaxSize().padding(top = 58.dp), contentAlignment = Alignment.TopCenter) {
+                Surface(shape = CircleShape, color = palette.first.copy(alpha = .94f), shadowElevation = 5.dp) {
+                    CircularProgressIndicator(Modifier.padding(10.dp).size(24.dp), strokeWidth = 2.5.dp, color = palette.third)
+                }
             }
         }
     }
