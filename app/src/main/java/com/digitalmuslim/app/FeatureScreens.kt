@@ -80,6 +80,11 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val bn = LocalDmLanguage.current == "bn"
     var latText by remember { mutableStateOf(DmLocationManager.current.latitude.toString()) }
     var lonText by remember { mutableStateOf(DmLocationManager.current.longitude.toString()) }
+    val sharedLocation = DmLocationManager.current
+    LaunchedEffect(sharedLocation) {
+        latText = sharedLocation.latitude.toString()
+        lonText = sharedLocation.longitude.toString()
+    }
     var method by remember { mutableStateOf(prefs.getString("method", "MWL") ?: "MWL") }
     var hanafi by remember { mutableStateOf(prefs.getBoolean("hanafi", true)) }
     var highLatitudeRule by remember { mutableStateOf(prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED") }
