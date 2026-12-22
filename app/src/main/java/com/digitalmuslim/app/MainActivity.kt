@@ -575,6 +575,81 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    tx("Developer Support", "ডেভেলপার সাপোর্ট"),
+                    color = DmColors.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 19.sp
+                )
+                Text(
+                    tx(
+                        "Need help, want to report a problem, or have a suggestion? Contact the developer directly.",
+                        "সাহায্য প্রয়োজন, কোনও সমস্যা জানাতে চান, অথবা পরামর্শ আছে? সরাসরি ডেভেলপারের সঙ্গে যোগাযোগ করুন।"
+                    ),
+                    color = DmColors.onSurface.copy(alpha = .70f),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+                OutlinedButton(
+                    onClick = {
+                        val whatsappUri = android.net.Uri.parse(
+                            "https://wa.me/918101531164?text=" +
+                                android.net.Uri.encode("Assalamu Alaikum. I need support regarding the Digital Muslim app.")
+                        )
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, whatsappUri))
+                        }.onFailure {
+                            Toast.makeText(context, tx("Unable to open WhatsApp", "WhatsApp খোলা যাচ্ছে না"), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Chat, contentDescription = null, tint = Color(0xFF25D366))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                        Text(tx("WhatsApp", "হোয়াটসঅ্যাপ"), fontWeight = FontWeight.SemiBold)
+                        Text("+91 81015 31164", fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .62f))
+                    }
+                    Icon(Icons.Default.OpenInNew, contentDescription = null)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val emailUri = android.net.Uri.parse(
+                            "mailto:rejwanprofessional@gmail.com?subject=" +
+                                android.net.Uri.encode("Digital Muslim App Support")
+                        )
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_SENDTO, emailUri))
+                        }.onFailure {
+                            Toast.makeText(context, tx("No email app found", "কোনও ইমেল অ্যাপ পাওয়া যায়নি"), Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Email, contentDescription = null, tint = DmColors.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                        Text(tx("Email Developer", "ডেভেলপারকে ইমেল করুন"), fontWeight = FontWeight.SemiBold)
+                        Text("rejwanprofessional@gmail.com", fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .62f))
+                    }
+                    Icon(Icons.Default.OpenInNew, contentDescription = null)
+                }
+                Text(
+                    tx("Developer: Mufti Rejwan Madini", "ডেভেলপার: মুফতি রেজওয়ান মাদানী"),
+                    color = DmColors.onSurface.copy(alpha = .58f),
+                    fontSize = 12.sp
+                )
+            }
+        }
         Text(tx("Contributions are voluntary. The app is free to use.", "সহায়তা সম্পূর্ণ স্বেচ্ছামূলক। অ্যাপটি ব্যবহার করতে কোনও অর্থ দিতে হয় না."),
             color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
         Text("Digital Muslim • 0.1.0", color = DmColors.onSurface.copy(alpha=.45f), fontSize = 11.sp, modifier = Modifier.fillMaxWidth())
