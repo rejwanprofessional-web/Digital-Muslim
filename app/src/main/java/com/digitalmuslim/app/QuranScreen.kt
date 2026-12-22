@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Book
@@ -26,11 +28,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import org.xmlpull.v1.XmlPullParser
@@ -224,7 +229,25 @@ private fun QuranLandingScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("الْقُرْآنُ الْكَرِيمُ", fontSize = 32.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontFamily = FontFamily(Font(R.font.amiri_regular)))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("۞", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary.copy(alpha = .78f))
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        "ٱلْقُرْآنُ ٱلْكَرِيمُ",
+                        fontSize = 40.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Normal,
+                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(9.dp))
+                    Text("۞", fontSize = 20.sp, color = MaterialTheme.colorScheme.primary.copy(alpha = .78f))
+                }
                 Text("THE NOBLE QURAN", fontSize = 11.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("IndoPak Quran · Offline · 114 Surahs · 30 Juz", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -413,6 +436,34 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
+    val ayahInlineContent = remember(verses, palette.third, arabicSize) {
+        verses.associate { verse ->
+            "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
+                placeholder = Placeholder(
+                    width = 1.62.em,
+                    height = 1.62.em,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(1.dp)
+                        .border(BorderStroke(1.dp, palette.third.copy(alpha = .9f)), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        arabicIndic(verse.ayah),
+                        color = palette.third,
+                        fontSize = (arabicSize * .46f).sp,
+                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
     Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = palette.second) }
@@ -446,17 +497,15 @@ private fun QuranReaderScreen(
                                     else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
                                         verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
                                 append(text)
-                                append("  ۞")
-                                pushStyle(SpanStyle(color = palette.third, fontSize = (arabicSize * .62f).sp))
-                                append(arabicIndic(verse.ayah))
-                                append("۞")
-                                pop()
-                                append("  ")
+                                append(" ")
+                                appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
+                                append(" ")
                             }
                         }
                         Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                             fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.95f).sp,
-                            textAlign = TextAlign.Justify, fontFamily = arabicFamily, color = palette.second)
+                            textAlign = TextAlign.Justify, fontFamily = arabicFamily, color = palette.second,
+                            inlineContent = ayahInlineContent)
                     }
                 }
                 item {
