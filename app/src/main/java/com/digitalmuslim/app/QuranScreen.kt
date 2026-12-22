@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Book
@@ -43,8 +41,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import org.xmlpull.v1.XmlPullParser
@@ -214,7 +210,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
         "juz" -> JuzIndexScreen(modifier, onBack = { page = "home" }, onSelect = openJuz)
         "reader" -> {
             val endExclusive = (readerEnd + 1).coerceIn((readerStart + 1).coerceAtMost(data.verses.size), data.verses.size)
-            val selectedVerses = data.verses.subList(readerStart.coerceIn(0, data.verses.size - 1), endExclusive)
+            val selectedVerses = remember(data.verses, readerStart, endExclusive) {
+                data.verses.subList(readerStart.coerceIn(0, data.verses.size - 1), endExclusive)
+            }
             val selectedSurahNumber = selectedVerses.firstOrNull()?.surah
             val navigationSurah = selectedSurahNumber?.takeIf {
                 !readerTitle.startsWith("Juz ") && readerTitle != "Ayat al-Kursi"
@@ -472,35 +470,7 @@ private fun QuranReaderScreen(
     val surahByIndex = remember(surahs) { surahs.associateBy { it.index } }
     val groups = remember(verses) {
         verses.groupBy { it.surah }.flatMap { (surahNumber, surahAyahs) ->
-            surahAyahs.chunked(12).mapIndexed { index, chunk -> QuranReaderChunk(surahNumber, chunk, index == 0) }
-        }
-    }
-    val ayahInlineContent = remember(groups, palette.third, arabicSize) {
-        groups.flatMap { it.ayahs }.associate { verse ->
-            "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
-                placeholder = Placeholder(
-                    width = 2.05.em,
-                    height = 2.05.em,
-                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center
-                )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(1.dp)
-                        .border(BorderStroke(1.1.dp, palette.third), CircleShape)
-                        .padding(2.dp)
-                        .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        arabicIndic(verse.ayah),
-                        color = palette.third,
-                        fontSize = (arabicSize * .46f).sp,
-                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false
+            surahAyahs.chunked(12).mapIndexed { inap = false
                     )
                 }
             }
@@ -546,7 +516,18 @@ private fun QuranReaderScreen(
                                     verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
                             append(text)
                             append(" ")
-                            appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
+                            // U+06DD ARABIC END OF AYAH is a Unicode spanning sign:
+                            // it encloses the following Arabic-Indic ayah digits in the same text run.
+                            withStyle(
+                                SpanStyle(
+                                    fontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
+                                    fontSize = (arabicSize * .88f).sp,
+                                    color = palette.third
+                                )
+                            ) {
+                                append('\u06DD')
+                                append(arabicIndic(verse.ayah))
+                            }
                             append(" ")
                         }
                     }
