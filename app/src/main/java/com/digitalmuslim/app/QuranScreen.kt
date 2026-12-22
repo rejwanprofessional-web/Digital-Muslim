@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -462,7 +464,9 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    val markerSize = with(LocalDensity.current) { (arabicSize * 1.08f).sp.toDp() }\n    val wordGap = with(LocalDensity.current) { (arabicSize * (0.10f + wordSpacing * 0.10f)).sp.toDp() }\n    Column(modifier.fillMaxSize().background(palette.first)) {
+    val markerSize = with(LocalDensity.current) { (arabicSize * 1.08f).sp.toDp() }
+    val wordGap = with(LocalDensity.current) { (arabicSize * (0.10f + wordSpacing * 0.10f)).sp.toDp() }
+    Column(modifier.fillMaxSize().background(palette.first)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = palette.second) }
             Column(Modifier.weight(1f)) {
@@ -496,7 +500,6 @@ private fun QuranReaderScreen(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(wordGap),
                                 verticalArrangement = Arrangement.spacedBy(0.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically
                             ) {
                                 ayahs.forEach { verse ->
                                     val verseText = if (quranScript == "IndoPak") verse.indopakText
@@ -504,6 +507,7 @@ private fun QuranReaderScreen(
                                             verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
                                     verseText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }.forEach { word ->
                                         Text(
+                                            modifier = Modifier.align(Alignment.CenterVertically),
                                             text = word,
                                             fontSize = arabicSize.sp,
                                             lineHeight = (arabicSize * lineSpacing).sp,
@@ -515,6 +519,7 @@ private fun QuranReaderScreen(
                                     }
                                     Box(
                                         modifier = Modifier
+                                            .align(Alignment.CenterVertically)
                                             .size(markerSize)
                                             .border(BorderStroke(1.1.dp, palette.third), CircleShape)
                                             .padding(2.dp)
