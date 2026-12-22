@@ -461,20 +461,23 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    val ayahInlineContent = remember(verses, palette.third, arabicSize) {
+    // Derive the medallion diameter from the same sp scale as the Quran text.
+    // The inline placeholder is slightly wider to reserve a small, consistent
+    // clearance around the circle and prevent Arabic glyphs/diacritics colliding.
+    val markerDiameter = with(LocalDensity.current) { (arabicSize * .98f).sp.toDp() }
+    val ayahInlineContent = remember(verses, palette.third, markerDiameter) {
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    // Keep the inline slot close to the medallion diameter.
-                    width = 1.10.em,
-                    height = 1.10.em,
+                    width = 1.18.em,
+                    height = 1.18.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Box(
                         modifier = Modifier
-                            .size((arabicSize * 1.04f).dp)
+                            .size(markerDiameter)
                             .border(BorderStroke(1.1.dp, palette.third), CircleShape)
                             .padding(2.dp)
                             .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
