@@ -247,7 +247,11 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 onResetProgress = {
                     navigationSurah?.let { surah ->
                         surahProgress[surah.index] = 0
-                        readerPrefs.edit().putInt("surah_progress_${surah.index}", 0).apply()
+                        readerPrefs.edit()
+                            .putInt("surah_progress_${surah.index}", 0)
+                            .remove("surah_scroll_index_${surah.index}")
+                            .remove("surah_scroll_offset_${surah.index}")
+                            .apply()
                     }
                 },
                 onPreviousSurah = { number -> if (number >= 1) openSurah(number, null) },
