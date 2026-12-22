@@ -339,9 +339,7 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
     val prefs = remember { context.getSharedPreferences("tasbih", Context.MODE_PRIVATE) }
     val items = remember { dhikrLibrary }
     var selectedId by rememberSaveable {
-        mutableStateOf(
-            items.firstOrNull { it.id == "dua_yunus" }?.id ?: items.first().id
-        )
+        mutableStateOf(items.first().id)
     }
     var count by remember(selectedId) {
         mutableIntStateOf(prefs.getInt("new_" + selectedId, 0).coerceAtLeast(0))
@@ -370,6 +368,8 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
             val next = count + 1
             save(next)
             if (fixedTarget != null && next == fixedTarget) {
+                TasbihHaptics.completeTarget(context, view, hapticsEnabled)
+            } else if (selected.id == "tasbih_fatimah" && (next == 33 || next == 66)) {
                 TasbihHaptics.completeTarget(context, view, hapticsEnabled)
             }
         }
@@ -620,11 +620,37 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                         text = if (fixedTarget != null) {
                             "/ $fixedTarget"
                         } else {
-                            if (bn) "ইচ্ছামতো" else "Unlimited"
+                            if (bn) "যতবার ইচ্ছা" else "Unlimited"
                         },
                         fontSize = 12.sp,
                         color = DmColors.onSurface.copy(alpha = 0.68f)
                     )
+
+                    if (selected.id == "tasbih_fatimah") {
+                        val (phaseArabic, phaseCountText) = when {
+                            count < 33 -> "سُبْحَانَ اللَّهِ" to "$count / 33"
+                            count < 66 -> "الْحَمْدُ لِلَّهِ" to "${count - 33} / 33"
+                            count < 100 -> "اللَّهُ أَكْبَرُ" to "${count - 66} / 34"
+                            else -> (if (bn) "সম্পন্ন" else "Completed") to "100 / 100"
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = phaseArabic,
+                                fontFamily = UthmaniArabicFont,
+                                fontSize = 18.sp,
+                                lineHeight = 26.sp,
+                                color = DmColors.accent,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        Text(
+                            text = phaseCountText,
+                            fontSize = 11.sp,
+                            color = DmColors.primary.copy(alpha = 0.78f),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
 
                     if (fixedTarget != null) {
                         LinearProgressIndicator(
