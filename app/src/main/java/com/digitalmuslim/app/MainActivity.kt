@@ -145,6 +145,7 @@ private fun android.content.Context.findComponentActivity(): ComponentActivity? 
 @Composable
 private fun DigitalMuslimApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val saveableStateHolder = rememberSaveableStateHolder()
     val prefs = remember { context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE) }
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", "light") ?: "light") }
     var language by remember {
@@ -277,6 +278,7 @@ private fun DigitalMuslimApp() {
                     },
                     label = "screen_transition"
                 ) { screen ->
+                    saveableStateHolder.SaveableStateProvider(screen) {
                     when (screen) {
                         "Support" -> SupportScreen(Modifier.padding(padding))
                         "Quran" -> QuranScreen(Modifier.padding(padding))
@@ -305,6 +307,7 @@ private fun DigitalMuslimApp() {
                                 prefs.edit().putString("theme_id", next).apply()
                             }
                         )
+                    }
                     }
                 }
             }
