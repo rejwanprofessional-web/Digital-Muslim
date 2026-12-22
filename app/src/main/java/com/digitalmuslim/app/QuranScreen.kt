@@ -469,26 +469,36 @@ private fun QuranReaderScreen(
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    width = (2.08f + ayahSpacing * 0.12f).em,
-                    height = 1.82.em,
+                    // Reserve a deliberately generous inline slot so the medallion
+                    // never collides with the Arabic glyphs on either side.
+                    width = (2.48f + ayahSpacing * 0.18f).em,
+                    height = 2.18.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Double-ring Islamic ayah medallion. The inner ring and
+                    // centered numeral remain inside the reserved placeholder.
                     Box(
                         modifier = Modifier
-                            .size(with(LocalDensity.current) { (arabicSize * 1.48f).sp.toDp() })
-                            .border(BorderStroke(1.25.dp, palette.third.copy(alpha = .95f)), CircleShape),
+                            .fillMaxHeight(.82f)
+                            .aspectRatio(1f)
+                            .border(BorderStroke(1.35.dp, palette.third.copy(alpha = .98f)), CircleShape)
+                            .padding(3.dp)
+                            .border(BorderStroke(.8.dp, palette.third.copy(alpha = .82f)), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                    Text(
-                        arabicIndic(verse.ayah),
-                        color = palette.third,
-                        fontSize = (arabicSize * .46f).sp,
-                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
-                    )
+                        Text(
+                            arabicIndic(verse.ayah),
+                            color = palette.third,
+                            fontSize = (arabicSize * .43f).sp,
+                            fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -530,9 +540,9 @@ private fun QuranReaderScreen(
                                     text.replace(" ", " ".repeat(1 + wordSpacing.toInt()))
                                 } else text
                                 append(spacedText)
-                                append("\u00A0")
+                                append("\u2005")
                                 appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
-                                append("\u00A0")
+                                append("\u2005")
                             }
                         }
                         Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
