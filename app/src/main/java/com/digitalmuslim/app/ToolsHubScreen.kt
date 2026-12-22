@@ -3,6 +3,7 @@ package com.digitalmuslim.app
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -16,7 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -48,15 +48,79 @@ internal data class CompassSensorState(
     val azimuthDeg: Float = Float.NaN,
     val sensorAvailable: Boolean = false,
     val sensorSource: String = "none",
-    val accuracy: Int = SensorManager.SENSOR_STATUS_NO_CONTACT
+    val accuracy: Int = SensorManager.SENSOR_STATUS_NO_CONTACT,
+    val declinationApplied: Boolean = false,
+    val declinationDeg: Float = 0f
 )
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Pure, unit-testable Qibla angle & coordinate math helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+internal fun normalizeAngleDeg(deg: Float): Float {
+    val mod = deg % 360f
+    return if (mod < 0f) mod + 360f else mod
+}
+
+internal fun applyMagneticDeclination(magneticAzimuthDeg: Float, declinationDeg: Float): Float =
+    normalizeAngleDeg(magneticAzimuthDeg + declinationDeg)
+
+internal fun computeRelativeQiblaAngle(qiblaBearingDeg: Float, deviceHeadingDeg: Float): Float =
+    normalizeAngleDeg(qiblaBearingDeg - deviceHeadingDeg)
+
+internal fun computeSignedTurnAngle(relativeAngleDeg: Float): Float {
+    val normalized = normalizeAngleDeg(relativeAngleDeg)
+    return if (normalized > 180f) normalized - 360f else normalized
+}
+
+internal fun cardinalDirection(deg: Float, bangla: Boolean = false): String {
+    val normalized = normalizeAngleDeg(deg)
+    val index = ((normalized + 22.5f) / 45f).toInt() % 8
+    return if (bangla) {
+        listOf("উত্তর", "উত্তর-পূর্ব", "পূর্ব", "দক্ষিণ-পূর্ব", "দক্ষিণ", "দক্ষিণ-পশ্চিম", "পশ্চিম", "উত্তর-পশ্চিম")[index]
+    } else {
+        listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[index]
+    }
+}
+
+internal fun calculateQiblaBearing(lat: Double, lon: Double): Float {
+    val kaabaLat = Math.toRadians(21.4225)
+    val kaabaLon = Math.toRadians(39.8262)
+    val phi = Math.toRadians(lat)
+    val delta = kaabaLon - Math.toRadians(lon)
+    val raw = Math.toDegrees(atan2(sin(delta), cos(phi) * tan(kaabaLat) - sin(phi) * cos(delta))).toFloat()
+    return normalizeAngleDeg(raw)
+}
+
 @Composable
-internal fun rememberQiblaSensorState(context: Context): CompassSensorState {
+internal fun rememberQiblaSensorState(
+    context: Context,
+    latitude: Double,
+    longitude: Double
+): CompassSensorState {
     val lifecycleOwner = LocalLifecycleOwner.current
     var state by remember { mutableStateOf(CompassSensorState()) }
 
-    DisposableEffect(context, lifecycleOwner) {
+    // Compute magnetic declination using Android's official GeomagneticField
+    // when valid coordinates are present; never invent a declination value.
+    val declination: Float? = remember(latitude, longitude) {
+        if (!latitude.isFinite() || !longitude.isFinite() ||
+            latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+        ) {
+            null
+        } else {
+            runCatching {
+                GeomagneticField(
+                    latitude.toFloat(),
+                    longitude.toFloat(),
+                    0f,
+                    System.currentTimeMillis()
+                ).declination.takeIf { it.isFinite() }
+            }.getOrNull()
+        }
+    }
+
+    DisposableEffect(context, lifecycleOwner, declination) {
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val rotationVector = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val accelerometer = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -80,25 +144,24 @@ internal fun rememberQiblaSensorState(context: Context): CompassSensorState {
         var lastEmitNs = 0L
         var lastAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
 
-        fun smoothAngle(prev: Float, next: Float, alpha: Float = 0.18f): Float {
+        fun smoothAngle(prev: Float, next: Float, alpha: Float = 0.16f): Float {
             if (prev.isNaN()) return next
-            var diff = (next - prev + 540f) % 360f - 180f
-            return (prev + alpha * diff + 360f) % 360f
+            val diff = ((next - prev + 540f) % 360f) - 180f
+            return normalizeAngleDeg(prev + alpha * diff)
         }
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                // Throttle UI updates (~15-20 fps) for smooth performance on mid-range devices
                 val nowNs = event.timestamp
                 if (nowNs - lastEmitNs < 50_000_000L && !smoothedAzimuth.isNaN()) return
 
-                val rawAzimuth: Float? = when (event.sensor.type) {
+                val magneticAzimuth: Float? = when (event.sensor.type) {
                     Sensor.TYPE_ROTATION_VECTOR -> {
                         val matrix = FloatArray(9)
                         val orientation = FloatArray(3)
                         SensorManager.getRotationMatrixFromVector(matrix, event.values)
                         SensorManager.getOrientation(matrix, orientation)
-                        ((Math.toDegrees(orientation[0].toDouble()).toFloat()) + 360f) % 360f
+                        normalizeAngleDeg(Math.toDegrees(orientation[0].toDouble()).toFloat())
                     }
                     Sensor.TYPE_ACCELEROMETER -> {
                         for (i in 0..2) gravity[i] = 0.8f * gravity[i] + 0.2f * event.values[i]
@@ -109,7 +172,7 @@ internal fun rememberQiblaSensorState(context: Context): CompassSensorState {
                             if (SensorManager.getRotationMatrix(r, inc, gravity, geomagnetic)) {
                                 val orientation = FloatArray(3)
                                 SensorManager.getOrientation(r, orientation)
-                                ((Math.toDegrees(orientation[0].toDouble()).toFloat()) + 360f) % 360f
+                                normalizeAngleDeg(Math.toDegrees(orientation[0].toDouble()).toFloat())
                             } else null
                         } else null
                     }
@@ -122,21 +185,28 @@ internal fun rememberQiblaSensorState(context: Context): CompassSensorState {
                             if (SensorManager.getRotationMatrix(r, inc, gravity, geomagnetic)) {
                                 val orientation = FloatArray(3)
                                 SensorManager.getOrientation(r, orientation)
-                                ((Math.toDegrees(orientation[0].toDouble()).toFloat()) + 360f) % 360f
+                                normalizeAngleDeg(Math.toDegrees(orientation[0].toDouble()).toFloat())
                             } else null
                         } else null
                     }
                     else -> null
                 }
 
-                if (rawAzimuth != null && rawAzimuth.isFinite()) {
-                    smoothedAzimuth = smoothAngle(smoothedAzimuth, rawAzimuth)
+                if (magneticAzimuth != null && magneticAzimuth.isFinite()) {
+                    val correctedAzimuth = if (declination != null) {
+                        applyMagneticDeclination(magneticAzimuth, declination)
+                    } else {
+                        magneticAzimuth
+                    }
+                    smoothedAzimuth = smoothAngle(smoothedAzimuth, correctedAzimuth)
                     lastEmitNs = nowNs
                     state = CompassSensorState(
                         azimuthDeg = smoothedAzimuth,
                         sensorAvailable = true,
                         sensorSource = sourceName,
-                        accuracy = lastAccuracy
+                        accuracy = lastAccuracy,
+                        declinationApplied = declination != null,
+                        declinationDeg = declination ?: 0f
                     )
                 }
             }
@@ -181,43 +251,35 @@ internal fun rememberQiblaSensorState(context: Context): CompassSensorState {
     return state
 }
 
-internal fun cardinalDirection(deg: Float, bangla: Boolean = false): String {
-    val normalized = ((deg % 360f) + 360f) % 360f
-    val index = ((normalized + 22.5f) / 45f).toInt() % 8
-    return if (bangla) {
-        listOf("উত্তর", "উত্তর-পূর্ব", "পূর্ব", "দক্ষিণ-পূর্ব", "দক্ষিণ", "দক্ষিণ-পশ্চিম", "পশ্চিম", "উত্তর-পশ্চিম")[index]
-    } else {
-        listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[index]
-    }
-}
-
-internal fun calculateQiblaBearing(lat: Double, lon: Double): Float {
-    val kaabaLat = Math.toRadians(21.4225)
-    val kaabaLon = Math.toRadians(39.8262)
-    val phi = Math.toRadians(lat)
-    val delta = kaabaLon - Math.toRadians(lon)
-    return ((Math.toDegrees(atan2(sin(delta), cos(phi) * tan(kaabaLat) - sin(phi) * cos(delta))) + 360.0) % 360.0).toFloat()
-}
-
 @Composable
 internal fun ToolsHubScreen(
     modifier: Modifier = Modifier,
     onModule: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val bn = LocalDmLanguage.current == "bn"
     val location = DmLocationManager.current
     var placeName by remember { mutableStateOf("") }
+    var resumeTick by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(location.latitude, location.longitude) {
         placeName = LocationNameCache.resolve(context, location.latitude, location.longitude)
     }
 
-    val hasLocationPermission = remember(context) {
+    val hasLocationPermission = remember(context, resumeTick) {
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
-    val gpsEnabled = remember(context) {
+    val gpsEnabled = remember(context, resumeTick) {
         runCatching {
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
             lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
@@ -268,8 +330,8 @@ internal fun ToolsHubScreen(
             )
         }
 
-        item(key = "cat_worship") {
-            DmSectionHeader(title = tx("Worship", "ইবাদত"))
+        item(key = "cat_ibadat") {
+            DmSectionHeader(title = tx("Ibadat", "ইবাদত"))
         }
         item(key = "tool_tracker_shortcut") {
             ToolRowCard(
@@ -346,13 +408,16 @@ internal fun QiblaCompassHeroCard(
     onUpdateLocation: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val sensorState = rememberQiblaSensorState(context)
+    val sensorState = rememberQiblaSensorState(context, latitude, longitude)
     val bearing = remember(latitude, longitude) { calculateQiblaBearing(latitude, longitude) }
     val cardinal = remember(bearing, bn) { cardinalDirection(bearing, bn) }
 
     val hasHeading = sensorState.sensorAvailable && !sensorState.azimuthDeg.isNaN()
-    val relativeAngle = if (hasHeading) ((bearing - sensorState.azimuthDeg + 360f) % 360f) else bearing
-    val signedOffset = if (relativeAngle > 180f) relativeAngle - 360f else relativeAngle
+    // Independent rotations (NO double rotation):
+    // - Dial rotates by -azimuth so N points to real North.
+    // - Needle rotates by (qiblaBearing - azimuth) relative to top of device.
+    val relativeAngle = if (hasHeading) computeRelativeQiblaAngle(bearing, sensorState.azimuthDeg) else bearing
+    val signedOffset = computeSignedTurnAngle(relativeAngle)
     val isAligned = hasHeading && abs(signedOffset) <= 8f
     val needsCalibration = sensorState.sensorAvailable &&
         (sensorState.accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE ||
@@ -413,7 +478,7 @@ internal fun QiblaCompassHeroCard(
                     text = when {
                         !sensorState.sensorAvailable -> tx("No sensor", "সেন্সর নেই")
                         isAligned -> tx("Aligned", "সঠিক দিক")
-                        needsCalibration -> tx("Calibrate", "ক্যালিব্রেট")
+                        needsCalibration -> tx("Low accuracy", "কম নির্ভুলতা")
                         hasHeading -> tx("Live", "লাইভ")
                         else -> tx("Waiting", "অপেক্ষায়")
                     },
@@ -445,16 +510,13 @@ internal fun QiblaCompassHeroCard(
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val outerRadius = size.minDimension / 2f - 6.dp.toPx()
 
-                    // Soft dial fill
                     drawCircle(color = surfaceBg, radius = outerRadius, center = center)
-                    // Outer ring
                     drawCircle(
                         color = ringColor.copy(alpha = if (isAligned) 0.85f else 0.35f),
                         radius = outerRadius,
                         center = center,
                         style = Stroke(width = if (isAligned) 3.dp.toPx() else 2.dp.toPx())
                     )
-                    // Inner guide ring
                     drawCircle(
                         color = tickColor.copy(alpha = 0.25f),
                         radius = outerRadius * 0.72f,
@@ -462,7 +524,7 @@ internal fun QiblaCompassHeroCard(
                         style = Stroke(width = 1.dp.toPx())
                     )
 
-                    // Rotating compass rose ticks (rotates with real device heading)
+                    // Independent rotation 1: compass rose ticks
                     rotate(degrees = dialRotation, pivot = center) {
                         for (deg in 0 until 360 step 10) {
                             val isCardinal = deg % 90 == 0
@@ -487,7 +549,7 @@ internal fun QiblaCompassHeroCard(
                         }
                     }
 
-                    // Qibla directional needle
+                    // Independent rotation 2: Qibla directional needle
                     rotate(degrees = needleRotation, pivot = center) {
                         val tipY = center.y - outerRadius * 0.78f
                         val tailY = center.y + outerRadius * 0.26f
@@ -507,7 +569,6 @@ internal fun QiblaCompassHeroCard(
                         }
                         drawPath(tailPath, color = tickColor.copy(alpha = 0.45f))
 
-                        // Kaaba marker diamond at needle tip
                         val kY = center.y - outerRadius * 0.87f
                         val kSize = 7.dp.toPx()
                         val kaabaMarker = Path().apply {
@@ -520,12 +581,10 @@ internal fun QiblaCompassHeroCard(
                         drawPath(kaabaMarker, color = accentColor)
                     }
 
-                    // Center pivot
                     drawCircle(color = accentColor, radius = 6.dp.toPx(), center = center)
                     drawCircle(color = Color.White, radius = 2.5.dp.toPx(), center = center)
                 }
 
-                // Fixed bearing readout chip near bottom
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -547,8 +606,8 @@ internal fun QiblaCompassHeroCard(
             Text(
                 text = when {
                     !sensorState.sensorAvailable -> tx(
-                        "Qibla bearing is ${bearing.roundToInt()}° ($cardinal) from North",
-                        "উত্তর দিক থেকে কিবলার কোণ ${bearing.roundToInt()}° ($cardinal)"
+                        "Qibla bearing is ${bearing.roundToInt()}° ($cardinal) from True North",
+                        "সঠিক উত্তর দিক থেকে কিবলার কোণ ${bearing.roundToInt()}° ($cardinal)"
                     )
                     isAligned -> tx("You are facing Qibla", "আপনি কিবলার দিকে মুখ করে আছেন")
                     hasHeading -> {
@@ -564,7 +623,12 @@ internal fun QiblaCompassHeroCard(
                 textAlign = TextAlign.Center
             )
 
-            // Location + GPS status row
+            // Reference frame + location + GPS status row
+            val refLabel = if (sensorState.declinationApplied) {
+                tx("True North (decl. %.1f°)".format(Locale.US, sensorState.declinationDeg), "সত্য উত্তর (সমন্বিত)")
+            } else {
+                tx("Magnetic North", "চৌম্বক উত্তর")
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -579,19 +643,20 @@ internal fun QiblaCompassHeroCard(
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = placeName.ifBlank { String.format(Locale.US, "%.2f°, %.2f°", latitude, longitude) } +
-                        " • " + when {
-                        !hasLocationPermission -> tx("Saved coords", "সংরক্ষিত অবস্থান")
-                        gpsEnabled -> tx("GPS ready", "GPS চালু")
-                        else -> tx("GPS off", "GPS বন্ধ")
-                    },
+                        " • $refLabel • " + when {
+                            !hasLocationPermission -> tx("Saved coords", "সংরক্ষিত অবস্থান")
+                            gpsEnabled -> tx("GPS ready", "GPS চালু")
+                            else -> tx("GPS off", "GPS বন্ধ")
+                        },
                     color = DmColors.textMuted,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // Calibration / Fallback Notice
+            // Honest guidance note (never claims to perform an automated calibration action)
             if (needsCalibration) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -601,8 +666,8 @@ internal fun QiblaCompassHeroCard(
                 ) {
                     Text(
                         text = tx(
-                            "Low sensor accuracy. Move your phone in a figure-8 pattern away from magnets or metal objects to calibrate.",
-                            "সেন্সরের নির্ভুলতা কম। চুম্বক বা ধাতব বস্তু থেকে দূরে রেখে ফোনটি '8' আকারে ঘুরিয়ে ক্যালিব্রেট করুন।"
+                            "Sensor accuracy is currently low. Tip: gently move your phone in a figure-8 away from magnets or metal objects so Android's compass sensor can recalibrate.",
+                            "সেন্সরের নির্ভুলতা এখন কম। পরামর্শ: চুম্বক বা ধাতব বস্তু থেকে দূরে রেখে ফোনটি আলতোভাবে '8' আকারে ঘোরালে ফোনের সেন্সর নিজেই পুনঃসমন্বয় করতে পারে।"
                         ),
                         color = DmColors.statusWarning,
                         fontSize = 11.5.sp,
@@ -613,8 +678,8 @@ internal fun QiblaCompassHeroCard(
             } else if (!sensorState.sensorAvailable) {
                 Text(
                     text = tx(
-                        "This device lacks compass sensors (rotation vector / magnetometer). Showing calculated bearing from true north only.",
-                        "এই ডিভাইসে কম্পাস সেন্সর নেই। শুধুমাত্র উত্তর দিক থেকে গাণিতিক কিবলা কোণ দেখানো হচ্ছে।"
+                        "This device lacks compass sensors (rotation vector / magnetometer). Showing calculated bearing from True North only.",
+                        "এই ডিভাইসে কম্পাস সেন্সর নেই। শুধুমাত্র সঠিক উত্তর দিক থেকে গাণিতিক কিবলা কোণ দেখানো হচ্ছে।"
                     ),
                     color = DmColors.textMuted,
                     fontSize = 11.5.sp,
@@ -623,7 +688,6 @@ internal fun QiblaCompassHeroCard(
                 )
             }
 
-            // Optional action buttons
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()

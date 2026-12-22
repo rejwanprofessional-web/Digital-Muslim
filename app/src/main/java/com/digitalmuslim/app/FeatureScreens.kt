@@ -420,11 +420,20 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(location.latitude, location.longitude) {
         placeName = LocationNameCache.resolve(context, location.latitude, location.longitude)
     }
-    val hasLocationPermission = remember(context) {
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val hasLocationPermission = remember(context, resumeTick) {
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     }
-    val gpsEnabled = remember(context) {
+    val gpsEnabled = remember(context, resumeTick) {
         runCatching {
             val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
             lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
