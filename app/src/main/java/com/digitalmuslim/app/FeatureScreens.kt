@@ -25,6 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -450,50 +451,130 @@ private fun qiblaBearing(lat: Double, lon: Double): Float {
 
 @Composable
 fun WeatherScreen(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
     val location = DmLocationManager.current
     val lat = location.latitude
     val lon = location.longitude
-    var result by remember { mutableStateOf("Tap refresh to retrieve current conditions.") }
+    val bn = LocalDmLanguage.current == "bn"
+    var temperature by remember { mutableStateOf<Double?>(null) }
+    var feelsLike by remember { mutableStateOf<Double?>(null) }
+    var humidity by remember { mutableStateOf<Int?>(null) }
+    var wind by remember { mutableStateOf<Double?>(null) }
+    var precipitation by remember { mutableStateOf<Double?>(null) }
+    var weatherCode by remember { mutableStateOf(0) }
+    var isDay by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
     var stamp by remember { mutableStateOf("") }
+
     fun load() {
         loading = true
-        result = "Loading weather…"
+        error = false
         Thread {
             try {
                 val url = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&timezone=auto")
                 val connection = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 10000; readTimeout = 10000 }
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val current = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONObject("current")
                 connection.disconnect()
-                val current = JSONObject(body).getJSONObject("current")
-                val text = "Temperature: ${current.getDouble("temperature_2m")}°C\nFeels like: ${current.getDouble("apparent_temperature")}°C\\nHumidity: ${current.getInt("relative_humidity_2m")}%\\nWind: ${current.getDouble("wind_speed_10m")} km/h\\nCondition code: ${current.getInt("weather_code")}\\nPrecipitation: ${current.getDouble("precipitation")} mm"
                 Handler(Looper.getMainLooper()).post {
-                    result = text
-                    stamp = "Updated: ${current.optString("time")}"
+                    temperature = current.getDouble("temperature_2m")
+                    feelsLike = current.getDouble("apparent_temperature")
+                    humidity = current.getInt("relative_humidity_2m")
+                    wind = current.getDouble("wind_speed_10m")
+                    precipitation = current.getDouble("precipitation")
+                    weatherCode = current.getInt("weather_code")
+                    isDay = current.optInt("is_day", 1) == 1
+                    stamp = current.optString("time")
                     loading = false
                 }
-            } catch (e: Exception) {
-                Handler(Looper.getMainLooper()).post {
-                    result = "Weather could not be loaded. Check your internet connection and try again.\\n${e.localizedMessage ?: "Network error"}"
-                    loading = false
-                }
+            } catch (_: Exception) {
+                Handler(Looper.getMainLooper()).post { error = true; loading = false }
             }
         }.start()
     }
+
     LaunchedEffect(lat, lon) { load() }
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tx("Weather", "আবহাওয়া"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(tx("Open-Meteo live weather for the saved coordinates. Internet is required; no API key is embedded.", "সংরক্ষিত অবস্থানের জন্য Open-Meteo থেকে আবহাওয়ার তথ্য। ইন্টারনেট প্রয়োজন; অ্যাপে কোনও API key রাখা নেই।"))
-        SharedLocationControls()
-        Card {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tx(result, result.replace("Temperature:", "তাপমাত্রা:").replace("Feels like:", "অনুভূত তাপমাত্রা:").replace("Humidity:", "আর্দ্রতা:").replace("Wind:", "বাতাসের গতি:").replace("Condition code:", "আবহাওয়ার কোড:").replace("Precipitation:", "বৃষ্টিপাত:").replace("Weather could not be loaded. Check your internet connection and try again.", "আবহাওয়ার তথ্য পাওয়া যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।").replace("Network error", "নেটওয়ার্ক সমস্যা")), fontSize = 17.sp, lineHeight = 26.sp)
-                if (stamp.isNotBlank()) Text(tx(stamp.replace("Updated:", "আপডেট:"), stamp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val condition = when (weatherCode) {
+        0 -> if (bn) "পরিষ্কার আকাশ" else "Clear sky"
+        1, 2 -> if (bn) "আংশিক মেঘলা" else "Partly cloudy"
+        3 -> if (bn) "মেঘলা আকাশ" else "Overcast"
+        45, 48 -> if (bn) "কুয়াশা" else "Fog"
+        in 51..67 -> if (bn) "বৃষ্টি" else "Rain"
+        in 71..77 -> if (bn) "তুষারপাত" else "Snow"
+        in 80..82 -> if (bn) "বৃষ্টির ঝরনা" else "Rain showers"
+        in 95..99 -> if (bn) "বজ্রঝড়" else "Thunderstorm"
+        else -> if (bn) "আবহাওয়ার অবস্থা" else "Current conditions"
+    }
+    val weatherIcon = when {
+        weatherCode in 95..99 -> Icons.Default.Thunderstorm
+        weatherCode in 51..82 -> Icons.Default.Cloud
+        weatherCode in 45..48 -> Icons.Default.Foggy
+        weatherCode in 1..3 -> Icons.Default.CloudQueue
+        !isDay -> Icons.Default.NightsStay
+        else -> Icons.Default.WbSunny
+    }
+    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "weather-icon")
+    val iconScale by infinite.animateFloat(
+        initialValue = 0.96f, targetValue = 1.04f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(1800),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ), label = "weather-icon-scale"
+    )
+
+    @Composable
+    fun MetricCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String) {
+        Card(modifier = Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(23.dp))
+                Text(title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Button(onClick = { load() }, enabled = !loading) { Text(if (loading) tx("Loading…", "লোড হচ্ছে…") else tx("Refresh weather", "আবহাওয়া রিফ্রেশ করুন")) }
-        Text(tx("Coordinates: %.3f, %.3f".format(Locale.US, lat, lon), "স্থানাঙ্ক: %.3f, %.3f".format(Locale.US, lat, lon)), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(tx("Weather", "আবহাওয়া"), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(tx("Live conditions", "বর্তমান আবহাওয়া"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+            IconButton(onClick = { load() }, enabled = !loading) {
+                if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Refresh, contentDescription = tx("Refresh", "রিফ্রেশ"))
+            }
+        }
+        SharedLocationControls()
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            shape = MaterialTheme.shapes.extraLarge
+        ) {
+            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(weatherIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(68.dp).scale(iconScale))
+                if (temperature != null) {
+                    Text("%.1f°".format(Locale.US, temperature!!), fontSize = 58.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(condition, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(tx("Feels like", "অনুভূত তাপমাত্রা") + " " + "%.1f°C".format(Locale.US, feelsLike ?: 0.0), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                } else if (loading) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(tx("Loading weather…", "আবহাওয়ার তথ্য আসছে…"), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                } else {
+                    Text(if (error) tx("Weather unavailable", "আবহাওয়ার তথ্য পাওয়া যায়নি") else tx("Weather", "আবহাওয়া"), fontSize = 20.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (error) Text(tx("Check your internet connection and try again.", "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Button(onClick = { load() }) { Text(tx("Try again", "আবার চেষ্টা করুন")) }
+                }
+            }
+        }
+        Text(tx("Today's details", "আজকের আবহাওয়ার তথ্য"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard(Icons.Default.WaterDrop, tx("Humidity", "আর্দ্রতা"), humidity?.let { "$it%" } ?: "—")
+            MetricCard(Icons.Default.Air, tx("Wind", "বাতাসের গতি"), wind?.let { "%.1f km/h".format(Locale.US, it) } ?: "—")
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricCard(Icons.Default.Thermostat, tx("Feels like", "অনুভূত তাপমাত্রা"), feelsLike?.let { "%.1f°C".format(Locale.US, it) } ?: "—")
+            MetricCard(Icons.Default.Opacity, tx("Precipitation", "বৃষ্টিপাত"), precipitation?.let { "%.1f mm".format(Locale.US, it) } ?: "—")
+        }
+        if (stamp.isNotBlank()) Text(tx("Updated", "সর্বশেষ আপডেট") + ": $stamp", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
