@@ -584,6 +584,8 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                 Modifier.fillMaxWidth().padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val whatsappErrorMessage = tx("Unable to open WhatsApp", "WhatsApp খোলা যাচ্ছে না")
+                val emailErrorMessage = tx("No email app found", "কোনও ইমেল অ্যাপ পাওয়া যায়নি")
                 Text(
                     tx("Developer Support", "ডেভেলপার সাপোর্ট"),
                     color = DmColors.primary,
@@ -608,7 +610,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, whatsappUri))
                         }.onFailure {
-                            Toast.makeText(context, tx("Unable to open WhatsApp", "WhatsApp খোলা যাচ্ছে না"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, whatsappErrorMessage, Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -630,7 +632,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_SENDTO, emailUri))
                         }.onFailure {
-                            Toast.makeText(context, tx("No email app found", "কোনও ইমেল অ্যাপ পাওয়া যায়নি"), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, emailErrorMessage, Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
