@@ -487,13 +487,7 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
         }
     }
 }
-private fun qiblaBearing(lat: Double, lon: Double): Float {
-    val kaabaLat = Math.toRadians(21.4225)
-    val kaabaLon = Math.toRadians(39.8262)
-    val phi = Math.toRadians(lat)
-    val delta = kaabaLon - Math.toRadians(lon)
-    return ((Math.toDegrees(atan2(sin(delta), cos(phi)*tan(kaabaLat)-sin(phi)*cos(delta))) + 360.0) % 360.0).toFloat()
-}
+
 
 @Composable
 fun WeatherScreen(modifier: Modifier = Modifier) {
@@ -1040,16 +1034,4 @@ fun BackupScreen(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-fun VerifiedContentInfoScreen(title: String, modifier: Modifier = Modifier) {
-    val details = when(title) {
-        "Quran" -> "The Quran reader is not enabled yet because a verified Arabic text and licensed Bengali/English translation dataset has not been added. No verse text is fabricated."
-        "Hadith" -> "Hadith collections are not enabled yet. Collection, book, chapter, numbering, edition and grading must be verified before publication."
-        else -> "Duas and Adhkar are not enabled yet. Arabic wording, transliteration, meaning and source references require verification before inclusion."
-    }
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(details, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 22.sp)
-        Text("This section will be enabled after the source dataset and its licensing/provenance are checked.")
-    }
-}
+
