@@ -210,9 +210,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
         "juz" -> JuzIndexScreen(modifier, onBack = { page = "home" }, onSelect = openJuz)
         "reader" -> {
             val endExclusive = (readerEnd + 1).coerceIn((readerStart + 1).coerceAtMost(data.verses.size), data.verses.size)
-            val selectedVerses = remember(data.verses, readerStart, endExclusive) {
-                data.verses.subList(readerStart.coerceIn(0, data.verses.size - 1), endExclusive)
-            }
+            val selectedVerses = data.verses.subList(readerStart.coerceIn(0, data.verses.size - 1), endExclusive)
             val selectedSurahNumber = selectedVerses.firstOrNull()?.surah
             val navigationSurah = selectedSurahNumber?.takeIf {
                 !readerTitle.startsWith("Juz ") && readerTitle != "Ayat al-Kursi"
@@ -470,10 +468,7 @@ private fun QuranReaderScreen(
     val surahByIndex = remember(surahs) { surahs.associateBy { it.index } }
     val groups = remember(verses) {
         verses.groupBy { it.surah }.flatMap { (surahNumber, surahAyahs) ->
-            surahAyahs.chunked(12).mapIndexed { inap = false
-                    )
-                }
-            }
+            surahAyahs.chunked(12).mapIndexed { index, chunk -> QuranReaderChunk(surahNumber, chunk, index == 0) }
         }
     }
     val listState = rememberLazyListState()
@@ -516,8 +511,6 @@ private fun QuranReaderScreen(
                                     verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
                             append(text)
                             append(" ")
-                            // U+06DD ARABIC END OF AYAH is a Unicode spanning sign:
-                            // it encloses the following Arabic-Indic ayah digits in the same text run.
                             withStyle(
                                 SpanStyle(
                                     fontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
@@ -566,7 +559,6 @@ private fun QuranReaderScreen(
                         textAlign = TextAlign.Justify,
                         fontFamily = arabicFamily,
                         color = palette.second,
-                        inlineContent = ayahInlineContent
                     )
                 }
             }
