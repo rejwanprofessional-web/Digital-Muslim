@@ -444,8 +444,8 @@ private fun QuranReaderSettingsDialog(
     )
 }
 
-@Composable
 /** Full rows are justified; a short final row is centered with equal side margins. */
+@Composable
 private fun JustifiedArabicFlow(
     modifier: Modifier = Modifier,
     horizontalSpacing: Dp,
@@ -471,7 +471,9 @@ private fun JustifiedArabicFlow(
         }
         if (current.isNotEmpty()) rows.add(current)
         val heights = rows.map { row -> row.maxOfOrNull { it.height } ?: 0 }
-        layout(maxWidth, constraints.constrainHeight(heights.sum())) {
+        val desiredHeight = heights.sum().coerceAtLeast(constraints.minHeight)
+        val layoutHeight = if (constraints.hasBoundedHeight) desiredHeight.coerceAtMost(constraints.maxHeight) else desiredHeight
+        layout(maxWidth, layoutHeight) {
             var y = 0
             rows.forEachIndexed { index, row ->
                 val contentWidth = row.sumOf { it.width }
