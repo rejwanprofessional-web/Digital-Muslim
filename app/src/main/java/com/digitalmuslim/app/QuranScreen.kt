@@ -493,6 +493,7 @@ private fun JustifiedArabicFlow(
     }
 }
 
+@Composable
 private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
     surahs: List<QuranSurah>, readingTheme: String, quranScript: String, arabicFont: String, arabicSize: Float,
