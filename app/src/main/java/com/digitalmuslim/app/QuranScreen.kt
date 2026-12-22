@@ -144,6 +144,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     val data = dataResult?.getOrNull()
     var mode by rememberSaveable { mutableStateOf("Nazra") }
     var page by rememberSaveable { mutableStateOf("home") }
+    var readerReturnPage by rememberSaveable { mutableStateOf("home") }
     var readerTitle by rememberSaveable { mutableStateOf("") }
     var readerStart by rememberSaveable { mutableIntStateOf(0) }
     var readerEnd by rememberSaveable { mutableIntStateOf(6235) }
@@ -156,7 +157,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var lineSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("line_spacing", 1.95f)) }
     var showReaderSettings by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = page != "home") { page = "home" }
+    BackHandler(enabled = page != "home") {
+        page = if (page == "reader") readerReturnPage else "home"
+    }
     if (dataResult == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
@@ -172,6 +175,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     }
 
     val openSurah: (Int, String?) -> Unit = { number, title ->
+        if (page != "reader") readerReturnPage = page
         val first = data.verses.indexOfFirst { it.surah == number }
         val last = data.verses.indexOfLast { it.surah == number }
         readerStart = first.coerceAtLeast(0)
@@ -180,6 +184,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
         page = "reader"
     }
     val openJuz: (Int) -> Unit = { number ->
+        if (page != "reader") readerReturnPage = page
         val marker = data.juz.first { it.index == number }
         val first = data.verses.indexOfFirst { it.surah == marker.surah && it.ayah == marker.ayah }
         val next = data.juz.firstOrNull { it.index == number + 1 }
@@ -230,6 +235,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             onQuickSurah = { openSurah(it, null) },
             onAyatKursi = {
                 val index = data.verses.indexOfFirst { it.surah == 2 && it.ayah == 255 }
+                readerReturnPage = page
                 readerStart = index; readerEnd = index; readerTitle = "Ayat al-Kursi"; page = "reader"
             })
     }
