@@ -465,15 +465,16 @@ private fun QuranReaderScreen(
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    width = 1.34.em,
-                    height = 1.34.em,
+                    // Keep the inline slot close to the medallion diameter.
+                    width = 1.10.em,
+                    height = 1.10.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Box(
                         modifier = Modifier
-                            .size((arabicSize * 1.12f).dp)
+                            .size((arabicSize * 1.04f).dp)
                             .border(BorderStroke(1.1.dp, palette.third), CircleShape)
                             .padding(2.dp)
                             .border(BorderStroke(.65.dp, palette.third.copy(alpha = .85f)), CircleShape),
@@ -530,9 +531,8 @@ private fun QuranReaderScreen(
                                     text.replace(" ", " ".repeat(1 + wordSpacing.toInt()))
                                 } else text
                                 append(spacedText)
-                                append("\u200A")
+                                // No added whitespace: marker sits directly beside the ayah text.
                                 appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
-                                append("\u200A")
                             }
                         }
                         Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
