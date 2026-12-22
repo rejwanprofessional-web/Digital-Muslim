@@ -155,13 +155,24 @@ private fun DigitalMuslimApp() {
             } else prefs.getString("language", "en") ?: "en"
         )
     }
-    var selected by remember { mutableStateOf(context.findComponentActivity()?.intent?.getStringExtra("open_screen") ?: "Home") }
+    val initialScreen = remember {
+        context.findComponentActivity()?.intent?.getStringExtra("open_screen") ?: "Home"
+    }
+    val navigationStack = remember { mutableStateListOf(initialScreen) }
+    val selected = navigationStack.lastOrNull() ?: "Home"
     var showExitConfirmation by remember { mutableStateOf(false) }
-    BackHandler {
-        if (selected != "Home") {
-            selected = "Home"
-        } else {
-            showExitConfirmation = true
+
+    fun navigateTo(screen: String) {
+        if (screen != selected) {
+            navigationStack.add(screen)
+        }
+    }
+
+    BackHandler(enabled = navigationStack.size > 1 || showExitConfirmation) {
+        if (showExitConfirmation) {
+            showExitConfirmation = false
+        } else if (navigationStack.size > 1) {
+            navigationStack.removeAt(navigationStack.lastIndex)
         }
     }
     val palette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
@@ -223,7 +234,7 @@ private fun DigitalMuslimApp() {
                                 language = if (language == "bn") "en" else "bn"
                                 prefs.edit().putString("language", language).apply()
                             }) { Text(if (language == "bn") "EN" else "বাংলা", color = DmColors.primary, fontWeight = FontWeight.SemiBold) }
-                            IconButton(onClick = { selected = "Appearance" }) {
+                            IconButton(onClick = { navigateTo("Appearance") }) {
                                 Icon(Icons.Outlined.Settings, contentDescription = tx("Settings", "সেটিংস"), tint = DmColors.primary)
                             }
                         },
@@ -242,7 +253,7 @@ private fun DigitalMuslimApp() {
                         tabs.forEach { (key, icon, label) ->
                             NavigationBarItem(
                                 selected = selected == key,
-                                onClick = { selected = key },
+                                onClick = { navigateTo(key) },
                                 icon = { if (key == "Worship") Icon(painter = painterResource(R.drawable.ic_mosque), contentDescription = label) else Icon(icon, contentDescription = label) },
                                 label = { Text(label, maxLines = 1) },
                                 colors = NavigationBarItemDefaults.colors(
@@ -269,7 +280,7 @@ private fun DigitalMuslimApp() {
                         "Quran" -> QuranScreen(Modifier.padding(padding))
                         "Appearance" -> AppearanceScreen(Modifier.padding(padding), themeId,
                             onThemeSelected = { id -> themeId = id; prefs.edit().putString("theme_id", id).apply() })
-                        "Tools" -> ModuleGrid(modules.filter { it.group == "tools" }, Modifier.padding(padding), onModule = { selected = it })
+                        "Tools" -> ModuleGrid(modules.filter { it.group == "tools" }, Modifier.padding(padding), onModule = { navigateTo(it) })
                         "Worship" -> ModuleGrid(modules.filter { it.group == "worship" }, Modifier.padding(padding), onModule = { selected = it })
                         "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
                         "Tasbih" -> TasbihScreen(Modifier.padding(padding))
@@ -284,7 +295,7 @@ private fun DigitalMuslimApp() {
                         else HomeScreen(
                             modules,
                             Modifier.padding(padding),
-                            onModule = { selected = it },
+                            onModule = { navigateTo(it) },
                             isNightMode = themeId == "dark" || themeId == "amoled",
                             onToggleDayNight = {
                                 val next = if (themeId == "dark" || themeId == "amoled") "light" else "dark"
