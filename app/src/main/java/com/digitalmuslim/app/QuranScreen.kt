@@ -465,7 +465,7 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    val ayahInlineContent = remember(verses, palette.third, arabicSize) {
+    val ayahInlineContent = remember(verses, palette.third, arabicSize, ayahSpacing) {
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
