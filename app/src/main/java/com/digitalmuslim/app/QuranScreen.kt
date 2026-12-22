@@ -152,6 +152,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     val surahProgress = remember { mutableStateMapOf<Int, Int>().apply {
         (1..114).forEach { number -> put(number, readerPrefs.getInt("surah_progress_$number", 0)) }
     } }
+    val juzProgress = remember { mutableStateMapOf<Int, Int>().apply {
+        (1..30).forEach { number -> put(number, readerPrefs.getInt("juz_progress_$number", 0)) }
+    } }
     var readingTheme by rememberSaveable { mutableStateOf(readerPrefs.getString("theme", "Paper") ?: "Paper") }
     var quranScript by rememberSaveable { mutableStateOf(readerPrefs.getString("script", "IndoPak") ?: "IndoPak") }
     var arabicFont by rememberSaveable { mutableStateOf((readerPrefs.getString("font", "Amiri") ?: "Amiri").let { if (it == "Naskh") "Amiri" else it }) }
@@ -215,7 +218,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
 
     when (page) {
         "surahs" -> SurahIndexScreen(modifier, data.surahs, mode, surahProgress, onBack = { page = "home" }, onSelect = { openSurah(it, null) })
-        "juz" -> JuzIndexScreen(modifier, onBack = { page = "home" }, onSelect = openJuz)
+        "juz" -> JuzIndexScreen(modifier, data, juzProgress, onBack = { page = "home" }, onSelect = openJuz)
         "reader" -> {
             val endExclusive = (readerEnd + 1).coerceIn((readerStart + 1).coerceAtMost(data.verses.size), data.verses.size)
             val selectedVerses = data.verses.subList(readerStart.coerceIn(0, data.verses.size - 1), endExclusive)
@@ -223,35 +226,48 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             val navigationSurah = selectedSurahNumber?.takeIf {
                 !readerTitle.startsWith("Juz ") && readerTitle != "Ayat al-Kursi"
             }?.let { number -> data.surahs.firstOrNull { it.index == number } }
+            val navigationJuz = readerTitle.removePrefix("Juz ").toIntOrNull()?.takeIf { it in 1..30 }
+            val progressKey = navigationJuz?.let { -it } ?: navigationSurah?.index
             QuranReaderScreen(
                 modifier, readerTitle, mode, selectedVerses, data.surahs, readingTheme, quranScript, arabicFont,
                 arabicSize, wordSpacing, lineSpacing,
                 onSettings = { showReaderSettings = true }, onBack = { page = "home" },
                 navigationSurah = navigationSurah,
-                progressAyah = navigationSurah?.let { surahProgress[it.index] ?: 0 } ?: 0,
-                savedScrollIndex = navigationSurah?.let { readerPrefs.getInt("surah_scroll_index_${it.index}", 0) } ?: 0,
-                savedScrollOffset = navigationSurah?.let { readerPrefs.getInt("surah_scroll_offset_${it.index}", 0) } ?: 0,
-                onScrollPosition = { surahNumber, index, offset ->
-                    readerPrefs.edit()
-                        .putInt("surah_scroll_index_$surahNumber", index)
-                        .putInt("surah_scroll_offset_$surahNumber", offset)
-                        .apply()
+                navigationJuz = navigationJuz,
+                progressAyah = navigationSurah?.let { surahProgress[it.index] ?: 0 } ?: navigationJuz?.let { juzProgress[it] ?: 0 } ?: 0,
+                progressTotal = navigationSurah?.verses ?: selectedVerses.size,
+                savedScrollIndex = progressKey?.let { readerPrefs.getInt("reader_scroll_index_$it", 0) } ?: 0,
+                savedScrollOffset = progressKey?.let { readerPrefs.getInt("reader_scroll_offset_$it", 0) } ?: 0,
+                onScrollPosition = { key, index, offset ->
+                    readerPrefs.edit().putInt("reader_scroll_index_$key", index)
+                        .putInt("reader_scroll_offset_$key", offset).apply()
                 },
-                onProgress = { surahNumber, ayah ->
-                    val previous = surahProgress[surahNumber] ?: 0
-                    if (ayah > previous) {
-                        surahProgress[surahNumber] = ayah
-                        readerPrefs.edit().putInt("surah_progress_$surahNumber", ayah).apply()
+                onProgress = { key, value ->
+                    if (key > 0) {
+                        if (value > (surahProgress[key] ?: 0)) {
+                            surahProgress[key] = value
+                            readerPrefs.edit().putInt("surah_progress_$key", value).apply()
+                        }
+                    } else {
+                        val n = -key
+                        if (value > (juzProgress[n] ?: 0)) {
+                            juzProgress[n] = value
+                            readerPrefs.edit().putInt("juz_progress_$n", value).apply()
+                        }
                     }
                 },
                 onResetProgress = {
-                    navigationSurah?.let { surah ->
-                        surahProgress[surah.index] = 0
-                        readerPrefs.edit()
-                            .putInt("surah_progress_${surah.index}", 0)
-                            .remove("surah_scroll_index_${surah.index}")
-                            .remove("surah_scroll_offset_${surah.index}")
-                            .apply()
+                    if (navigationSurah != null) {
+                        val n = navigationSurah.index
+                        surahProgress[n] = 0
+                        readerPrefs.edit().putInt("surah_progress_$n", 0)
+                            .remove("reader_scroll_index_$n").remove("reader_scroll_offset_$n")
+                            .remove("surah_scroll_index_$n").remove("surah_scroll_offset_$n").apply()
+                    } else if (navigationJuz != null) {
+                        juzProgress[navigationJuz] = 0
+                        val key = -navigationJuz
+                        readerPrefs.edit().putInt("juz_progress_$navigationJuz", 0)
+                            .remove("reader_scroll_index_$key").remove("reader_scroll_offset_$key").apply()
                     }
                 },
                 onPreviousSurah = { number -> if (number >= 1) openSurah(number, null) },
@@ -397,7 +413,7 @@ private fun SurahIndexScreen(modifier: Modifier, surahs: List<QuranSurah>, mode:
 }
 
 @Composable
-private fun JuzIndexScreen(modifier: Modifier, onBack: () -> Unit, onSelect: (Int) -> Unit) {
+private fun JuzIndexScreen(modifier: Modifier, data: QuranData, progress: Map<Int, Int>, onBack: () -> Unit, onSelect: (Int) -> Unit) {
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back") }
@@ -408,12 +424,27 @@ private fun JuzIndexScreen(modifier: Modifier, onBack: () -> Unit, onSelect: (In
         }
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items((1..30).toList()) { number ->
+                val marker = data.juz.first { it.index == number }
+                val start = data.verses.indexOfFirst { it.surah == marker.surah && it.ayah == marker.ayah }.coerceAtLeast(0)
+                val next = data.juz.firstOrNull { it.index == number + 1 }
+                val end = if (next == null) data.verses.lastIndex else (data.verses.indexOfFirst { it.surah == next.surah && it.ayah == next.ayah } - 1).coerceAtLeast(start)
+                val total = end - start + 1
+                val read = (progress[number] ?: 0).coerceIn(0, total)
                 Card(modifier = Modifier.fillMaxWidth().clickable { onSelect(number) },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(number.toString().padStart(2, '0'), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("  Juz $number", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text("الْجُزْءُ $number", fontFamily = FontFamily(Font(R.font.amiri_regular)), color = MaterialTheme.colorScheme.primary, fontSize = 21.sp)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(number.toString().padStart(2, '0'), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("Juz $number", fontWeight = FontWeight.SemiBold)
+                                Text("$total Ayahs", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("الْجُزْءُ $number", fontFamily = FontFamily(Font(R.font.amiri_regular)), color = MaterialTheme.colorScheme.primary, fontSize = 21.sp)
+                        }
+                        if (read > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LinearProgressIndicator(progress = { read.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.weight(1f).height(4.dp))
+                            Text("${read * 100 / total.coerceAtLeast(1)}%", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
@@ -491,7 +522,7 @@ private fun QuranReaderScreen(
     surahs: List<QuranSurah>, readingTheme: String, quranScript: String, arabicFont: String, arabicSize: Float,
     wordSpacing: Float, lineSpacing: Float,
     onSettings: () -> Unit, onBack: () -> Unit,
-    navigationSurah: QuranSurah?, progressAyah: Int,
+    navigationSurah: QuranSurah?, navigationJuz: Int?, progressAyah: Int, progressTotal: Int,
     savedScrollIndex: Int, savedScrollOffset: Int,
     onScrollPosition: (Int, Int, Int) -> Unit,
     onProgress: (Int, Int) -> Unit, onResetProgress: () -> Unit,
@@ -523,14 +554,16 @@ private fun QuranReaderScreen(
     var resetProgressSignal by remember { mutableIntStateOf(0) }
     LaunchedEffect(title, verses.firstOrNull()?.surah, verses.firstOrNull()?.ayah, savedScrollIndex, savedScrollOffset) {
         isNavigating = true
-        val restoreIndex = if (navigationSurah != null) savedScrollIndex.coerceIn(0, (groups.size - 1).coerceAtLeast(0)) else 0
-        listState.scrollToItem(restoreIndex, if (navigationSurah != null) savedScrollOffset.coerceAtLeast(0) else 0)
+        val hasSavedPosition = navigationSurah != null || navigationJuz != null
+        val restoreIndex = if (hasSavedPosition) savedScrollIndex.coerceIn(0, (groups.size - 1).coerceAtLeast(0)) else 0
+        listState.scrollToItem(restoreIndex, if (hasSavedPosition) savedScrollOffset.coerceAtLeast(0) else 0)
         withFrameNanos { }
         withFrameNanos { }
         isNavigating = false
     }
-    LaunchedEffect(navigationSurah?.index, groups) {
-        val surah = navigationSurah ?: return@LaunchedEffect
+    LaunchedEffect(navigationSurah?.index, navigationJuz, groups) {
+        if (navigationSurah == null && navigationJuz == null) return@LaunchedEffect
+        val progressKey = navigationJuz?.let { -it } ?: navigationSurah!!.index
         snapshotFlow {
             Triple(
                 listState.isScrollInProgress,
@@ -544,16 +577,19 @@ private fun QuranReaderScreen(
                     .coerceIn(0f, 1f)
                 val verseOffset = (visibleFraction * chunk.ayahs.size).toInt()
                     .coerceIn(0, chunk.ayahs.lastIndex)
-                onProgress(surah.index, chunk.ayahs[verseOffset].ayah)
+                val visibleVerse = chunk.ayahs[verseOffset]
+                val value = if (navigationJuz != null) verses.indexOfFirst { it.surah == visibleVerse.surah && it.ayah == visibleVerse.ayah } + 1 else visibleVerse.ayah
+                onProgress(progressKey, value)
             }
         }
     }
-    LaunchedEffect(navigationSurah?.index) {
-        val surah = navigationSurah ?: return@LaunchedEffect
+    LaunchedEffect(navigationSurah?.index, navigationJuz) {
+        if (navigationSurah == null && navigationJuz == null) return@LaunchedEffect
+        val progressKey = navigationJuz?.let { -it } ?: navigationSurah!!.index
         snapshotFlow {
             Triple(listState.isScrollInProgress, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
         }.collect { (scrolling, index, offset) ->
-            if (scrolling) onScrollPosition(surah.index, index, offset)
+            if (scrolling) onScrollPosition(progressKey, index, offset)
         }
     }
     LaunchedEffect(resetProgressSignal) {
@@ -568,15 +604,17 @@ private fun QuranReaderScreen(
             }
             IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, contentDescription = "Reading settings", tint = palette.third) }
         }
-        if (navigationSurah != null) {
-            val completedAyah = progressAyah.coerceIn(0, navigationSurah.verses)
-            val progressFraction = completedAyah.toFloat() / navigationSurah.verses.coerceAtLeast(1)
+        if (navigationSurah != null || navigationJuz != null) {
+            val progressUnit = if (navigationSurah != null) "Surah" else "Juz"
+            val total = (navigationSurah?.verses ?: progressTotal).coerceAtLeast(1)
+            val completedAyah = progressAyah.coerceIn(0, total)
+            val progressFraction = completedAyah.toFloat() / total
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 3.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Surah progress", color = palette.second.copy(alpha = .75f), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Text("$progressUnit progress", color = palette.second.copy(alpha = .75f), fontSize = 11.sp, modifier = Modifier.weight(1f))
                     Text("${(progressFraction * 100).toInt()}%", color = palette.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     TextButton(
                         onClick = { showResetProgressDialog = true },
@@ -720,11 +758,12 @@ private fun QuranReaderScreen(
             }
         }
     }
-    if (showResetProgressDialog && navigationSurah != null) {
+    if (showResetProgressDialog && (navigationSurah != null || navigationJuz != null)) {
+        val resetTitle = navigationSurah?.transliteration ?: "Juz $navigationJuz"
         AlertDialog(
             onDismissRequest = { showResetProgressDialog = false },
-            title = { Text("Reset ${navigationSurah.transliteration} progress?") },
-            text = { Text("This will clear the saved reading progress for this Surah only. Other Surahs will not be affected.") },
+            title = { Text("Reset $resetTitle progress?") },
+            text = { Text("This will clear the saved reading progress and reading position for this $resetTitle only. Other Surahs and Juz will not be affected.") },
             confirmButton = {
                 TextButton(onClick = {
                     onResetProgress()
