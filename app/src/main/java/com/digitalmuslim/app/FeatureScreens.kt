@@ -406,41 +406,68 @@ internal fun calculatePrayerTimes(
 @Composable
 fun QiblaScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val bn = LocalDmLanguage.current == "bn"
     val location = DmLocationManager.current
-    val lat = location.latitude
-    val lon = location.longitude
-    val bearing = remember(lat, lon) { qiblaBearing(lat, lon) }
-    var azimuth by remember { mutableFloatStateOf(Float.NaN) }
-    var sensorAvailable by remember { mutableStateOf(false) }
-    DisposableEffect(context) {
-        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        sensorAvailable = sensor != null
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                val matrix = FloatArray(9)
-                val orientation = FloatArray(3)
-                SensorManager.getRotationMatrixFromVector(matrix, event.values)
-                SensorManager.getOrientation(matrix, orientation)
-                azimuth = (Math.toDegrees(orientation[0].toDouble()).toFloat() + 360f) % 360f
-            }
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-        }
-        if (sensor != null) manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
-        onDispose { manager.unregisterListener(listener) }
+    var placeName by remember { mutableStateOf("") }
+    LaunchedEffect(location.latitude, location.longitude) {
+        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude)
     }
-    val relative = if (azimuth.isNaN()) Float.NaN else ((bearing - azimuth + 360f) % 360f)
-    Column(modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(tx("Qibla Compass", "কিবলা কম্পাস"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(tx("Kaaba direction from your saved coordinates", "সংরক্ষিত অবস্থান থেকে কাবার দিক"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(Icons.Default.Navigation, contentDescription = "Qibla needle", modifier = Modifier.size(220.dp).rotate(if (relative.isNaN()) bearing else relative), tint = MaterialTheme.colorScheme.primary)
-        Text(if (relative.isNaN()) tx("Compass unavailable", "কম্পাস পাওয়া যাচ্ছে না") else tx("Turn ${relative.roundToInt()}° toward Qibla", "কিবলার দিকে ${relative.roundToInt()}° ঘোরান"),
-            fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(tx("Qibla bearing: ${bearing.roundToInt()}° from true north", "উত্তর দিক থেকে কিবলার কোণ: ${bearing.roundToInt()}°"), fontSize = 14.sp)
-        Text(if (sensorAvailable) tx("Keep your phone flat and away from magnets or metal objects. Calibrate if the compass drifts.", "ফোন সমতল রাখুন এবং চুম্বক বা ধাতব বস্তু থেকে দূরে রাখুন। কম্পাসের দিক ভুল হলে ক্যালিব্রেট করুন।")
-            else tx("This device does not expose a rotation-vector sensor. The Qibla bearing is shown, but live compass guidance is unavailable.", "এই ডিভাইসে Rotation Vector Sensor নেই। কিবলার কোণ দেখা যাবে, তবে লাইভ কম্পাস নির্দেশনা পাওয়া যাবে না।"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Text(tx("Coordinates: %.4f, %.4f".format(Locale.US, lat, lon), "স্থানাঙ্ক: %.4f, %.4f".format(Locale.US, lat, lon)), fontSize = 11.sp)
+    val hasLocationPermission = remember(context) {
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+    val gpsEnabled = remember(context) {
+        runCatching {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+    }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Qibla Compass", "কিবলা কম্পাস"),
+            subtitle = tx("Kaaba direction calculated from your saved location", "সংরক্ষিত অবস্থান থেকে কাবার দিকনির্দেশ")
+        )
+        QiblaCompassHeroCard(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            placeName = placeName,
+            hasLocationPermission = hasLocationPermission,
+            gpsEnabled = gpsEnabled,
+            bn = bn,
+            compact = true
+        )
+        SharedLocationControls()
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    tx("Coordinates", "স্থানাঙ্ক"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DmColors.textPrimary
+                )
+                Text(
+                    "%.5f°, %.5f°".format(Locale.US, location.latitude, location.longitude),
+                    fontSize = 12.sp,
+                    color = DmColors.textMuted
+                )
+                Text(
+                    tx(
+                        "Keep your phone flat and away from magnets, cases with metal clasps, or electronics for accurate readings.",
+                        "সঠিক দিক পেতে ফোন সমতল রাখুন এবং চুম্বক, ধাতব কেস বা ইলেকট্রনিক বস্তু থেকে দূরে রাখুন।"
+                    ),
+                    fontSize = 11.5.sp,
+                    color = DmColors.textSecondary,
+                    lineHeight = 16.sp
+                )
+            }
+        }
     }
 }
 private fun qiblaBearing(lat: Double, lon: Double): Float {
@@ -614,19 +641,115 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
 
 @Composable
 fun HijriCalendarScreen(modifier: Modifier = Modifier) {
-    val now = Calendar.getInstance()
-    val h = civilHijri(now.get(Calendar.YEAR), now.get(Calendar.MONTH)+1, now.get(Calendar.DAY_OF_MONTH))
-    val months = listOf("Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Sha'ban","Ramadan","Shawwal","Dhu al-Qi'dah","Dhu al-Hijjah")
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tx("Islamic Calendar", "ইসলামি ক্যালেন্ডার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Card {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tx("Estimated Hijri date", "আনুমানিক হিজরি তারিখ"), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${h.third} ${months[(h.second-1).coerceIn(0,11)]} ${h.first} AH", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(SimpleDateFormat("EEEE, dd MMMM yyyy", if (LocalDmLanguage.current == "bn") Locale("bn", "IN") else Locale.getDefault()).format(now.time))
+    val context = LocalContext.current
+    val bn = LocalDmLanguage.current == "bn"
+    var offsetDays by remember { mutableIntStateOf(HijriDateHelper.getOffsetDays(context)) }
+    val now = remember { Calendar.getInstance() }
+    val formattedHijri = remember(offsetDays, bn) { HijriDateHelper.formatToday(offsetDays, bn) }
+    val gregorian = remember(bn) {
+        SimpleDateFormat("EEEE, dd MMMM yyyy", if (bn) Locale("bn", "IN") else Locale.getDefault()).format(now.time)
+    }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Islamic Calendar", "ইসলামি ক্যালেন্ডার"),
+            subtitle = tx("Estimated tabular Hijri date with local adjustment", "আনুমানিক হিজরি তারিখ ও স্থানীয় সমন্বয়")
+        )
+        DmCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = DmColors.accent.copy(alpha = 0.36f)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        tx("Estimated Hijri date", "আনুমানিক হিজরি তারিখ"),
+                        fontSize = 12.sp,
+                        color = DmColors.textMuted,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    DmStatusPill(
+                        text = tx("Estimated", "আনুমানিক"),
+                        containerColor = DmColors.accentSoft,
+                        contentColor = DmColors.statusWarning
+                    )
+                }
+                Text(
+                    formattedHijri,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DmColors.primary
+                )
+                HorizontalDivider(color = DmColors.borderColor)
+                Text(gregorian, fontSize = 13.sp, color = DmColors.textSecondary)
             }
         }
-        Text(tx("This date uses the tabular Islamic civil calendar. It may differ from local moon sighting and the official calendar followed in your area. Confirm religious dates with your local authority.", "এই তারিখ গাণিতিক ইসলামি নাগরিক ক্যালেন্ডার অনুযায়ী। স্থানীয় চাঁদ দেখা বা এলাকার সরকারি ক্যালেন্ডারের সঙ্গে পার্থক্য হতে পারে। ধর্মীয় তারিখ স্থানীয় কর্তৃপক্ষের সঙ্গে নিশ্চিত করুন।"))
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    tx("Local moon-sighting adjustment", "স্থানীয় চাঁদ দেখা অনুযায়ী সমন্বয়"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DmColors.textPrimary
+                )
+                Text(
+                    tx(
+                        "Adjust by ±1 or ±2 days if your local moon sighting differs from the tabular calculation.",
+                        "আপনার এলাকার চাঁদ দেখার সঙ্গে গাণিতিক তারিখের পার্থক্য থাকলে ±১ বা ±২ দিন সমন্বয় করুন।"
+                    ),
+                    fontSize = 12.sp,
+                    color = DmColors.textSecondary,
+                    lineHeight = 17.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    (-2..2).forEach { delta ->
+                        val selected = offsetDays == delta
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                offsetDays = delta
+                                HijriDateHelper.setOffsetDays(context, delta)
+                            },
+                            label = {
+                                Text(
+                                    if (delta > 0) "+$delta" else "$delta",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            tx(
+                "This date uses the tabular Islamic civil calendar. It may differ from local moon sighting and the official calendar followed in your area. Confirm religious dates with your local authority.",
+                "এই তারিখ গাণিতিক ইসলামি নাগরিক ক্যালেন্ডার অনুযায়ী। স্থানীয় চাঁদ দেখা বা এলাকার সরকারি ক্যালেন্ডারের সঙ্গে পার্থক্য হতে পারে। ধর্মীয় তারিখ স্থানীয় কর্তৃপক্ষের সঙ্গে নিশ্চিত করুন।"
+            ),
+            fontSize = 12.sp,
+            color = DmColors.textMuted,
+            lineHeight = 18.sp
+        )
     }
 }
 internal fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
