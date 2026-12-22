@@ -461,16 +461,15 @@ private fun QuranReaderScreen(
         "System Arabic" -> FontFamily.Default
         else -> FontFamily(Font(R.font.amiri_regular))
     }
-    // Derive the medallion diameter from the same sp scale as the Quran text.
-    // The inline placeholder is slightly wider to reserve a small, consistent
-    // clearance around the circle and prevent Arabic glyphs/diacritics colliding.
-    val markerDiameter = with(LocalDensity.current) { (arabicSize * .98f).sp.toDp() }
+    // Keep the circle smaller than its reserved inline slot. Explicit hair spaces
+    // on both sides protect Arabic glyphs and diacritics from touching the medallion.
+    val markerDiameter = with(LocalDensity.current) { (arabicSize * .96f).sp.toDp() }
     val ayahInlineContent = remember(verses, palette.third, markerDiameter) {
         verses.associate { verse ->
             "ayah_${verse.surah}_${verse.ayah}" to InlineTextContent(
                 placeholder = Placeholder(
-                    width = 1.18.em,
-                    height = 1.18.em,
+                    width = 1.30.em,
+                    height = 1.30.em,
                     placeholderVerticalAlign = PlaceholderVerticalAlign.Center
                 )
             ) {
@@ -534,8 +533,10 @@ private fun QuranReaderScreen(
                                     text.replace(" ", " ".repeat(1 + wordSpacing.toInt()))
                                 } else text
                                 append(spacedText)
-                                // No added whitespace: marker sits directly beside the ayah text.
+                                // Hair spaces plus the wider inline slot prevent marker/text collision.
+                                append("\u200A")
                                 appendInlineContent("ayah_${verse.surah}_${verse.ayah}", "[${verse.ayah}]")
+                                append("\u200A")
                             }
                         }
                         Text(continuousText, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
