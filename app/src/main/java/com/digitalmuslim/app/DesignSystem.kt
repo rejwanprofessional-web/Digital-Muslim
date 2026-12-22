@@ -293,6 +293,77 @@ internal fun DmGeometricOrnament(
     }
 }
 
+/**
+ * Minimal Islamic manuscript-inspired section divider with a small central
+ * 8-point diamond/star motif.
+ */
+@Composable
+internal fun DmManuscriptDivider(
+    modifier: Modifier = Modifier,
+    lineColor: Color = DmColors.borderColor,
+    ornamentColor: Color = DmColors.accent.copy(alpha = 0.65f)
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(14.dp)
+    ) {
+        val midY = size.height / 2f
+        val midX = size.width / 2f
+        val gap = 14.dp.toPx()
+        drawLine(color = lineColor, start = Offset(0f, midY), end = Offset(midX - gap, midY), strokeWidth = 1.dp.toPx())
+        drawLine(color = lineColor, start = Offset(midX + gap, midY), end = Offset(size.width, midY), strokeWidth = 1.dp.toPx())
+        val r = 4.5.dp.toPx()
+        val diamond = Path().apply {
+            moveTo(midX, midY - r)
+            lineTo(midX + r, midY)
+            lineTo(midX, midY + r)
+            lineTo(midX - r, midY)
+            close()
+        }
+        drawPath(diamond, color = ornamentColor, style = Stroke(width = 1.1.dp.toPx()))
+        drawCircle(color = ornamentColor, radius = 1.5.dp.toPx(), center = Offset(midX, midY))
+    }
+}
+
+/**
+ * Subtle corner interlocking geometric pattern for editorial Quran browse cards.
+ */
+@Composable
+internal fun DmGeometricLattice(
+    modifier: Modifier = Modifier,
+    color: Color = DmColors.accent.copy(alpha = 0.14f),
+    alignRight: Boolean = true
+) {
+    Canvas(modifier = modifier) {
+        val step = 30.dp.toPx()
+        val originX = if (alignRight) size.width - step * 0.85f else step * 0.85f
+        val originY = size.height * 0.5f
+        val radii = listOf(step * 0.95f, step * 0.65f)
+        radii.forEach { r ->
+            val p1 = Path()
+            val p2 = Path()
+            for (i in 0 until 4) {
+                val a1 = (i * 90.0) * PI / 180.0
+                val a2 = (i * 90.0 + 45.0) * PI / 180.0
+                val x1 = originX + (cos(a1) * r).toFloat()
+                val y1 = originY + (sin(a1) * r).toFloat()
+                val x2 = originX + (cos(a2) * r).toFloat()
+                val y2 = originY + (sin(a2) * r).toFloat()
+                if (i == 0) {
+                    p1.moveTo(x1, y1); p2.moveTo(x2, y2)
+                } else {
+                    p1.lineTo(x1, y1); p2.lineTo(x2, y2)
+                }
+            }
+            p1.close(); p2.close()
+            drawPath(p1, color = color, style = Stroke(width = 1.dp.toPx()))
+            drawPath(p2, color = color, style = Stroke(width = 1.dp.toPx()))
+        }
+        drawCircle(color = color, radius = step * 0.30f, center = Offset(originX, originY), style = Stroke(width = 1.dp.toPx()))
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared domain helpers (preserving existing calculation formulas)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -306,12 +377,110 @@ internal data class PrayerDayEntry(
     val timestampMs: Long?
 )
 
+internal data class SolarTimes(
+    val sunriseMs: Long?,
+    val sunsetMs: Long?,
+    val sunriseLabel: String,
+    val sunsetLabel: String,
+    val daylightDurationMs: Long?,
+    val isValid: Boolean
+)
+
+internal object SolarCalculationHelper {
+    /**
+     * Computes true astronomical solar sunrise and sunset using the standard
+     * -0.833° solar altitude angle (atmospheric refraction + solar radius),
+     * completely independent of Maghrib prayer time and manual prayer offsets.
+     */
+    fun calculate(
+        nowMs: Long,
+        latitude: Double,
+        longitude: Double,
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): SolarTimes {
+        if (!latitude.isFinite() || !longitude.isFinite() ||
+            latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+        ) {
+            return SolarTimes(null, null, "—", "—", null, isValid = false)
+        }
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMs }
+        val day = cal.get(Calendar.DAY_OF_YEAR)
+        val gamma = 2.0 * PI / 365.0 * (day - 1)
+        val eqTime = 229.18 * (
+            0.000075 +
+                0.001868 * cos(gamma) -
+                0.032077 * sin(gamma) -
+                0.014615 * cos(2 * gamma) -
+                0.040849 * sin(2 * gamma)
+            )
+        val decl = 0.006918 -
+            0.399912 * cos(gamma) +
+            0.070257 * sin(gamma) -
+            0.006758 * cos(2 * gamma) +
+            0.000907 * sin(2 * gamma) -
+            0.002697 * cos(3 * gamma) +
+            0.00148 * sin(3 * gamma)
+        val latRad = Math.toRadians(latitude)
+        val tzHours = timeZone.getOffset(nowMs) / 3_600_000.0
+        val solarNoonHours = 12.0 + tzHours - longitude / 15.0 - eqTime / 60.0
+        val denominator = cos(latRad) * cos(decl)
+        if (kotlin.math.abs(denominator) < 1e-9) {
+            return SolarTimes(null, null, "—", "—", null, isValid = false)
+        }
+        val cosH = (sin(Math.toRadians(-0.833)) - sin(latRad) * sin(decl)) / denominator
+        if (cosH !in -1.0..1.0) {
+            // Polar day or polar night: no sunrise/sunset on this date
+            return SolarTimes(null, null, "—", "—", null, isValid = false)
+        }
+        val hourAngleHours = Math.toDegrees(kotlin.math.acos(cosH)) / 15.0
+        val sunriseHours = solarNoonHours - hourAngleHours
+        val sunsetHours = solarNoonHours + hourAngleHours
+
+        val startOfDay = (cal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val sunriseMs = startOfDay + (sunriseHours * 3_600_000.0).toLong()
+        val sunsetMs = startOfDay + (sunsetHours * 3_600_000.0).toLong()
+        val fmt = SimpleDateFormat("hh:mm a", Locale.US).apply { this.timeZone = timeZone }
+        val duration = (sunsetMs - sunriseMs).takeIf { it > 0L }
+
+        return SolarTimes(
+            sunriseMs = sunriseMs,
+            sunsetMs = sunsetMs,
+            sunriseLabel = fmt.format(Date(sunriseMs)),
+            sunsetLabel = fmt.format(Date(sunsetMs)),
+            daylightDurationMs = duration,
+            isValid = duration != null
+        )
+    }
+
+    fun formatDuration(durationMs: Long?, bangla: Boolean): String {
+        if (durationMs == null || durationMs <= 0L) return "—"
+        val totalMinutes = (durationMs / 60_000L).toInt()
+        val hours = totalMinutes / 60
+        val minutes = totalMinutes % 60
+        return if (bangla) "${hours}ঘ ${minutes.toString().padStart(2, '0')}মি"
+        else "${hours}h ${minutes.toString().padStart(2, '0')}m"
+    }
+
+    fun formatLatitude(lat: Double): String {
+        if (!lat.isFinite() || lat !in -90.0..90.0) return "—"
+        val hemi = if (lat >= 0.0) "N" else "S"
+        return String.format(Locale.US, "%.2f° %s", kotlin.math.abs(lat), hemi)
+    }
+}
+
 internal data class PrayerDaySchedule(
     val entries: List<PrayerDayEntry>,
     val currentKey: String?,
     val nextEntry: PrayerDayEntry?,
     val sunriseMs: Long?,
     val sunsetMs: Long?,
+    val solarTimes: SolarTimes,
     val method: String,
     val hanafi: Boolean
 )
@@ -341,6 +510,7 @@ internal object PrayerScheduleHelper {
             asrFactor = if (hanafi) 2.0 else 1.0,
             highLatitudeRule = rule
         )
+        val solar = SolarCalculationHelper.calculate(nowMs, location.latitude, location.longitude)
 
         fun toMillisOnDay(baseCal: Calendar, formatted: String): Long? {
             if (formatted == "N/A") return null
@@ -421,8 +591,9 @@ internal object PrayerScheduleHelper {
             entries = entries,
             currentKey = current?.key ?: "isha",
             nextEntry = next,
-            sunriseMs = entries.firstOrNull { it.key == "sunrise" }?.timestampMs,
-            sunsetMs = entries.firstOrNull { it.key == "maghrib" }?.timestampMs,
+            sunriseMs = solar.sunriseMs,
+            sunsetMs = solar.sunsetMs,
+            solarTimes = solar,
             method = method,
             hanafi = hanafi
         )

@@ -12,10 +12,12 @@ import java.util.Locale
 
 internal data class DailyHadithData(
     val collectionName: String,
+    val sectionName: String,
     val hadithNumber: Int,
     val arabicText: String,
     val bengaliText: String,
     val englishText: String,
+    val apiGrades: String,
     val sourceUrl: String,
     val dateKey: String,
     val fetchedAtMs: Long,
@@ -29,12 +31,14 @@ internal sealed class DailyHadithResult {
 }
 
 /**
- * Fetches one verified Hadith per day from the public fawazahmed0/hadith-api
- * CDN repository (Forty Hadith of an-Nawawi, numbers 1..42).
+ * Fetches one Hadith per day from the public fawazahmed0/hadith-api CDN
+ * repository (Forty Hadith of an-Nawawi, numbers 1..42).
  *
- * Integrity guarantee: never fabricates Arabic wording, translations,
- * collection names, Hadith numbers, or authenticity grades. Caches the last
- * successfully verified entry locally for offline access.
+ * Integrity guarantee: displays only Arabic text, translation, collection,
+ * section, number, and authenticity grades actually returned by the API.
+ * Never fabricates text, references, or grading, and never claims API data
+ * is independently scholar-verified. Caches the last received entry locally
+ * for offline access.
  */
 internal object DailyHadithRepository {
     private const val PREFS_NAME = "daily_hadith_cache"
@@ -59,6 +63,8 @@ internal object DailyHadithRepository {
         val bengali = prefs.getString("bengali_text", null).orEmpty()
         val english = prefs.getString("english_text", null).orEmpty()
         val collection = prefs.getString("collection_name", null).orEmpty()
+        val section = prefs.getString("section_name", "").orEmpty()
+        val grades = prefs.getString("api_grades", "").orEmpty()
         val number = prefs.getInt("hadith_number", 0)
         val dateKey = prefs.getString("date_key", null).orEmpty()
         val fetchedAt = prefs.getLong("fetched_at_ms", 0L)
@@ -68,10 +74,12 @@ internal object DailyHadithRepository {
         }
         return DailyHadithData(
             collectionName = collection,
+            sectionName = section,
             hadithNumber = number,
             arabicText = arabic,
             bengaliText = bengali,
             englishText = english,
+            apiGrades = grades,
             sourceUrl = sourceUrl,
             dateKey = dateKey,
             fetchedAtMs = fetchedAt,
@@ -82,6 +90,8 @@ internal object DailyHadithRepository {
     private fun saveCache(context: Context, data: DailyHadithData) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString("collection_name", data.collectionName)
+            .putString("section_name", data.sectionName)
+            .putString("api_grades", data.apiGrades)
             .putInt("hadith_number", data.hadithNumber)
             .putString("arabic_text", data.arabicText)
             .putString("bengali_text", data.bengaliText)
@@ -90,6 +100,31 @@ internal object DailyHadithRepository {
             .putString("date_key", data.dateKey)
             .putLong("fetched_at_ms", data.fetchedAtMs)
             .apply()
+    }
+
+    private fun extractGrades(entry: JSONObject): String {
+        val gradesArray = entry.optJSONArray("grades") ?: return ""
+        val parts = mutableListOf<String>()
+        for (i in 0 until gradesArray.length()) {
+            val item = gradesArray.optJSONObject(i) ?: continue
+            val grade = item.optString("grade").trim()
+            val name = item.optString("name").trim()
+            if (grade.isNotBlank()) {
+                parts += if (name.isNotBlank()) "$grade ($name)" else grade
+            }
+        }
+        return parts.joinToString(", ")
+    }
+
+    private fun extractSection(metadata: JSONObject?): String {
+        val sectionObj = metadata?.optJSONObject("section") ?: return ""
+        val keys = sectionObj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val value = sectionObj.optString(key).trim()
+            if (value.isNotBlank()) return value
+        }
+        return ""
     }
 
     private fun fetchJson(urlText: String): JSONObject {
@@ -131,11 +166,13 @@ internal object DailyHadithRepository {
                 val benJson = fetchJson(benUrl)
                 val engJson = runCatching { fetchJson(engUrl) }.getOrNull()
 
-                val collection = benJson.optJSONObject("metadata")?.optString("name")
-                    ?.takeIf { it.isNotBlank() }
-                    ?: araJson.optJSONObject("metadata")?.optString("name")
-                        ?.takeIf { it.isNotBlank() }
+                val benMeta = benJson.optJSONObject("metadata")
+                val araMeta = araJson.optJSONObject("metadata")
+                val collection = benMeta?.optString("name")?.takeIf { it.isNotBlank() }
+                    ?: araMeta?.optString("name")?.takeIf { it.isNotBlank() }
                     ?: throw IllegalStateException("Missing collection metadata")
+
+                val section = extractSection(benMeta).ifBlank { extractSection(araMeta) }
 
                 val araEntry = araJson.optJSONArray("hadiths")?.optJSONObject(0)
                     ?: throw IllegalStateException("Missing Arabic Hadith entry")
@@ -147,6 +184,9 @@ internal object DailyHadithRepository {
                 val bengaliText = benEntry.optString("text").trim()
                 val englishText = engEntry?.optString("text").orEmpty().trim()
                 val verifiedNum = benEntry.optInt("hadithnumber", number)
+                val grades = extractGrades(benEntry).ifBlank {
+                    engEntry?.let { extractGrades(it) }.orEmpty()
+                }
 
                 if (arabicText.isBlank() || bengaliText.isBlank() || verifiedNum <= 0) {
                     throw IllegalStateException("Incomplete Hadith payload")
@@ -154,10 +194,12 @@ internal object DailyHadithRepository {
 
                 val fresh = DailyHadithData(
                     collectionName = collection,
+                    sectionName = if (section == collection) "" else section,
                     hadithNumber = verifiedNum,
                     arabicText = arabicText,
                     bengaliText = bengaliText,
                     englishText = englishText,
+                    apiGrades = grades,
                     sourceUrl = "$BASE_CDN/ben-nawawi/$verifiedNum.json",
                     dateKey = todayKey,
                     fetchedAtMs = System.currentTimeMillis(),
@@ -170,8 +212,8 @@ internal object DailyHadithRepository {
                     DailyHadithResult.Success(cached.copy(isFromCache = true))
                 } else {
                     DailyHadithResult.Error(
-                        messageEn = "Unable to load today's verified Hadith right now. Connect to the internet and tap Retry.",
-                        messageBn = "আজকের যাচাইকৃত হাদিস এখন লোড করা যাচ্ছে না। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"
+                        messageEn = "Unable to load today's Hadith right now. Connect to the internet and tap Retry.",
+                        messageBn = "আজকের হাদিস এখন লোড করা যাচ্ছে না। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"
                     )
                 }
             }

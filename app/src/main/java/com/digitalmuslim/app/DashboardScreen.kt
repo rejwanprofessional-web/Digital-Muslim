@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -40,7 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -75,29 +74,21 @@ internal fun DashboardScreen(
     var hadithRetrySignal by remember { mutableIntStateOf(0) }
     var hadithExpanded by remember { mutableStateOf(false) }
 
-    // Read cached weather temperature shared with existing widget (no duplicate weather engine)
     val weatherPrefs = remember { context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE) }
     var cachedTemp by remember { mutableStateOf(weatherPrefs.getString("temperature", null)) }
     var cachedWeatherCode by remember { mutableIntStateOf(weatherPrefs.getInt("weather_code", -1)) }
 
-    // Tick every 30s only while visible/resumed
-    DisposableEffect(lifecycleOwner) {
-        var active = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        val observer = LifecycleEventObserver { _, event ->
-            active = event == Lifecycle.Event.ON_RESUME
-            if (active) nowMs = System.currentTimeMillis()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000L)
-            nowMs = System.currentTimeMillis()
+    // Lifecycle-aware ticker: runs only while screen is RESUMED (no background churn)
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                delay(30_000L)
+            }
         }
     }
 
-    // Resolve human-readable location name using shared LocationNameCache
+    // Resolve location name using shared LocationNameCache
     LaunchedEffect(location.latitude, location.longitude) {
         placeName = LocationNameCache.resolve(context, location.latitude, location.longitude)
     }
@@ -139,15 +130,16 @@ internal fun DashboardScreen(
         }
     }
 
-    // Load Daily Hadith (verified API + offline cache)
-    LaunchedEffect(hadithRetrySignal) {
+    // Track current date key so Daily Hadith automatically updates across midnight
+    val todayDateKey = remember(nowMs / 60_000L) { DailyHadithRepository.todayDateKey(nowMs) }
+    LaunchedEffect(todayDateKey, hadithRetrySignal) {
         hadithState = DailyHadithResult.Loading
         hadithState = DailyHadithRepository.loadToday(context, forceRefresh = hadithRetrySignal > 0)
     }
 
-    val hijriOffset = remember(nowMs) { HijriDateHelper.getOffsetDays(context) }
-    val hijriLabel = remember(nowMs, hijriOffset, bn) { HijriDateHelper.formatToday(hijriOffset, bn) }
-    val gregorianLabel = remember(nowMs, bn) {
+    val hijriOffset = remember(nowMs / 60_000L) { HijriDateHelper.getOffsetDays(context) }
+    val hijriLabel = remember(todayDateKey, hijriOffset, bn) { HijriDateHelper.formatToday(hijriOffset, bn) }
+    val gregorianLabel = remember(todayDateKey, bn) {
         SimpleDateFormat("EEEE, dd MMMM yyyy", if (bn) Locale("bn", "IN") else Locale.ENGLISH).format(Date(nowMs))
     }
 
@@ -156,6 +148,9 @@ internal fun DashboardScreen(
     }
     val nextPrayer = schedule.nextEntry
     val remainingMs = (nextPrayer?.timestampMs ?: nowMs) - nowMs
+    val resolvedPlace = placeName.ifBlank {
+        String.format(Locale.US, "%.2f°, %.2f°", location.latitude, location.longitude)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -187,9 +182,7 @@ internal fun DashboardScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = placeName.ifBlank {
-                                String.format(Locale.US, "%.2f°, %.2f°", location.latitude, location.longitude)
-                            },
+                            text = resolvedPlace,
                             color = DmColors.textPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -233,7 +226,7 @@ internal fun DashboardScreen(
             }
         }
 
-        // ── B. Daily Hadith Card (verified API + offline cache) ──────────────
+        // ── B. Daily Hadith Card (API + offline cache, source-honest) ────────
         item(key = "daily_hadith") {
             DailyHadithCard(
                 state = hadithState,
@@ -244,10 +237,12 @@ internal fun DashboardScreen(
             )
         }
 
-        // ── C. Animated Sunrise-Sunset Visualization (+ Weather chip) ────────
+        // ── C. Minimal 3D Sunrise-Sunset Visualization + Latitude & Weather ──
         item(key = "sun_path") {
-            SunPathCard(
-                schedule = schedule,
+            Solar3DCard(
+                solar = schedule.solarTimes,
+                latitude = location.latitude,
+                locationName = resolvedPlace,
                 nowMs = nowMs,
                 bn = bn,
                 weatherTemp = cachedTemp,
@@ -267,8 +262,7 @@ internal fun DashboardScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         DmGeometricOrnament(
-                            modifier = Modifier
-                                .matchParentSize(),
+                            modifier = Modifier.matchParentSize(),
                             color = DmColors.accent.copy(alpha = 0.16f)
                         )
                         Row(
@@ -431,7 +425,7 @@ private fun DailyHadithCard(
                 )
                 if (state is DailyHadithResult.Success) {
                     DmStatusPill(
-                        text = if (state.data.isFromCache) tx("Cached", "ক্যাশড") else tx("Verified", "যাচাইকৃত"),
+                        text = if (state.data.isFromCache) tx("Cached", "ক্যাশড") else tx("Synced", "সিঙ্ককৃত"),
                         containerColor = if (state.data.isFromCache) DmColors.accentSoft else DmColors.primarySoft,
                         contentColor = if (state.data.isFromCache) DmColors.statusWarning else DmColors.primary
                     )
@@ -510,17 +504,23 @@ private fun DailyHadithCard(
                         overflow = TextOverflow.Ellipsis
                     )
 
+                    val refParts = buildList {
+                        add("${data.collectionName} • #${data.hadithNumber}")
+                        if (data.sectionName.isNotBlank()) add(data.sectionName)
+                        if (data.apiGrades.isNotBlank()) add(data.apiGrades)
+                    }.joinToString(" • ")
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${data.collectionName} • #${data.hadithNumber}",
+                            text = refParts,
                             color = DmColors.textMuted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            maxLines = 1,
+                            maxLines = if (expanded) 3 else 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
@@ -544,22 +544,26 @@ private fun DailyHadithCard(
     }
 }
 
+/**
+ * Minimal, theme-adaptive 3D-inspired Sunrise & Sunset visualization using
+ * true astronomical solar times (completely independent of Maghrib prayer time).
+ */
 @Composable
-private fun SunPathCard(
-    schedule: PrayerDaySchedule,
+private fun Solar3DCard(
+    solar: SolarTimes,
+    latitude: Double,
+    locationName: String,
     nowMs: Long,
     bn: Boolean,
     weatherTemp: String?,
     weatherCode: Int,
     onWeatherClick: () -> Unit
 ) {
-    val sunriseMs = schedule.sunriseMs
-    val sunsetMs = schedule.sunsetMs
-    val sunriseLabel = schedule.entries.firstOrNull { it.key == "sunrise" }?.displayTime ?: "—"
-    val sunsetLabel = schedule.entries.firstOrNull { it.key == "maghrib" }?.displayTime ?: "—"
+    val sunriseMs = solar.sunriseMs
+    val sunsetMs = solar.sunsetMs
 
     val sunPhase = when {
-        sunriseMs == null || sunsetMs == null || sunsetMs <= sunriseMs -> "unknown"
+        !solar.isValid || sunriseMs == null || sunsetMs == null -> "unavailable"
         nowMs < sunriseMs -> "before_sunrise"
         nowMs > sunsetMs -> "after_sunset"
         else -> "daytime"
@@ -573,29 +577,46 @@ private fun SunPathCard(
     }
     val animatedProgress by animateFloatAsState(
         targetValue = rawProgress,
-        animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
-        label = "sun_path_progress"
+        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        label = "solar_3d_progress"
     )
 
     val phaseText = when (sunPhase) {
         "before_sunrise" -> tx("Before Sunrise", "সূর্যোদয়ের আগে")
         "daytime" -> tx("Daylight", "দিনকাল")
         "after_sunset" -> tx("After Sunset", "সূর্যাস্তের পর")
-        else -> tx("Solar Path", "সূর্যের গতিপথ")
+        else -> tx("Solar Path Unavailable", "সূর্য-তথ্য অনুপলব্ধ")
     }
 
-    val arcTrackColor = DmColors.onSurface.copy(alpha = 0.14f)
-    val arcActiveColor = DmColors.accent
-    val sunGlowColor = if (sunPhase == "daytime") DmColors.accent else DmColors.primary.copy(alpha = 0.55f)
-    val horizonColor = DmColors.borderColor
+    val isDark = DmColors.isDark
+    val primary = DmColors.primary
+    val accent = DmColors.accent
+    val surface = DmColors.surface
+    val border = DmColors.borderColor
+
+    val skyTopColor = when (sunPhase) {
+        "daytime" -> if (isDark) primary.copy(alpha = 0.22f) else accent.copy(alpha = 0.14f)
+        "before_sunrise" -> if (isDark) primary.copy(alpha = 0.16f) else primary.copy(alpha = 0.09f)
+        "after_sunset" -> if (isDark) Color(0xFF0A1218).copy(alpha = 0.65f) else primary.copy(alpha = 0.12f)
+        else -> DmColors.surfaceSubtle
+    }
+    val skyBottomColor = if (isDark) surface else surface.copy(alpha = 0.92f)
+    val horizonShadeColor = when (sunPhase) {
+        "daytime" -> accent.copy(alpha = if (isDark) 0.14f else 0.16f)
+        else -> primary.copy(alpha = if (isDark) 0.18f else 0.09f)
+    }
+    val arcTrackColor = DmColors.onSurface.copy(alpha = if (isDark) 0.18f else 0.12f)
+    val latLabel = SolarCalculationHelper.formatLatitude(latitude)
+    val durationLabel = SolarCalculationHelper.formatDuration(solar.daylightDurationMs, bn)
 
     DmCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Top header row: phase + integrated weather chip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -603,28 +624,37 @@ private fun SunPathCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = if (sunPhase == "daytime") Icons.Outlined.WbSunny else Icons.Outlined.NightsStay,
                         contentDescription = null,
-                        tint = DmColors.accent,
+                        tint = accent,
                         modifier = Modifier.size(18.dp)
                     )
-                    Text(
-                        text = phaseText,
-                        color = DmColors.textPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column {
+                        Text(
+                            text = phaseText,
+                            color = DmColors.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "$locationName • $latLabel",
+                            color = DmColors.textMuted,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
-                // Integrated Weather Chip (reuses Open-Meteo cache, opens WeatherScreen)
                 Surface(
                     onClick = onWeatherClick,
                     shape = RoundedCornerShape(50),
                     color = DmColors.primarySoft,
-                    border = BorderStroke(1.dp, DmColors.borderColor)
+                    border = BorderStroke(1.dp, border)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -639,12 +669,12 @@ private fun SunPathCard(
                                 else -> Icons.Outlined.Thermostat
                             },
                             contentDescription = null,
-                            tint = DmColors.primary,
+                            tint = primary,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = weatherTemp?.let { "$it°C" } ?: tx("Weather", "আবহাওয়া"),
-                            color = DmColors.primary,
+                            color = primary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -652,87 +682,183 @@ private fun SunPathCard(
                 }
             }
 
-            // Curved Sun Path Arc
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(82.dp)
-            ) {
-                val padX = 24.dp.toPx()
-                val horizonY = size.height - 14.dp.toPx()
-                val radiusX = (size.width - padX * 2f) / 2f
-                val radiusY = (horizonY - 14.dp.toPx()).coerceAtLeast(24f)
-                val centerX = size.width / 2f
-
-                // Horizon line
-                drawLine(
-                    color = horizonColor,
-                    start = Offset(8.dp.toPx(), horizonY),
-                    end = Offset(size.width - 8.dp.toPx(), horizonY),
-                    strokeWidth = 1.2.dp.toPx()
-                )
-
-                // Dashed full arc path
-                val fullPath = Path()
-                val steps = 48
-                for (i in 0..steps) {
-                    val t = i.toFloat() / steps
-                    val theta = PI * (1.0 - t)
-                    val x = centerX + (cos(theta) * radiusX).toFloat()
-                    val y = horizonY - (sin(theta) * radiusY).toFloat()
-                    if (i == 0) fullPath.moveTo(x, y) else fullPath.lineTo(x, y)
-                }
-                drawPath(
-                    path = fullPath,
-                    color = arcTrackColor,
-                    style = Stroke(
-                        width = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-                    )
-                )
-
-                // Elapsed solid arc
-                if (animatedProgress > 0f) {
-                    val activePath = Path()
-                    val activeSteps = (steps * animatedProgress).toInt().coerceAtLeast(2)
-                    for (i in 0..activeSteps) {
-                        val t = (i.toFloat() / activeSteps) * animatedProgress
-                        val theta = PI * (1.0 - t)
-                        val x = centerX + (cos(theta) * radiusX).toFloat()
-                        val y = horizonY - (sin(theta) * radiusY).toFloat()
-                        if (i == 0) activePath.moveTo(x, y) else activePath.lineTo(x, y)
-                    }
-                    drawPath(
-                        path = activePath,
-                        color = arcActiveColor,
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-
-                // Horizon anchor dots
-                drawCircle(color = arcActiveColor.copy(alpha = 0.65f), radius = 3.5.dp.toPx(), center = Offset(centerX - radiusX, horizonY))
-                drawCircle(color = arcActiveColor.copy(alpha = 0.65f), radius = 3.5.dp.toPx(), center = Offset(centerX + radiusX, horizonY))
-
-                // Sun/Moon marker at real-time position
-                if (sunPhase != "unknown") {
-                    val theta = PI * (1.0 - animatedProgress)
-                    val sx = centerX + (cos(theta) * radiusX).toFloat()
-                    val sy = horizonY - (sin(theta) * radiusY).toFloat()
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(sunGlowColor.copy(alpha = 0.36f), Color.Transparent),
-                            center = Offset(sx, sy),
-                            radius = 18.dp.toPx()
+            if (!solar.isValid) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = DmColors.surfaceSubtle,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = tx(
+                            "Sunrise and sunset cannot be computed for this location/date (invalid coordinates or polar condition).",
+                            "এই অবস্থান বা তারিখের জন্য সূর্যোদয় ও সূর্যাস্তের সময় হিসাব করা যায়নি।"
                         ),
-                        radius = 18.dp.toPx(),
-                        center = Offset(sx, sy)
+                        fontSize = 12.sp,
+                        color = DmColors.textMuted,
+                        modifier = Modifier.padding(12.dp)
                     )
-                    drawCircle(color = sunGlowColor, radius = 6.5.dp.toPx(), center = Offset(sx, sy))
-                    drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 2.8.dp.toPx(), center = Offset(sx, sy))
+                }
+            } else {
+                // Minimal 3D atmospheric dome + horizon depth plane + shaded sun sphere
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(skyTopColor, skyBottomColor)
+                            )
+                        )
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val padX = 28.dp.toPx()
+                        val horizonY = size.height - 20.dp.toPx()
+                        val radiusX = (size.width - padX * 2f) / 2f
+                        val radiusY = (horizonY - 18.dp.toPx()).coerceAtLeast(28f)
+                        val centerX = size.width / 2f
+
+                        // 3D perspective horizon ellipse ground plane
+                        drawOval(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(horizonShadeColor, Color.Transparent),
+                                startY = horizonY - 4.dp.toPx(),
+                                endY = size.height
+                            ),
+                            topLeft = Offset(8.dp.toPx(), horizonY - 5.dp.toPx()),
+                            size = Size(size.width - 16.dp.toPx(), 26.dp.toPx())
+                        )
+
+                        // Soft layered ridge arc beneath horizon for subtle depth
+                        val ridgePath = Path().apply {
+                            moveTo(0f, horizonY + 12.dp.toPx())
+                            quadraticTo(centerX * 0.5f, horizonY - 2.dp.toPx(), centerX, horizonY + 5.dp.toPx())
+                            quadraticTo(centerX * 1.5f, horizonY + 11.dp.toPx(), size.width, horizonY + 2.dp.toPx())
+                            lineTo(size.width, size.height)
+                            lineTo(0f, size.height)
+                            close()
+                        }
+                        drawPath(ridgePath, color = primary.copy(alpha = if (isDark) 0.16f else 0.06f))
+
+                        // Subtle horizon line
+                        drawLine(
+                            color = border.copy(alpha = 0.9f),
+                            start = Offset(12.dp.toPx(), horizonY),
+                            end = Offset(size.width - 12.dp.toPx(), horizonY),
+                            strokeWidth = 1.dp.toPx()
+                        )
+
+                        // Full dashed solar trajectory
+                        val steps = 56
+                        val fullPath = Path()
+                        for (i in 0..steps) {
+                            val t = i.toFloat() / steps
+                            val theta = PI * (1.0 - t)
+                            val x = centerX + (cos(theta) * radiusX).toFloat()
+                            val y = horizonY - (sin(theta) * radiusY).toFloat()
+                            if (i == 0) fullPath.moveTo(x, y) else fullPath.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = fullPath,
+                            color = arcTrackColor,
+                            style = Stroke(
+                                width = 1.8.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 7f), 0f)
+                            )
+                        )
+
+                        // Active elapsed arc with soft glow
+                        if (animatedProgress > 0f) {
+                            val activePath = Path()
+                            val activeSteps = (steps * animatedProgress).toInt().coerceAtLeast(2)
+                            for (i in 0..activeSteps) {
+                                val t = (i.toFloat() / activeSteps) * animatedProgress
+                                val theta = PI * (1.0 - t)
+                                val x = centerX + (cos(theta) * radiusX).toFloat()
+                                val y = horizonY - (sin(theta) * radiusY).toFloat()
+                                if (i == 0) activePath.moveTo(x, y) else activePath.lineTo(x, y)
+                            }
+                            drawPath(
+                                path = activePath,
+                                color = accent.copy(alpha = 0.30f),
+                                style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            drawPath(
+                                path = activePath,
+                                color = accent,
+                                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+
+                        // Sunrise & Sunset anchor markers
+                        drawCircle(color = accent.copy(alpha = 0.72f), radius = 3.5.dp.toPx(), center = Offset(centerX - radiusX, horizonY))
+                        drawCircle(color = accent.copy(alpha = 0.72f), radius = 3.5.dp.toPx(), center = Offset(centerX + radiusX, horizonY))
+
+                        // Celestial marker position along arc
+                        val theta = PI * (1.0 - animatedProgress)
+                        val sx = centerX + (cos(theta) * radiusX).toFloat()
+                        val sy = horizonY - (sin(theta) * radiusY).toFloat()
+
+                        // Subtle cast shadow oval on horizon plane directly beneath sun (3D cue)
+                        if (sunPhase == "daytime") {
+                            val heightFactor = (sin(theta).toFloat()).coerceIn(0f, 1f)
+                            val shadowAlpha = 0.20f * (1f - heightFactor * 0.55f)
+                            val shadowW = (18f + heightFactor * 16f).dp.toPx()
+                            drawOval(
+                                color = primary.copy(alpha = shadowAlpha),
+                                topLeft = Offset(sx - shadowW / 2f, horizonY - 2.dp.toPx()),
+                                size = Size(shadowW, 4.dp.toPx())
+                            )
+                        }
+
+                        // Volumetric halo
+                        val haloColor = if (sunPhase == "daytime") accent else primary
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(haloColor.copy(alpha = if (sunPhase == "daytime") 0.42f else 0.26f), Color.Transparent),
+                                center = Offset(sx, sy),
+                                radius = 22.dp.toPx()
+                            ),
+                            radius = 22.dp.toPx(),
+                            center = Offset(sx, sy)
+                        )
+
+                        // 3D-shaded sphere (specular offset top-left for subtle depth)
+                        val sphereRadius = 8.dp.toPx()
+                        val highlightCenter = Offset(sx - sphereRadius * 0.30f, sy - sphereRadius * 0.32f)
+                        if (sunPhase == "daytime") {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFFFFF8DC),
+                                        accent,
+                                        Color(0xFF9C7228)
+                                    ),
+                                    center = highlightCenter,
+                                    radius = sphereRadius * 1.45f
+                                ),
+                                radius = sphereRadius,
+                                center = Offset(sx, sy)
+                            )
+                        } else {
+                            // Subtle crescent moon appearance outside daylight hours
+                            drawCircle(
+                                color = if (isDark) Color(0xFFD9E6DF) else primary.copy(alpha = 0.85f),
+                                radius = 6.5.dp.toPx(),
+                                center = Offset(sx, sy)
+                            )
+                            drawCircle(
+                                color = if (isDark) Color(0xFF14221C) else surface,
+                                radius = 5.2.dp.toPx(),
+                                center = Offset(sx + 2.8.dp.toPx(), sy - 2.dp.toPx())
+                            )
+                        }
+                    }
                 }
             }
 
+            // Bottom metrics row: Sunrise | Daylight Duration | Solar Sunset
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -740,19 +866,20 @@ private fun SunPathCard(
             ) {
                 Column(horizontalAlignment = Alignment.Start) {
                     Text(tx("Sunrise", "সূর্যোদয়"), fontSize = 11.sp, color = DmColors.textMuted)
-                    Text(sunriseLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    Text(solar.sunriseLabel, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = DmColors.textPrimary)
                 }
-                if (sunPhase == "daytime") {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(tx("Daylight", "দিনের দৈর্ঘ্য"), fontSize = 10.5.sp, color = DmColors.textMuted)
                     Text(
-                        text = "${(animatedProgress * 100).toInt()}%",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DmColors.accent
+                        durationLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(tx("Sunset", "সূর্যাস্ত"), fontSize = 11.sp, color = DmColors.textMuted)
-                    Text(sunsetLabel, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    Text(solar.sunsetLabel, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = DmColors.textPrimary)
                 }
             }
         }
