@@ -389,7 +389,7 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
         TasbihHaptics.tickGrab(context, view, hapticsEnabled)
     }
 
-    val isDarkTheme = DmColors.id == "dark" || DmColors.id == "amoled"
+    val isDarkTheme = DmColors.isDark
 
     Column(
         modifier = modifier

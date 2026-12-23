@@ -148,7 +148,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         segmentIds.forEachIndexed { index, viewId ->
             views.setImageViewResource(viewId, if (index < activeSegment) activeDrawable else inactiveDrawable)
         }
-        val tint = if (emergency) Color.rgb(255, 55, 74) else Color.rgb(48, 235, 206)
+        val tint = if (emergency) Color.rgb(214, 69, 69) else Color.rgb(143, 180, 238)
         views.setTextColor(R.id.widget_countdown, tint)
         views.setTextColor(R.id.widget_progress_label, tint)
         val openIntent = Intent(context, MainActivity::class.java).putExtra("open_screen", "Prayer Times")
