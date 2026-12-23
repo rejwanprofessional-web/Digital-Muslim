@@ -17,17 +17,33 @@ import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -209,6 +225,462 @@ private fun SharedLocationControls() {
     }
 }
 
+private fun parsePrayerMinutesOfDay(value: String): Int? {
+    if (value == "N/A") return null
+    val format = SimpleDateFormat("hh:mm a", Locale.US)
+    val parsed = runCatching { format.parse(value) }.getOrNull() ?: return null
+    val c = Calendar.getInstance().apply { time = parsed }
+    return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+}
+
+private fun formatMinutesClock(minutesOfDay: Int): String {
+    val norm = ((minutesOfDay % 1440) + 1440) % 1440
+    val h = norm / 60
+    val m = norm % 60
+    val h12 = if (h % 12 == 0) 12 else h % 12
+    return String.format(Locale.US, "%d:%02d", h12, m)
+}
+
+private data class ActivePrayerWindow(
+    val currentName: String,
+    val nextName: String,
+    val startLabel: String,
+    val endLabel: String,
+    val progress: Float,
+    val remainingMinutes: Int
+)
+
+private fun computeActivePrayerWindow(adjustedTimes: List<Pair<String, String>>): ActivePrayerWindow? {
+    val nowCal = Calendar.getInstance()
+    val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+    val entries = adjustedTimes.mapNotNull { (name, value) ->
+        parsePrayerMinutesOfDay(value)?.let { Triple(name, value, it) }
+    }.filterNot { it.first == "Sunrise" }
+    if (entries.size < 2) return null
+
+    var currentIdx = entries.lastIndex
+    var nextIdx = 0
+    for (i in entries.indices) {
+        if (nowMin >= entries[i].third) {
+            currentIdx = i
+            nextIdx = (i + 1) % entries.size
+        }
+    }
+    val cur = entries[currentIdx]
+    val nxt = entries[nextIdx]
+    val startM = cur.third
+    var endM = nxt.third
+    var curNow = nowMin
+    if (endM <= startM) endM += 1440
+    if (curNow < startM) curNow += 1440
+    val span = (endM - startM).coerceAtLeast(1)
+    val elapsed = (curNow - startM).coerceIn(0, span)
+    val remaining = (endM - curNow).coerceAtLeast(0)
+    return ActivePrayerWindow(
+        currentName = cur.first,
+        nextName = nxt.first,
+        startLabel = formatMinutesClock(cur.third),
+        endLabel = formatMinutesClock(nxt.third),
+        progress = elapsed.toFloat() / span.toFloat(),
+        remainingMinutes = remaining
+    )
+}
+
+@Composable
+private fun PrayerSolarArcCard(
+    adjustedTimes: List<Pair<String, String>>,
+    activeWindow: ActivePrayerWindow?,
+    bn: Boolean
+) {
+    val palette = DmColors
+    val nowCal = Calendar.getInstance()
+    val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+    val sunriseMin = adjustedTimes.firstOrNull { it.first == "Sunrise" }?.second?.let(::parsePrayerMinutesOfDay)
+    val sunsetMin = adjustedTimes.firstOrNull { it.first == "Maghrib" }?.second?.let(::parsePrayerMinutesOfDay)
+
+    val isDaytime = if (sunriseMin != null && sunsetMin != null) {
+        nowMin in sunriseMin until sunsetMin
+    } else true
+
+    val arcProgress = if (sunriseMin != null && sunsetMin != null) {
+        if (isDaytime) {
+            ((nowMin - sunriseMin).toFloat() / (sunsetMin - sunriseMin).coerceAtLeast(1)).coerceIn(0f, 1f)
+        } else {
+            val nightStart = sunsetMin
+            val nightEnd = sunriseMin + 1440
+            val cur = if (nowMin < sunsetMin) nowMin + 1440 else nowMin
+            ((cur - nightStart).toFloat() / (nightEnd - nightStart).coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+    } else 0.5f
+
+    val leftTime = if (isDaytime) sunriseMin?.let(::formatMinutesClock) ?: "—" else sunsetMin?.let(::formatMinutesClock) ?: "—"
+    val rightTime = if (isDaytime) sunsetMin?.let(::formatMinutesClock) ?: "—" else sunriseMin?.let(::formatMinutesClock) ?: "—"
+    val peakTime = if (sunriseMin != null && sunsetMin != null) {
+        if (isDaytime) {
+            formatMinutesClock((sunriseMin + sunsetMin) / 2)
+        } else {
+            val nightLen = ((sunriseMin + 1440) - sunsetMin).coerceAtLeast(1)
+            formatMinutesClock(sunsetMin + nightLen / 2)
+        }
+    } else "—"
+
+    val cardBg = if (palette.isDark) palette.surface else Color(0xFF0F254A)
+    val cardBorder = if (palette.isDark) palette.divider else palette.accent.copy(alpha = 0.45f)
+    val pillBg = Color(0xFF1A3562).copy(alpha = 0.85f)
+    val onCard = Color(0xFFF5F7FA)
+    val onCardMuted = Color(0xFFA8B4C7)
+    val arcTrackColor = if (isDaytime) Color(0xFFF0BE68).copy(alpha = 0.42f) else palette.accent.copy(alpha = 0.36f)
+    val arcActiveColor = if (isDaytime) Color(0xFFF7C96E) else Color(0xFFE2E8F4)
+    val fillTopColor = if (isDaytime) Color(0xFFEBA849).copy(alpha = 0.32f) else Color(0xFF5D8AD8).copy(alpha = 0.30f)
+
+    fun bnName(name: String): String = if (!bn) name else when (name) {
+        "Fajr" -> "ফজর"
+        "Sunrise" -> "সূর্যোদয়"
+        "Dhuhr" -> "যোহর"
+        "Asr (Hanafi)" -> "আসর (হানাফি)"
+        "Asr (Standard)" -> "আসর (সাধারণ)"
+        "Maghrib" -> "মাগরিব"
+        "Isha" -> "ইশা"
+        else -> name
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, cardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = if (isDaytime) {
+                            listOf(Color(0xFF123063), Color(0xFF0C1E3F))
+                        } else {
+                            listOf(Color(0xFF0E1D38), Color(0xFF0A1426))
+                        }
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(124.dp)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val startX = 16.dp.toPx()
+                    val endX = w - 16.dp.toPx()
+                    val baseY = h - 18.dp.toPx()
+                    val ctrlX = w / 2f
+                    val ctrlY = 12.dp.toPx()
+
+                    // Subtle mosque silhouette watermark
+                    val silhouetteColor = Color.White.copy(alpha = 0.055f)
+                    val domePath = Path().apply {
+                        moveTo(0f, baseY)
+                        lineTo(w * 0.14f, baseY)
+                        lineTo(w * 0.14f, baseY - 22.dp.toPx())
+                        quadraticTo(w * 0.19f, baseY - 40.dp.toPx(), w * 0.24f, baseY - 22.dp.toPx())
+                        lineTo(w * 0.24f, baseY - 12.dp.toPx())
+                        lineTo(w * 0.34f, baseY - 12.dp.toPx())
+                        lineTo(w * 0.34f, baseY - 30.dp.toPx())
+                        quadraticTo(w * 0.50f, baseY - 76.dp.toPx(), w * 0.66f, baseY - 30.dp.toPx())
+                        lineTo(w * 0.66f, baseY - 12.dp.toPx())
+                        lineTo(w * 0.76f, baseY - 12.dp.toPx())
+                        lineTo(w * 0.76f, baseY - 22.dp.toPx())
+                        quadraticTo(w * 0.81f, baseY - 40.dp.toPx(), w * 0.86f, baseY - 22.dp.toPx())
+                        lineTo(w * 0.86f, baseY)
+                        lineTo(w, baseY)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(domePath, silhouetteColor)
+
+                    fun arcPoint(t: Float): Offset {
+                        val u = 1f - t
+                        val x = u * u * startX + 2f * u * t * ctrlX + t * t * endX
+                        val y = u * u * baseY + 2f * u * t * ctrlY + t * t * baseY
+                        return Offset(x, y)
+                    }
+
+                    // Dashed full trajectory arc
+                    val fullArcPath = Path().apply {
+                        moveTo(startX, baseY)
+                        quadraticTo(ctrlX, ctrlY, endX, baseY)
+                    }
+                    drawPath(
+                        path = fullArcPath,
+                        color = arcTrackColor,
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+                        )
+                    )
+
+                    // Gradient area under traveled arc
+                    val steps = 36
+                    val activeSteps = (steps * arcProgress).toInt().coerceAtLeast(1)
+                    val curPos = arcPoint(arcProgress)
+                    val fillPath = Path().apply {
+                        moveTo(startX, baseY)
+                        for (i in 1..activeSteps) {
+                            val pt = arcPoint(arcProgress * (i.toFloat() / activeSteps))
+                            lineTo(pt.x, pt.y)
+                        }
+                        lineTo(curPos.x, baseY)
+                        close()
+                    }
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(fillTopColor, Color.Transparent),
+                            startY = ctrlY,
+                            endY = baseY
+                        )
+                    )
+
+                    // Traveled solid glowing curve segment
+                    val activePath = Path().apply {
+                        moveTo(startX, baseY)
+                        for (i in 1..activeSteps) {
+                            val pt = arcPoint(arcProgress * (i.toFloat() / activeSteps))
+                            lineTo(pt.x, pt.y)
+                        }
+                    }
+                    drawPath(
+                        path = activePath,
+                        color = arcActiveColor,
+                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+
+                    // Subtle horizon line
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.14f),
+                        start = Offset(startX - 4.dp.toPx(), baseY),
+                        end = Offset(endX + 4.dp.toPx(), baseY),
+                        strokeWidth = 1.dp.toPx()
+                    )
+
+                    // Anchor dots on left & right horizon
+                    drawCircle(color = arcActiveColor.copy(alpha = 0.7f), radius = 3.dp.toPx(), center = Offset(startX, baseY))
+                    drawCircle(color = arcTrackColor, radius = 3.dp.toPx(), center = Offset(endX, baseY))
+
+                    // 3D Celestial orb (Sun during daytime / Crescent Moon during nighttime)
+                    val orbRadius = 11.dp.toPx()
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                (if (isDaytime) Color(0xFFFFD56B) else Color(0xFFC0D4F7)).copy(alpha = 0.45f),
+                                Color.Transparent
+                            ),
+                            center = curPos,
+                            radius = orbRadius * 2.5f
+                        ),
+                        radius = orbRadius * 2.5f,
+                        center = curPos
+                    )
+                    if (isDaytime) {
+                        // 3D sunlit sphere
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFFFFF8DC), Color(0xFFFFCE54), Color(0xFFE08D1E)),
+                                center = Offset(curPos.x - 3.dp.toPx(), curPos.y - 3.dp.toPx()),
+                                radius = orbRadius * 1.3f
+                            ),
+                            radius = orbRadius,
+                            center = curPos
+                        )
+                    } else {
+                        // 3D silver crescent moon
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White, Color(0xFFD6DEEE), Color(0xFF9EB0CC)),
+                                center = Offset(curPos.x - 3.dp.toPx(), curPos.y - 3.dp.toPx()),
+                                radius = orbRadius * 1.3f
+                            ),
+                            radius = orbRadius,
+                            center = curPos
+                        )
+                        drawCircle(
+                            color = Color(0xFF0E1D38),
+                            radius = orbRadius * 0.80f,
+                            center = Offset(curPos.x + 5.dp.toPx(), curPos.y - 4.dp.toPx())
+                        )
+                    }
+
+                    // Center midday/midnight divider tick
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.35f),
+                        start = Offset(w / 2f, baseY - 40.dp.toPx()),
+                        end = Offset(w / 2f, baseY - 12.dp.toPx()),
+                        strokeWidth = 1.2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // Peak center pill (Midday / Midnight)
+                Surface(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = pillBg,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            if (isDaytime) Icons.Default.WbSunny else Icons.Default.NightlightRound,
+                            contentDescription = null,
+                            tint = if (isDaytime) Color(0xFFFFD56B) else palette.accent,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(peakTime, color = onCard, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                // Left pill (Sunrise or Sunset)
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomStart),
+                    shape = RoundedCornerShape(9.dp),
+                    color = pillBg,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            if (isDaytime) Icons.Default.WbTwilight else Icons.Default.Nightlight,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(leftTime, color = onCard, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                // Right pill (Sunset or Sunrise)
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    shape = RoundedCornerShape(9.dp),
+                    color = pillBg,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            if (isDaytime) Icons.Default.Nightlight else Icons.Default.WbTwilight,
+                            contentDescription = null,
+                            tint = palette.accent,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(rightTime, color = onCard, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                // Center arc labels
+                Row(
+                    modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        if (isDaytime) tx("Sunrise", "সূর্যোদয়") else tx("Sunset", "সূর্যাস্ত"),
+                        color = onCard.copy(alpha = 0.90f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        if (isDaytime) tx("Sunset", "সূর্যাস্ত") else tx("Sunrise", "সূর্যোদয়"),
+                        color = onCard.copy(alpha = 0.90f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (activeWindow != null) {
+                val hrs = activeWindow.remainingMinutes / 60
+                val mins = activeWindow.remainingMinutes % 60
+                val remainingText = if (bn) {
+                    if (hrs > 0) "$hrs ঘণ্টা $mins মিনিট বাকি" else "$mins মিনিট বাকি"
+                } else {
+                    if (hrs > 0) "$hrs h $mins min left" else "$mins min left"
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        bnName(activeWindow.currentName),
+                        color = onCard,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "${activeWindow.startLabel} - ${activeWindow.endLabel}",
+                        color = palette.accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                // Sleek rounded progress bar (Royal Blue -> light silver-blue)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                ) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.14f),
+                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                    )
+                    val filledW = (size.width * activeWindow.progress).coerceIn(8.dp.toPx(), size.width)
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF315FA8), Color(0xFF7EB6FF), Color(0xFFE0ECFF))
+                        ),
+                        size = Size(filledW, size.height),
+                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .background(Color(0xFF7EB6FF), CircleShape)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        tx("Running", "চলমান"),
+                        color = Color(0xFF9AC8FF),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        remainingText,
+                        color = onCard,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -243,6 +715,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         val key = when { name == "Fajr" -> "fajr"; name == "Dhuhr" -> "dhuhr"; name.startsWith("Asr") -> "asr"; name == "Maghrib" -> "maghrib"; name == "Isha" -> "isha"; else -> "" }
         name to adjustPrayerTime(value, offsets[key]?.toIntOrNull() ?: 0)
     }
+    val activeWindow = remember(adjustedTimes) { computeActivePrayerWindow(adjustedTimes) }
     Column(
         modifier
             .fillMaxSize()
@@ -254,12 +727,45 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
             title = tx("Prayer Times", "নামাজের সময়"),
             subtitle = tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।")
         )
+        PrayerSolarArcCard(adjustedTimes = adjustedTimes, activeWindow = activeWindow, bn = bn)
         SharedLocationControls()
         DmCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 adjustedTimes.forEach { (name, value) ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (!bn) name else when (name) { "Fajr" -> "ফজর"; "Sunrise" -> "সূর্যোদয়"; "Dhuhr" -> "যোহর"; "Asr (Hanafi)" -> "আসর (হানাফি)"; "Asr (Standard)" -> "আসর (সাধারণ)"; "Maghrib" -> "মাগরিব"; "Isha" -> "ইশা"; else -> name }, fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    val isCurrent = activeWindow?.currentName == name
+                    val isNext = activeWindow?.nextName == name
+                    val rowBg = when {
+                        isCurrent -> DmColors.primaryContainer
+                        isNext -> DmColors.surfaceVariant
+                        else -> Color.Transparent
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(rowBg)
+                            .border(
+                                width = if (isCurrent) 1.dp else 0.dp,
+                                color = if (isCurrent) DmColors.primary.copy(alpha = 0.25f) else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (isCurrent) {
+                                Box(Modifier.size(8.dp).background(DmColors.primary, CircleShape))
+                            }
+                            Text(
+                                if (!bn) name else when (name) { "Fajr" -> "ফজর"; "Sunrise" -> "সূর্যোদয়"; "Dhuhr" -> "যোহর"; "Asr (Hanafi)" -> "আসর (হানাফি)"; "Asr (Standard)" -> "আসর (সাধারণ)"; "Maghrib" -> "মাগরিব"; "Isha" -> "ইশা"; else -> name },
+                                fontWeight = if (isCurrent || isNext) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isCurrent) DmColors.primary else DmColors.onSurface
+                            )
+                            if (isNext) {
+                                Text(tx("Next", "পরবর্তী"), fontSize = 10.sp, color = DmColors.secondaryText)
+                            }
+                        }
                         Text(value, fontWeight = FontWeight.Bold, color = DmColors.primary)
                     }
                 }
@@ -588,20 +1094,41 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
             IconButton(onClick = { load() }, enabled = !loading) { if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, contentDescription = tx("Refresh", "রিফ্রেশ")) }
         }
         SharedLocationControls()
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = MaterialTheme.shapes.extraLarge) {
-            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, DmColors.accent.copy(alpha = if (DmColors.isDark) 0.25f else 0.40f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = DmColors.primary)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = if (DmColors.isDark) {
+                                listOf(Color(0xFF1D3A6D), Color(0xFF122548))
+                            } else {
+                                listOf(Color(0xFF0B2D6B), Color(0xFF164394))
+                            }
+                        )
+                    )
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.LocationOn, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(placeName.ifBlank { tx("Selected location", "নির্বাচিত অবস্থান") }, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Icon(Icons.Default.LocationOn, null, tint = DmColors.accent)
+                    Text(placeName.ifBlank { tx("Selected location", "নির্বাচিত অবস্থান") }, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
-                Icon(weatherIcon(weatherCode), null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(68.dp).scale(iconScale))
+                Icon(weatherIcon(weatherCode), null, tint = Color.White, modifier = Modifier.size(68.dp).scale(iconScale))
                 if (temperature != null) {
-                    Text("%.1f°".format(Locale.US, temperature!!), fontSize = 58.sp, fontWeight = FontWeight.Light, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(condition(weatherCode), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(tx("Feels like", "অনুভূত তাপমাত্রা") + " " + "%.1f°C".format(Locale.US, feelsLike ?: 0.0), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                    Text("%.1f°".format(Locale.US, temperature!!), fontSize = 58.sp, fontWeight = FontWeight.Light, color = Color.White)
+                    Text(condition(weatherCode), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                    Text(tx("Feels like", "অনুভূত তাপমাত্রা") + " " + "%.1f°C".format(Locale.US, feelsLike ?: 0.0), color = Color.White.copy(alpha = 0.82f))
                 } else {
-                    if (loading) CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(if (error) tx("Weather unavailable. Check internet and retry.", "আবহাওয়ার তথ্য পাওয়া যায়নি। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।") else tx("Loading weather…", "আবহাওয়ার তথ্য আসছে…"), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (loading) CircularProgressIndicator(color = Color.White)
+                    Text(if (error) tx("Weather unavailable. Check internet and retry.", "আবহাওয়ার তথ্য পাওয়া যায়নি। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।") else tx("Loading weather…", "আবহাওয়ার তথ্য আসছে…"), color = Color.White)
                 }
             }
         }

@@ -714,11 +714,11 @@ private fun QuranReaderScreen(
     onPreviousSurah: (Int) -> Unit, onNextSurah: (Int) -> Unit
 ) {
     val palette = when (readingTheme) {
-        "Night" -> Triple(Color(0xFF101412), Color(0xFFE7E9E5), Color(0xFFB8D2C2))
+        "Night" -> Triple(DmBrandColors.DarkBackground, DmBrandColors.DarkMainText, Color(0xFF8FB4EE))
         "Sepia" -> Triple(Color(0xFFF1E4C8), Color(0xFF493B2A), Color(0xFF80613A))
         "Green" -> Triple(Color(0xFFE7F0E5), Color(0xFF263D2B), Color(0xFF356B48))
-        "White" -> Triple(Color(0xFFFFFFFF), Color(0xFF202020), Color(0xFF245B78))
-        else -> Triple(Color(0xFFFAF7EF), Color(0xFF292821), Color(0xFF35634D))
+        "White" -> Triple(DmBrandColors.CardSurface, DmBrandColors.PrimaryText, DmBrandColors.PrimaryBlue)
+        else -> Triple(DmBrandColors.MainBackground, DmBrandColors.PrimaryText, DmBrandColors.PrimaryBlue)
     }
     val arabicFamily = if (quranScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak)) else when (arabicFont) {
         "Amiri" -> FontFamily(Font(R.font.amiri_regular))
