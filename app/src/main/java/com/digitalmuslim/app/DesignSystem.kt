@@ -660,12 +660,13 @@ internal object LocationNameCache {
     @Volatile private var lastKey: String = ""
     @Volatile private var lastName: String = ""
 
-    suspend fun resolve(context: Context, lat: Double, lon: Double): String {
-        val key = String.format(Locale.US, "%.2f,%.2f", lat, lon)
+    suspend fun resolve(context: Context, lat: Double, lon: Double, bangla: Boolean): String {
+        val locale = if (bangla) Locale("bn", "IN") else Locale.ENGLISH
+        val key = String.format(Locale.US, "%.2f,%.2f|%s", lat, lon, locale.language)
         if (key == lastKey && lastName.isNotBlank()) return lastName
         return withContext(Dispatchers.IO) {
             val resolved = runCatching {
-                val geocoder = Geocoder(context, Locale.getDefault())
+                val geocoder = Geocoder(context, locale)
                 @Suppress("DEPRECATION")
                 val address = geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
                 listOfNotNull(
