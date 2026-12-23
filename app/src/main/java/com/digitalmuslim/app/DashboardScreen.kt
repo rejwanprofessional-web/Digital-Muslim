@@ -89,8 +89,8 @@ internal fun DashboardScreen(
     }
 
     // Resolve location name using shared LocationNameCache
-    LaunchedEffect(location.latitude, location.longitude) {
-        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude)
+    LaunchedEffect(location.latitude, location.longitude, bn) {
+        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude, bn)
     }
 
     // Softly refresh shared cached weather reading if older than 30 min

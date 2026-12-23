@@ -29,7 +29,14 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == WIDGET_TICK) {
+        if (intent.action == ACTION_LOCATION_CHANGED) {
+            context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE).edit()
+                .putLong("updated_at", 0L).apply()
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java))
+            ids.forEach { render(context, manager, it) }
+            if (ids.isNotEmpty()) refreshWeatherIfNeeded(context)
+        } else if (intent.action == WIDGET_TICK) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java))
             ids.forEach { render(context, manager, it) }
@@ -203,6 +210,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        const val ACTION_LOCATION_CHANGED = "com.digitalmuslim.app.ACTION_LOCATION_CHANGED"
         private val weatherLock = Any()
         @Volatile private var weatherLoading = false
     }
