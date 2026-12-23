@@ -117,4 +117,27 @@ class WidgetIntervalTest {
         assertEquals("8m left", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, false))
         assertEquals("8মি বাকি", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, true))
     }
+
+    @Test
+    fun widgetScaleAndRingSizeAdaptProportionallyToDimensions() {
+        // Baseline 4x2 reference size (300dp x 180dp)
+        assertEquals(1.0f, WidgetPrayerIntervalHelper.computeWidgetScale(300, 180), 0.001f)
+        assertEquals(100.8f, WidgetPrayerIntervalHelper.computeRingSizeDp(300, 180), 0.1f)
+
+        // Smaller widget shrinks proportionally within lower bounds
+        val smallScale = WidgetPrayerIntervalHelper.computeWidgetScale(220, 106)
+        val smallRing = WidgetPrayerIntervalHelper.computeRingSizeDp(220, 106)
+        assertEquals(0.76f, smallScale, 0.001f)
+        assertEquals(88f, smallRing, 0.1f)
+
+        // Larger widget expands proportionally within upper bounds
+        val largeScale = WidgetPrayerIntervalHelper.computeWidgetScale(420, 260)
+        val largeRing = WidgetPrayerIntervalHelper.computeRingSizeDp(420, 260)
+        assertTrue("Expected largeScale > 1.3f, got $largeScale", largeScale > 1.3f && largeScale <= 1.48f)
+        assertTrue("Expected largeRing > 140dp, got $largeRing", largeRing > 140f && largeRing <= 198f)
+
+        // Invalid dimensions fall back safely
+        assertEquals(1.0f, WidgetPrayerIntervalHelper.computeWidgetScale(0, -10), 0.001f)
+        assertEquals(132f, WidgetPrayerIntervalHelper.computeRingSizeDp(-5, 0), 0.001f)
+    }
 }

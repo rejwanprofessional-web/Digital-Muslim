@@ -14,7 +14,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.location.Geocoder
+import android.os.Build
+import android.os.Bundle
 import android.text.format.DateFormat
+import android.util.TypedValue
 import android.widget.RemoteViews
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -137,6 +140,29 @@ internal object WidgetPrayerIntervalHelper {
             else "${minutes}m left"
         }
     }
+
+    /**
+     * Computes a proportional scale factor relative to the reference 4x2
+     * widget size (300dp x 180dp) so text and ring expand/shrink gracefully
+     * without overlapping or leaving empty gaps.
+     */
+    fun computeWidgetScale(widthDp: Int, heightDp: Int): Float {
+        if (widthDp <= 0 || heightDp <= 0) return 1f
+        val widthRatio = widthDp / 300f
+        val heightRatio = heightDp / 180f
+        return minOf(widthRatio, heightRatio).coerceIn(0.76f, 1.48f)
+    }
+
+    /**
+     * Computes the circular prayer tracking ring size in dp from the actual
+     * rendered widget width and height.
+     */
+    fun computeRingSizeDp(widthDp: Int, heightDp: Int): Float {
+        if (widthDp <= 0 || heightDp <= 0) return 132f
+        val byHeight = heightDp * 0.56f
+        val byWidth = widthDp * 0.36f
+        return minOf(byHeight, byWidth).coerceIn(88f, 198f)
+    }
 }
 
 class DigitalMuslimWidgetProvider : AppWidgetProvider() {
@@ -144,6 +170,16 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         ids.forEach { render(context, manager, it) }
         scheduleTick(context, null)
         refreshWeatherAndPlaceIfNeeded(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, manager, appWidgetId, newOptions)
+        render(context, manager, appWidgetId, newOptions)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -182,8 +218,39 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         alarm.cancel(tickPendingIntent(context))
     }
 
-    private fun render(context: Context, manager: AppWidgetManager, id: Int): Long? {
+    private fun render(
+        context: Context,
+        manager: AppWidgetManager,
+        id: Int,
+        optionsOverride: Bundle? = null
+    ): Long? {
         val views = RemoteViews(context.packageName, R.layout.widget_digital_muslim)
+        val options = optionsOverride ?: runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
+        val widthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+            ?.takeIf { it > 0 }
+            ?: options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            ?: 300
+        val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            ?.takeIf { it > 0 }
+            ?: options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+            ?: 180
+        val scale = WidgetPrayerIntervalHelper.computeWidgetScale(widthDp, heightDp)
+        val slotScale = (scale * 0.96f).coerceIn(0.76f, 1.38f)
+        val ringSizeDp = WidgetPrayerIntervalHelper.computeRingSizeDp(widthDp, heightDp)
+
+        // Apply dynamic responsive text sizes to upper info panel
+        views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, (36f * scale).coerceIn(25f, 52f))
+        views.setTextViewTextSize(R.id.widget_gregorian_date, TypedValue.COMPLEX_UNIT_SP, (13f * scale).coerceIn(9.5f, 19f))
+        views.setTextViewTextSize(R.id.widget_hijri_date, TypedValue.COMPLEX_UNIT_SP, (13.5f * scale).coerceIn(10f, 19.5f))
+        views.setTextViewTextSize(R.id.widget_location, TypedValue.COMPLEX_UNIT_SP, (11.5f * scale).coerceIn(9f, 17f))
+        views.setTextViewTextSize(R.id.widget_temperature, TypedValue.COMPLEX_UNIT_SP, (12f * scale).coerceIn(9.5f, 17.5f))
+        views.setTextViewTextSize(R.id.widget_humidity, TypedValue.COMPLEX_UNIT_SP, (12f * scale).coerceIn(9.5f, 17.5f))
+
+        // Dynamically resize the circular ring container on Android 12+ (API 31+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setViewLayoutWidth(R.id.widget_ring, ringSizeDp, TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.widget_ring, ringSizeDp, TypedValue.COMPLEX_UNIT_DIP)
+        }
         val locPrefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
         val lat = (locPrefs.getString("lat", "22.19") ?: "22.19").toDoubleOrNull()
             ?.takeIf { it.isFinite() && it in -90.0..90.0 } ?: 22.19
@@ -297,7 +364,8 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                 arabicLabel = arabicLabel,
                 prayerLabel = activeLabel,
                 remainingLabel = remainingLabel,
-                isEmergency = interval.isEmergency
+                isEmergency = interval.isEmergency,
+                ringSizeDp = ringSizeDp
             )
         } else {
             renderProgressRingBitmap(
@@ -305,7 +373,8 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                 arabicLabel = "الوقت",
                 prayerLabel = if (bangla) "ওয়াক্ত" else "WAQT",
                 remainingLabel = "--",
-                isEmergency = false
+                isEmergency = false,
+                ringSizeDp = ringSizeDp
             )
         }
         views.setImageViewBitmap(R.id.widget_ring, ringBitmap)
@@ -343,6 +412,9 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         val dimEnd = Color.rgb(140, 180, 188)
 
         for (i in 0 until 5) {
+            views.setTextViewTextSize(slotNameIds[i], TypedValue.COMPLEX_UNIT_SP, (11f * slotScale).coerceIn(9f, 16f))
+            views.setTextViewTextSize(slotStartIds[i], TypedValue.COMPLEX_UNIT_SP, (10.5f * slotScale).coerceIn(8.5f, 15f))
+            views.setTextViewTextSize(slotEndIds[i], TypedValue.COMPLEX_UNIT_SP, (10f * slotScale).coerceIn(8f, 14.5f))
             val slot = slots.getOrNull(i)
             if (slot == null) {
                 views.setTextViewText(slotNameIds[i], "--")
@@ -395,9 +467,11 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         arabicLabel: String,
         prayerLabel: String,
         remainingLabel: String,
-        isEmergency: Boolean
+        isEmergency: Boolean,
+        ringSizeDp: Float = 132f
     ): Bitmap {
-        val size = 360
+        val size = (ringSizeDp * 2.75f).toInt().coerceIn(260, 520)
+        val s = size / 360f
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val cx = size / 2f
@@ -418,14 +492,14 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         // Outer hairline HUD tick ring (24 restrained instrument notches)
         val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2.6f
+            strokeWidth = 2.6f * s
             color = Color.argb(76, 130, 210, 220)
         }
         val outerR = radius + strokeW * 0.84f
-        val innerTickR = outerR - 8f
+        val innerTickR = outerR - 8f * s
         for (i in 0 until 24) {
             val angle = (i * 15.0 - 90.0) * PI / 180.0
-            val len = if (i % 6 == 0) 11f else 6f
+            val len = if (i % 6 == 0) 11f * s else 6f * s
             val sx = cx + (cos(angle) * (outerR - len)).toFloat()
             val sy = cy + (sin(angle) * (outerR - len)).toFloat()
             val ex = cx + (cos(angle) * outerR).toFloat()
@@ -436,10 +510,10 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         }
         val innerHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.6f
+            strokeWidth = 1.6f * s
             color = Color.argb(52, 120, 210, 220)
         }
-        canvas.drawCircle(cx, cy, innerTickR - 18f, innerHaloPaint)
+        canvas.drawCircle(cx, cy, innerTickR - 18f * s, innerHaloPaint)
 
         // Background track ring
         val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
@@ -456,7 +530,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             // Subtle outer glow
             val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = strokeW + 13f
+                strokeWidth = strokeW + 13f * s
                 strokeCap = Paint.Cap.ROUND
                 color = glowColor
             }
@@ -485,27 +559,27 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         // Centered typography: Arabic Waqt + EN/BN Waqt + Remaining time (NO percentage)
         val arabicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mainColor
-            textSize = 46f
+            textSize = 46f * s
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(arabicLabel, cx, cy - 26f, arabicPaint)
+        canvas.drawText(arabicLabel, cx, cy - 26f * s, arabicPaint)
 
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = if (prayerLabel.length >= 6) 36f else 42f
+            textSize = (if (prayerLabel.length >= 6) 36f else 42f) * s
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        canvas.drawText(prayerLabel, cx, cy + 24f, namePaint)
+        canvas.drawText(prayerLabel, cx, cy + 24f * s, namePaint)
 
         val remPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (isEmergency) mainColor else Color.rgb(184, 224, 232)
-            textSize = 27f
+            textSize = 27f * s
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        canvas.drawText(remainingLabel, cx, cy + 64f, remPaint)
+        canvas.drawText(remainingLabel, cx, cy + 64f * s, remPaint)
 
         return bitmap
     }
