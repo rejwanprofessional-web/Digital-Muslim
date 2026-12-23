@@ -3,127 +3,535 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@drawable/widget_hud_panel"
     android:orientation="vertical"
-    android:padding="11dp"
-    android:background="@drawable/widget_hud_panel">
+    android:paddingStart="12dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="9dp">
 
+    <!-- Upper Panel: Info Panel (Left/Center) + Compact Circular Tracking Ring (Right) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="DIGITAL MUSLIM  /  WAQT SYSTEM"
-            android:textColor="#FF75F4E2"
-            android:textSize="9sp"
-            android:fontFamily="monospace"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/widget_temperature"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="--°"
-            android:textColor="#FFD7F7F2"
-            android:textSize="11sp"
-            android:fontFamily="monospace"
-            android:paddingEnd="9dp" />
-        <TextView
-            android:id="@+id/widget_next_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="--:--"
-            android:textColor="#FFD7F7F2"
-            android:textSize="11sp"
-            android:fontFamily="monospace" />
-    </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingTop="5dp">
+        <!-- Left & Center Information Panel -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
-            <TextView
-                android:id="@+id/widget_next_prayer"
+            android:orientation="vertical"
+            android:paddingEnd="8dp">
+
+            <!-- Prominent Live Clock (automatically respects device 12h/24h format) -->
+            <TextClock
+                android:id="@+id/widget_clock"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="NEXT  FAJR"
-                android:textColor="#FFF1F7FA"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:fontFamily="sans-serif-medium" />
+                android:format12Hour="hh:mm a"
+                android:format24Hour="HH:mm"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.02"
+                android:maxLines="1"
+                android:fontFamily="sans-serif-light"
+                android:textColor="#FFF2FCFF"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <!-- English Date -->
             <TextView
-                android:id="@+id/widget_current_prayer"
-                android:layout_width="wrap_content"
+                android:id="@+id/widget_gregorian_date"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="NOW: ISHA"
-                android:textColor="#FF8BA9B7"
-                android:textSize="9sp"
-                android:fontFamily="monospace"
-                android:paddingTop="2dp" />
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingTop="1dp"
+                android:text="December 23, 2026"
+                android:textColor="#FFC8E2E8"
+                android:textSize="10sp" />
+
+            <!-- Hijri Date -->
+            <TextView
+                android:id="@+id/widget_hijri_date"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="12 Rajab 1448 AH"
+                android:textColor="#FF48F0DC"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <!-- Location -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="3dp">
+
+                <ImageView
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_widget_location" />
+
+                <TextView
+                    android:id="@+id/widget_location"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="3dp"
+                    android:text="--"
+                    android:textColor="#FFA8CBD3"
+                    android:textSize="9sp" />
+            </LinearLayout>
+
+            <!-- Weather: Temperature | Humidity -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="2dp">
+
+                <ImageView
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_widget_temp" />
+
+                <TextView
+                    android:id="@+id/widget_temperature"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:paddingStart="2dp"
+                    android:text="--°C"
+                    android:textColor="#FFE2FBF8"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:text="|"
+                    android:textColor="#4448F0DC"
+                    android:textSize="9sp" />
+
+                <ImageView
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_widget_humidity" />
+
+                <TextView
+                    android:id="@+id/widget_humidity"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="2dp"
+                    android:text="Humidity --%"
+                    android:textColor="#FFC2DFE5"
+                    android:textSize="9.5sp" />
+            </LinearLayout>
         </LinearLayout>
-        <TextView
-            android:id="@+id/widget_countdown"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="00:00:00"
-            android:textColor="#FF30EBCD"
-            android:textSize="17sp"
-            android:textStyle="bold"
-            android:fontFamily="monospace" />
+
+        <!-- Right Side: Compact Circular Prayer Tracking Ring -->
+        <ImageView
+            android:id="@+id/widget_ring"
+            android:layout_width="90dp"
+            android:layout_height="90dp"
+            android:contentDescription="@string/widget_description"
+            android:scaleType="fitCenter" />
     </LinearLayout>
 
+    <!-- Subtle luminous hairline separator -->
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="5dp"
+        android:layout_marginBottom="5dp"
+        android:background="#2629D9C8"
+        android:importantForAccessibility="no" />
+
+    <!-- Bottom Strip: Compact 5-Prayer Timetable (Start - End) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingTop="7dp">
-        <TextView
-            android:id="@+id/widget_progress_label"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <!-- Slot 0: Fajr -->
+        <LinearLayout
+            android:id="@+id/widget_slot_0"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="2dp"
             android:layout_weight="1"
-            android:text="INTERVAL PROGRESS"
-            android:textColor="#FF75F4E2"
-            android:textSize="9sp"
-            android:fontFamily="monospace" />
-        <TextView
-            android:id="@+id/widget_percent"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="0%"
-            android:textColor="#FFFFFFFF"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:fontFamily="monospace" />
-    </LinearLayout>
+            android:background="@drawable/widget_slot_idle"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="2dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="2dp"
+            android:paddingBottom="3dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="10dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingTop="2dp">
-        <ImageView android:id="@+id/widget_seg_1" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_2" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_3" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_4" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_5" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_6" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_7" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_8" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_9" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_10" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_11" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_segment_idle" />
-        <ImageView android:id="@+id/widget_seg_12" android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1" android:src="@drawable/widget_segment_idle" />
+            <TextView
+                android:id="@+id/widget_p0_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Fajr"
+                android:textColor="#FF9EC7CE"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="2dp">
+
+                <ImageView
+                    android:id="@+id/widget_p0_line"
+                    android:layout_width="7dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_dot_line_dim" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="2dp">
+
+                    <TextView
+                        android:id="@+id/widget_p0_start"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="#FFE7F9F7"
+                        android:textSize="8.5sp" />
+
+                    <TextView
+                        android:id="@+id/widget_p0_end"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingTop="2dp"
+                        android:text="--:--"
+                        android:textColor="#FF8CB4BC"
+                        android:textSize="8sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Slot 1: Dhuhr -->
+        <LinearLayout
+            android:id="@+id/widget_slot_1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="1dp"
+            android:layout_marginEnd="1dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_slot_idle"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="2dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="2dp"
+            android:paddingBottom="3dp">
+
+            <TextView
+                android:id="@+id/widget_p1_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Dhuhr"
+                android:textColor="#FF9EC7CE"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="2dp">
+
+                <ImageView
+                    android:id="@+id/widget_p1_line"
+                    android:layout_width="7dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_dot_line_dim" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="2dp">
+
+                    <TextView
+                        android:id="@+id/widget_p1_start"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="#FFE7F9F7"
+                        android:textSize="8.5sp" />
+
+                    <TextView
+                        android:id="@+id/widget_p1_end"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingTop="2dp"
+                        android:text="--:--"
+                        android:textColor="#FF8CB4BC"
+                        android:textSize="8sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Slot 2: Asr -->
+        <LinearLayout
+            android:id="@+id/widget_slot_2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="1dp"
+            android:layout_marginEnd="1dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_slot_idle"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="2dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="2dp"
+            android:paddingBottom="3dp">
+
+            <TextView
+                android:id="@+id/widget_p2_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Asr"
+                android:textColor="#FF9EC7CE"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="2dp">
+
+                <ImageView
+                    android:id="@+id/widget_p2_line"
+                    android:layout_width="7dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_dot_line_dim" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="2dp">
+
+                    <TextView
+                        android:id="@+id/widget_p2_start"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="#FFE7F9F7"
+                        android:textSize="8.5sp" />
+
+                    <TextView
+                        android:id="@+id/widget_p2_end"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingTop="2dp"
+                        android:text="--:--"
+                        android:textColor="#FF8CB4BC"
+                        android:textSize="8sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Slot 3: Maghrib -->
+        <LinearLayout
+            android:id="@+id/widget_slot_3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="1dp"
+            android:layout_marginEnd="1dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_slot_idle"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="2dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="2dp"
+            android:paddingBottom="3dp">
+
+            <TextView
+                android:id="@+id/widget_p3_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Maghrib"
+                android:textColor="#FF9EC7CE"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="2dp">
+
+                <ImageView
+                    android:id="@+id/widget_p3_line"
+                    android:layout_width="7dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_dot_line_dim" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="2dp">
+
+                    <TextView
+                        android:id="@+id/widget_p3_start"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="#FFE7F9F7"
+                        android:textSize="8.5sp" />
+
+                    <TextView
+                        android:id="@+id/widget_p3_end"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingTop="2dp"
+                        android:text="--:--"
+                        android:textColor="#FF8CB4BC"
+                        android:textSize="8sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Slot 4: Isha -->
+        <LinearLayout
+            android:id="@+id/widget_slot_4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="2dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_slot_idle"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="2dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="2dp"
+            android:paddingBottom="3dp">
+
+            <TextView
+                android:id="@+id/widget_p4_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Isha"
+                android:textColor="#FF9EC7CE"
+                android:textSize="8.5sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="2dp">
+
+                <ImageView
+                    android:id="@+id/widget_p4_line"
+                    android:layout_width="7dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_dot_line_dim" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingStart="2dp">
+
+                    <TextView
+                        android:id="@+id/widget_p4_start"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="#FFE7F9F7"
+                        android:textSize="8.5sp" />
+
+                    <TextView
+                        android:id="@+id/widget_p4_end"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingTop="2dp"
+                        android:text="--:--"
+                        android:textColor="#FF8CB4BC"
+                        android:textSize="8sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>
