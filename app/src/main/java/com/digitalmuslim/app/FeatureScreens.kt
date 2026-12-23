@@ -716,17 +716,20 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         name to adjustPrayerTime(value, offsets[key]?.toIntOrNull() ?: 0)
     }
     val activeWindow = remember(adjustedTimes) { computeActivePrayerWindow(adjustedTimes) }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tx("Prayer Times", "নামাজের সময়"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text(tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Prayer Times", "নামাজের সময়"),
+            subtitle = tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।")
+        )
         PrayerSolarArcCard(adjustedTimes = adjustedTimes, activeWindow = activeWindow, bn = bn)
         SharedLocationControls()
-        Card(
-            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, DmColors.divider),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-        ) {
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 adjustedTimes.forEach { (name, value) ->
                     val isCurrent = activeWindow?.currentName == name
@@ -917,50 +920,80 @@ internal fun calculatePrayerTimes(
 @Composable
 fun QiblaScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val bn = LocalDmLanguage.current == "bn"
     val location = DmLocationManager.current
-    val lat = location.latitude
-    val lon = location.longitude
-    val bearing = remember(lat, lon) { qiblaBearing(lat, lon) }
-    var azimuth by remember { mutableFloatStateOf(Float.NaN) }
-    var sensorAvailable by remember { mutableStateOf(false) }
-    DisposableEffect(context) {
-        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-        sensorAvailable = sensor != null
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                val matrix = FloatArray(9)
-                val orientation = FloatArray(3)
-                SensorManager.getRotationMatrixFromVector(matrix, event.values)
-                SensorManager.getOrientation(matrix, orientation)
-                azimuth = (Math.toDegrees(orientation[0].toDouble()).toFloat() + 360f) % 360f
-            }
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    var placeName by remember { mutableStateOf("") }
+    LaunchedEffect(location.latitude, location.longitude) {
+        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude)
+    }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumeTick++
         }
-        if (sensor != null) manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
-        onDispose { manager.unregisterListener(listener) }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val relative = if (azimuth.isNaN()) Float.NaN else ((bearing - azimuth + 360f) % 360f)
-    Column(modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(tx("Qibla Compass", "কিবলা কম্পাস"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(tx("Kaaba direction from your saved coordinates", "সংরক্ষিত অবস্থান থেকে কাবার দিক"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(Icons.Default.Navigation, contentDescription = "Qibla needle", modifier = Modifier.size(220.dp).rotate(if (relative.isNaN()) bearing else relative), tint = MaterialTheme.colorScheme.primary)
-        Text(if (relative.isNaN()) tx("Compass unavailable", "কম্পাস পাওয়া যাচ্ছে না") else tx("Turn ${relative.roundToInt()}° toward Qibla", "কিবলার দিকে ${relative.roundToInt()}° ঘোরান"),
-            fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(tx("Qibla bearing: ${bearing.roundToInt()}° from true north", "উত্তর দিক থেকে কিবলার কোণ: ${bearing.roundToInt()}°"), fontSize = 14.sp)
-        Text(if (sensorAvailable) tx("Keep your phone flat and away from magnets or metal objects. Calibrate if the compass drifts.", "ফোন সমতল রাখুন এবং চুম্বক বা ধাতব বস্তু থেকে দূরে রাখুন। কম্পাসের দিক ভুল হলে ক্যালিব্রেট করুন।")
-            else tx("This device does not expose a rotation-vector sensor. The Qibla bearing is shown, but live compass guidance is unavailable.", "এই ডিভাইসে Rotation Vector Sensor নেই। কিবলার কোণ দেখা যাবে, তবে লাইভ কম্পাস নির্দেশনা পাওয়া যাবে না।"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Text(tx("Coordinates: %.4f, %.4f".format(Locale.US, lat, lon), "স্থানাঙ্ক: %.4f, %.4f".format(Locale.US, lat, lon)), fontSize = 11.sp)
+    val hasLocationPermission = remember(context, resumeTick) {
+        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+    val gpsEnabled = remember(context, resumeTick) {
+        runCatching {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }.getOrDefault(false)
+    }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Qibla Compass", "কিবলা কম্পাস"),
+            subtitle = tx("Kaaba direction calculated from your saved location", "সংরক্ষিত অবস্থান থেকে কাবার দিকনির্দেশ")
+        )
+        QiblaCompassHeroCard(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            placeName = placeName,
+            hasLocationPermission = hasLocationPermission,
+            gpsEnabled = gpsEnabled,
+            bn = bn,
+            compact = true
+        )
+        SharedLocationControls()
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    tx("Coordinates", "স্থানাঙ্ক"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DmColors.textPrimary
+                )
+                Text(
+                    "%.5f°, %.5f°".format(Locale.US, location.latitude, location.longitude),
+                    fontSize = 12.sp,
+                    color = DmColors.textMuted
+                )
+                Text(
+                    tx(
+                        "Keep your phone flat and away from magnets, cases with metal clasps, or electronics for accurate readings.",
+                        "সঠিক দিক পেতে ফোন সমতল রাখুন এবং চুম্বক, ধাতব কেস বা ইলেকট্রনিক বস্তু থেকে দূরে রাখুন।"
+                    ),
+                    fontSize = 11.5.sp,
+                    color = DmColors.textSecondary,
+                    lineHeight = 16.sp
+                )
+            }
+        }
     }
 }
-private fun qiblaBearing(lat: Double, lon: Double): Float {
-    val kaabaLat = Math.toRadians(21.4225)
-    val kaabaLon = Math.toRadians(39.8262)
-    val phi = Math.toRadians(lat)
-    val delta = kaabaLon - Math.toRadians(lon)
-    return ((Math.toDegrees(atan2(sin(delta), cos(phi)*tan(kaabaLat)-sin(phi)*cos(delta))) + 360.0) % 360.0).toFloat()
-}
+
 
 @Composable
 fun WeatherScreen(modifier: Modifier = Modifier) {
@@ -1146,19 +1179,115 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
 
 @Composable
 fun HijriCalendarScreen(modifier: Modifier = Modifier) {
-    val now = Calendar.getInstance()
-    val h = civilHijri(now.get(Calendar.YEAR), now.get(Calendar.MONTH)+1, now.get(Calendar.DAY_OF_MONTH))
-    val months = listOf("Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Sha'ban","Ramadan","Shawwal","Dhu al-Qi'dah","Dhu al-Hijjah")
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tx("Islamic Calendar", "ইসলামি ক্যালেন্ডার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Card {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tx("Estimated Hijri date", "আনুমানিক হিজরি তারিখ"), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("${h.third} ${months[(h.second-1).coerceIn(0,11)]} ${h.first} AH", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(SimpleDateFormat("EEEE, dd MMMM yyyy", if (LocalDmLanguage.current == "bn") Locale("bn", "IN") else Locale.getDefault()).format(now.time))
+    val context = LocalContext.current
+    val bn = LocalDmLanguage.current == "bn"
+    var offsetDays by remember { mutableIntStateOf(HijriDateHelper.getOffsetDays(context)) }
+    val now = remember { Calendar.getInstance() }
+    val formattedHijri = remember(offsetDays, bn) { HijriDateHelper.formatToday(offsetDays, bn) }
+    val gregorian = remember(bn) {
+        SimpleDateFormat("EEEE, dd MMMM yyyy", if (bn) Locale("bn", "IN") else Locale.getDefault()).format(now.time)
+    }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Islamic Calendar", "ইসলামি ক্যালেন্ডার"),
+            subtitle = tx("Estimated tabular Hijri date with local adjustment", "আনুমানিক হিজরি তারিখ ও স্থানীয় সমন্বয়")
+        )
+        DmCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = DmColors.accent.copy(alpha = 0.36f)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        tx("Estimated Hijri date", "আনুমানিক হিজরি তারিখ"),
+                        fontSize = 12.sp,
+                        color = DmColors.textMuted,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    DmStatusPill(
+                        text = tx("Estimated", "আনুমানিক"),
+                        containerColor = DmColors.accentSoft,
+                        contentColor = DmColors.statusWarning
+                    )
+                }
+                Text(
+                    formattedHijri,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DmColors.primary
+                )
+                HorizontalDivider(color = DmColors.borderColor)
+                Text(gregorian, fontSize = 13.sp, color = DmColors.textSecondary)
             }
         }
-        Text(tx("This date uses the tabular Islamic civil calendar. It may differ from local moon sighting and the official calendar followed in your area. Confirm religious dates with your local authority.", "এই তারিখ গাণিতিক ইসলামি নাগরিক ক্যালেন্ডার অনুযায়ী। স্থানীয় চাঁদ দেখা বা এলাকার সরকারি ক্যালেন্ডারের সঙ্গে পার্থক্য হতে পারে। ধর্মীয় তারিখ স্থানীয় কর্তৃপক্ষের সঙ্গে নিশ্চিত করুন।"))
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    tx("Local moon-sighting adjustment", "স্থানীয় চাঁদ দেখা অনুযায়ী সমন্বয়"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DmColors.textPrimary
+                )
+                Text(
+                    tx(
+                        "Adjust by ±1 or ±2 days if your local moon sighting differs from the tabular calculation.",
+                        "আপনার এলাকার চাঁদ দেখার সঙ্গে গাণিতিক তারিখের পার্থক্য থাকলে ±১ বা ±২ দিন সমন্বয় করুন।"
+                    ),
+                    fontSize = 12.sp,
+                    color = DmColors.textSecondary,
+                    lineHeight = 17.sp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    (-2..2).forEach { delta ->
+                        val selected = offsetDays == delta
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                offsetDays = delta
+                                HijriDateHelper.setOffsetDays(context, delta)
+                            },
+                            label = {
+                                Text(
+                                    if (delta > 0) "+$delta" else "$delta",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            tx(
+                "This date uses the tabular Islamic civil calendar. It may differ from local moon sighting and the official calendar followed in your area. Confirm religious dates with your local authority.",
+                "এই তারিখ গাণিতিক ইসলামি নাগরিক ক্যালেন্ডার অনুযায়ী। স্থানীয় চাঁদ দেখা বা এলাকার সরকারি ক্যালেন্ডারের সঙ্গে পার্থক্য হতে পারে। ধর্মীয় তারিখ স্থানীয় কর্তৃপক্ষের সঙ্গে নিশ্চিত করুন।"
+            ),
+            fontSize = 12.sp,
+            color = DmColors.textMuted,
+            lineHeight = 18.sp
+        )
     }
 }
 internal fun civilHijri(year: Int, month: Int, day: Int): Triple<Int,Int,Int> {
@@ -1209,24 +1338,32 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
             PrayerNotificationScheduler.scheduleNext(context)
         }
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(tx("Prayer Notifications", "নামাজের নোটিফিকেশন"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(tx("Daily alerts use the calculation method and location saved in Prayer Times.", "Prayer Times-এ সংরক্ষিত গণনা-পদ্ধতি ও অবস্থান অনুযায়ী প্রতিদিনের নোটিফিকেশন নির্ধারণ হবে।"), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card {
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Prayer Notifications", "নামাজের নোটিফিকেশন"),
+            subtitle = tx("Daily alerts use the calculation method and location saved in Prayer Times.", "Prayer Times-এ সংরক্ষিত গণনা-পদ্ধতি ও অবস্থান অনুযায়ী প্রতিদিনের নোটিফিকেশন নির্ধারণ হবে।")
+        )
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tx("Prayer alerts", "নামাজের নোটিফিকেশন"), fontWeight = FontWeight.SemiBold)
-                    Text(tx("Fajr, Dhuhr, Asr, Maghrib and Isha.", "ফজর, যোহর, আসর, মাগরিব ও ইশার সময়ে জানাবে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("Prayer alerts", "নামাজের নোটিফিকেশন"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    Text(tx("Fajr, Dhuhr, Asr, Maghrib and Isha.", "ফজর, যোহর, আসর, মাগরিব ও ইশার সময়ে জানাবে।"), fontSize = 12.sp, color = DmColors.textMuted)
                 }
                 Switch(checked = enabled, onCheckedChange = { setEnabled(it) })
             }
         }
-        Card {
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tx("Play Adhan audio", "আযানের অডিও চালান"), fontWeight = FontWeight.SemiBold)
-                        Text(if (adhanUri.isNullOrBlank()) tx("Choose an audio file from your device.", "আপনার ডিভাইস থেকে একটি অডিও ফাইল নির্বাচন করুন।") else tx("Adhan audio file selected.", "আযানের অডিও ফাইল নির্বাচন করা হয়েছে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tx("Play Adhan audio", "আযানের অডিও চালান"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                        Text(if (adhanUri.isNullOrBlank()) tx("Choose an audio file from your device.", "আপনার ডিভাইস থেকে একটি অডিও ফাইল নির্বাচন করুন।") else tx("Adhan audio file selected.", "আযানের অডিও ফাইল নির্বাচন করা হয়েছে।"), fontSize = 12.sp, color = DmColors.textMuted)
                     }
                     Switch(checked = adhanEnabled, enabled = !adhanUri.isNullOrBlank(), onCheckedChange = {
                         adhanEnabled = it
@@ -1238,11 +1375,11 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Card {
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tx("Device alarm tone", "ফোনের অ্যালার্ম টোন"), fontWeight = FontWeight.SemiBold)
-                    Text(tx("Use your phone's default alarm sound.", "ফোনের ডিফল্ট অ্যালার্মের শব্দ ব্যবহার হবে।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tx("Device alarm tone", "ফোনের অ্যালার্ম টোন"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    Text(tx("Use your phone's default alarm sound.", "ফোনের ডিফল্ট অ্যালার্মের শব্দ ব্যবহার হবে।"), fontSize = 12.sp, color = DmColors.textMuted)
                 }
                 Switch(checked = sound, onCheckedChange = {
                     sound = it
@@ -1253,7 +1390,7 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
         }
         Text(tx("Select your own Adhan audio file to play at prayer time. If no file is selected, the phone alarm tone is used. Android battery restrictions may affect delivery. Open the app after changing location or calculation settings to refresh the next alert.",
             "নামাজের সময়ে চালানোর জন্য নিজের আযানের অডিও ফাইল নির্বাচন করুন। ফাইল নির্বাচন না করলে ফোনের অ্যালার্ম টোন ব্যবহার হবে। Android-এর ব্যাটারি সীমাবদ্ধতায় নোটিফিকেশন প্রভাবিত হতে পারে। অবস্থান বা হিসাবের সেটিংস বদলালে পরবর্তী নোটিফিকেশন আপডেট করতে অ্যাপ খুলুন।"),
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            fontSize = 12.sp, color = DmColors.textMuted, lineHeight = 18.sp)
     }
 }
 
@@ -1353,27 +1490,40 @@ fun BackupScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tx("Encrypted Backup & Restore", "এনক্রিপ্টেড ব্যাকআপ ও পুনরুদ্ধার"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(if (message.isBlank()) tx("Set a strong password. The backup is encrypted before export.", "শক্তিশালী পাসওয়ার্ড দিন। Export করার আগে ব্যাকআপ এনক্রিপ্ট করা হবে।") else message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(
-            value = password, onValueChange = { password = it },
-            label = { Text(tx("Backup password", "ব্যাকআপ পাসওয়ার্ড")) },
-            supportingText = { Text(tx("Minimum 10 characters. The app does not save your password.", "কমপক্ষে ১০ অক্ষর। অ্যাপ আপনার পাসওয়ার্ড সংরক্ষণ করে না।")) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation()
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Encrypted Backup & Restore", "এনক্রিপ্টেড ব্যাকআপ ও পুনরুদ্ধার"),
+            subtitle = if (message.isBlank()) tx("Set a strong password. The backup is encrypted before export.", "শক্তিশালী পাসওয়ার্ড দিন। Export করার আগে ব্যাকআপ এনক্রিপ্ট করা হবে।") else message
         )
-        Button(onClick = { create.launch("digital-muslim-encrypted-backup.json") }, enabled = password.length >= 10, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Create encrypted backup", "এনক্রিপ্টেড ব্যাকআপ তৈরি করুন"))
-        }
-        OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/json")) }, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx("Restore encrypted backup", "এনক্রিপ্টেড ব্যাকআপ ফিরিয়ে আনুন"))
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    label = { Text(tx("Backup password", "ব্যাকআপ পাসওয়ার্ড")) },
+                    supportingText = { Text(tx("Minimum 10 characters. The app does not save your password.", "কমপক্ষে ১০ অক্ষর। অ্যাপ আপনার পাসওয়ার্ড সংরক্ষণ করে না।")) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(onClick = { create.launch("digital-muslim-encrypted-backup.json") }, enabled = password.length >= 10, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Create encrypted backup", "এনক্রিপ্টেড ব্যাকআপ তৈরি করুন"))
+                }
+                OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/json")) }, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx("Restore encrypted backup", "এনক্রিপ্টেড ব্যাকআপ ফিরিয়ে আনুন"))
+                }
+            }
         }
         Text(
             tx(
                 "Uses PBKDF2 key derivation and AES-256-GCM authenticated encryption. If you forget the password, the backup cannot be opened. Restore replaces appearance, prayer tracker, Tasbih and saved location settings and prayer notification preferences. Only supported personal settings are included.",
                 "PBKDF2 key derivation এবং AES-256-GCM এনক্রিপশন ব্যবহার করা হয়। পাসওয়ার্ড ভুলে গেলে ব্যাকআপ খোলা যাবে না। Restore করলে থিম, নামাজের হিসাব, তাসবিহ ও সংরক্ষিত অবস্থানের সেটিংস প্রতিস্থাপিত হবে। রমজান ট্র্যাকার এবং কুরআন/হাদীস/দোয়ার মডিউল অন্তর্ভুক্ত নয়।"
-            ), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp
+            ), color = DmColors.textMuted, fontSize = 12.sp, lineHeight = 18.sp
         )
     }
 
@@ -1411,16 +1561,4 @@ fun BackupScreen(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-fun VerifiedContentInfoScreen(title: String, modifier: Modifier = Modifier) {
-    val details = when(title) {
-        "Quran" -> "The Quran reader is not enabled yet because a verified Arabic text and licensed Bengali/English translation dataset has not been added. No verse text is fabricated."
-        "Hadith" -> "Hadith collections are not enabled yet. Collection, book, chapter, numbering, edition and grading must be verified before publication."
-        else -> "Duas and Adhkar are not enabled yet. Arabic wording, transliteration, meaning and source references require verification before inclusion."
-    }
-    Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(details, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 22.sp)
-        Text("This section will be enabled after the source dataset and its licensing/provenance are checked.")
-    }
-}
+

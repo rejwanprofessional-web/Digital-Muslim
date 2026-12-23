@@ -50,9 +50,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 
 private val KalpurushFont = FontFamily(Font(R.font.kalpurush, FontWeight.Normal))
 val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
@@ -62,18 +62,10 @@ val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val appearancePrefs = getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE)
-        val savedThemeId = appearancePrefs.getString("theme_id", THEME_ROYAL_BLUE_SILVER) ?: THEME_ROYAL_BLUE_SILVER
-        val savedMode = appearancePrefs.getString("appearance_mode", APPEARANCE_LIGHT) ?: APPEARANCE_LIGHT
-        val systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val initialPalette = resolveDmPalette(savedThemeId, savedMode, systemDark)
-        val barColor = initialPalette.background.toArgb()
-        window.statusBarColor = barColor
-        window.navigationBarColor = initialPalette.surface.toArgb()
+        window.statusBarColor = android.graphics.Color.rgb(247, 249, 252)
+        window.navigationBarColor = android.graphics.Color.rgb(247, 249, 252)
         if (android.os.Build.VERSION.SDK_INT >= 26) {
-            window.decorView.systemUiVisibility = if (initialPalette.isDark) 0 else
-                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
         DmLocationManager.initialize(this)
         setContent { DigitalMuslimApp() }
@@ -81,8 +73,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class AppModule(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val group: String)
-private fun moduleLabel(title: String, bn: Boolean): String = if (!bn) title else when(title) {
+internal data class AppModule(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val group: String)
+internal fun moduleLabel(title: String, bn: Boolean): String = if (!bn) title else when(title) {
     "Prayer Times" -> "নামাজের সময়"
     "Prayer Tracker" -> "নামাজের হিসাব"
     "Quran" -> "আল-কুরআন"
@@ -98,7 +90,7 @@ private fun moduleLabel(title: String, bn: Boolean): String = if (!bn) title els
     "Backup" -> "ব্যাকআপ"
     else -> title
 }
-private fun moduleSubtitle(title: String, bn: Boolean): String = if (!bn) when(title) {
+internal fun moduleSubtitle(title: String, bn: Boolean): String = if (!bn) when(title) {
     "Prayer Times" -> "Daily salah schedule"
     "Prayer Tracker" -> "Record your salah"
     "Quran" -> "Read and continue"
@@ -143,9 +135,17 @@ private fun DigitalMuslimApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val saveableStateHolder = rememberSaveableStateHolder()
     val prefs = remember { context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE) }
-    var themeId by remember { mutableStateOf(prefs.getString("theme_id", THEME_ROYAL_BLUE_SILVER) ?: THEME_ROYAL_BLUE_SILVER) }
-    var appearanceMode by remember { mutableStateOf(prefs.getString("appearance_mode", APPEARANCE_LIGHT) ?: APPEARANCE_LIGHT) }
-    val systemIsDark = isSystemInDarkTheme()
+    var themeId by remember {
+        mutableStateOf(
+            prefs.getString("theme_id", THEME_ROYAL_BLUE_SILVER) ?: THEME_ROYAL_BLUE_SILVER
+        )
+    }
+    var appearanceMode by remember {
+        mutableStateOf(
+            prefs.getString("appearance_mode", APPEARANCE_LIGHT) ?: APPEARANCE_LIGHT
+        )
+    }
+    val systemIsDark = androidx.compose.foundation.isSystemInDarkTheme()
     var language by remember {
         mutableStateOf(
             if (!prefs.getBoolean("language_default_migrated", false)) {
@@ -212,8 +212,9 @@ private fun DigitalMuslimApp() {
             androidx.compose.runtime.SideEffect {
                 val activity = context.findComponentActivity()
                 val dark = palette.isDark
-                activity?.window?.statusBarColor = palette.background.toArgb()
-                activity?.window?.navigationBarColor = palette.surface.toArgb()
+                val barColor = palette.background.toArgb()
+                activity?.window?.statusBarColor = barColor
+                activity?.window?.navigationBarColor = barColor
                 if (android.os.Build.VERSION.SDK_INT >= 26) {
                     activity?.window?.decorView?.systemUiVisibility =
                         if (dark) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -226,31 +227,58 @@ private fun DigitalMuslimApp() {
                         TopAppBar(
                             title = {
                                 Column {
-                                    Text("Digital Muslim", fontWeight = FontWeight.Bold, color = DmColors.primary, fontSize = 20.sp)
-                                    Text(tx("A simpler companion for worship", "ইবাদতের সহজ সঙ্গী"), fontSize = 12.sp, color = DmColors.secondaryText)
+                                    Text(
+                                        "Digital Muslim",
+                                        fontWeight = FontWeight.Bold,
+                                        color = DmColors.primary,
+                                        fontSize = 19.sp
+                                    )
+                                    Text(
+                                        tx("A calmer companion for worship", "ইবাদতের প্রশান্ত সঙ্গী"),
+                                        fontSize = 11.sp,
+                                        color = DmColors.textMuted
+                                    )
                                 }
                             },
                             actions = {
-                                TextButton(onClick = {
-                                    language = if (language == "bn") "en" else "bn"
-                                    prefs.edit().putString("language", language).apply()
-                                }) { Text(if (language == "bn") "EN" else "বাংলা", color = DmColors.primary, fontWeight = FontWeight.SemiBold) }
+                                Surface(
+                                    onClick = {
+                                        language = if (language == "bn") "en" else "bn"
+                                        prefs.edit().putString("language", language).apply()
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = DmColors.primarySoft,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.borderColor),
+                                    modifier = Modifier.padding(end = 6.dp)
+                                ) {
+                                    Text(
+                                        if (language == "bn") "EN" else "বাংলা",
+                                        color = DmColors.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
                                 IconButton(onClick = { navigateTo("Appearance") }) {
-                                    Icon(Icons.Outlined.Settings, contentDescription = tx("Settings", "সেটিংস"), tint = DmColors.primary)
+                                    Icon(
+                                        Icons.Outlined.Palette,
+                                        contentDescription = tx("Appearance", "থিম ও ডিজাইন"),
+                                        tint = DmColors.primary
+                                    )
                                 }
                             },
                             colors = TopAppBarDefaults.topAppBarColors(containerColor = DmColors.background)
                         )
-                        HorizontalDivider(color = DmColors.divider.copy(alpha = 0.65f), thickness = 1.dp)
+                        HorizontalDivider(color = DmColors.borderColor, thickness = 0.7.dp)
                     }
                 },
                 bottomBar = {
                     Column {
-                        HorizontalDivider(color = DmColors.divider, thickness = 1.dp)
+                        HorizontalDivider(color = DmColors.borderColor, thickness = 0.7.dp)
                         NavigationBar(containerColor = DmColors.surface, tonalElevation = 0.dp) {
                             val tabs = listOf(
                                 Triple("Home", Icons.Outlined.Home, tx("Home", "হোম")),
-                                Triple("Worship", Icons.Outlined.AccountBalance, tx("Worship", "ইবাদত")),
+                                Triple("Worship", Icons.Outlined.AccountBalance, tx("Ibadat", "ইবাদত")),
                                 Triple("Quran", Icons.Outlined.MenuBook, tx("Quran", "কুরআন")),
                                 Triple("Tools", Icons.Outlined.GridView, tx("Tools", "টুলস")),
                                 Triple("Support", Icons.Outlined.FavoriteBorder, tx("Support", "সহায়তা"))
@@ -259,14 +287,24 @@ private fun DigitalMuslimApp() {
                                 NavigationBarItem(
                                     selected = selected == key,
                                     onClick = { navigateTo(key) },
-                                    icon = { if (key == "Worship") Icon(painter = painterResource(R.drawable.ic_mosque), contentDescription = label) else Icon(icon, contentDescription = label) },
-                                    label = { Text(label, maxLines = 1, fontWeight = if (selected == key) FontWeight.SemiBold else FontWeight.Normal) },
+                                    icon = {
+                                        if (key == "Worship") {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_mosque),
+                                                contentDescription = label,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        } else {
+                                            Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+                                        }
+                                    },
+                                    label = { Text(label, maxLines = 1, fontSize = 11.sp, fontWeight = if (selected == key) FontWeight.SemiBold else FontWeight.Normal) },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = DmColors.primary,
                                         selectedTextColor = DmColors.primary,
-                                        indicatorColor = DmColors.primaryContainer,
-                                        unselectedIconColor = DmColors.secondaryText,
-                                        unselectedTextColor = DmColors.secondaryText
+                                        indicatorColor = DmColors.primarySoft,
+                                        unselectedIconColor = DmColors.textMuted,
+                                        unselectedTextColor = DmColors.textMuted
                                     )
                                 )
                             }
@@ -289,17 +327,22 @@ private fun DigitalMuslimApp() {
                             modifier = Modifier.padding(padding),
                             selectedTheme = themeId,
                             appearanceMode = appearanceMode,
-                            onThemeSelected = { id ->
-                                themeId = id
-                                prefs.edit().putString("theme_id", id).apply()
-                            },
                             onAppearanceModeSelected = { mode ->
                                 appearanceMode = mode
                                 prefs.edit().putString("appearance_mode", mode).apply()
+                            },
+                            onThemeSelected = { id ->
+                                themeId = id
+                                prefs.edit().putString("theme_id", id).apply()
                             }
                         )
-                        "Tools" -> ModuleGrid(modules.filter { it.group == "tools" }, Modifier.padding(padding), onModule = { navigateTo(it) })
-                        "Worship" -> ModuleGrid(modules.filter { it.group == "worship" }, Modifier.padding(padding), onModule = { navigateTo(it) })
+                        "Tools" -> ToolsHubScreen(Modifier.padding(padding), onModule = { navigateTo(it) })
+                        "Worship" -> WorshipDashboardScreen(
+                            Modifier.padding(padding),
+                            onOpenPrayerTimes = { navigateTo("Prayer Times") },
+                            onOpenPrayerTracker = { navigateTo("Prayer Tracker") },
+                            onOpenTasbih = { navigateTo("Tasbih") }
+                        )
                         "Prayer Tracker" -> PrayerTrackerScreen(Modifier.padding(padding))
                         "Tasbih" -> TasbihScreen(Modifier.padding(padding))
                         "Zakat" -> ZakatCalculatorScreen(Modifier.padding(padding))
@@ -310,7 +353,7 @@ private fun DigitalMuslimApp() {
                         "Prayer Alerts" -> PrayerNotificationsScreen(Modifier.padding(padding))
                         "Backup" -> BackupScreen(Modifier.padding(padding))
                         else -> if (modules.any { it.title == screen }) ModulePlaceholder(screen, Modifier.padding(padding))
-                        else HomeScreen(
+                        else DashboardScreen(
                             modules,
                             Modifier.padding(padding),
                             onModule = { navigateTo(it) },
@@ -334,20 +377,17 @@ private fun DigitalMuslimApp() {
             if (showExitConfirmation) {
                 AlertDialog(
                     onDismissRequest = { showExitConfirmation = false },
-                    containerColor = DmColors.surface,
-                    titleContentColor = DmColors.onSurface,
-                    textContentColor = DmColors.secondaryText,
-                    title = { Text(tx("Exit Digital Muslim?", "Digital Muslim থেকে বের হবেন?"), fontWeight = FontWeight.SemiBold) },
+                    title = { Text(tx("Exit Digital Muslim?", "Digital Muslim থেকে বের হবেন?")) },
                     text = { Text(tx("Are you sure you want to close the app?", "আপনি কি নিশ্চিতভাবে অ্যাপটি বন্ধ করতে চান?")) },
                     confirmButton = {
-                        Button(onClick = {
+                        TextButton(onClick = {
                             showExitConfirmation = false
                             (context as? ComponentActivity)?.finish()
                         }) { Text(tx("Exit", "বের হোন")) }
                     },
                     dismissButton = {
                         TextButton(onClick = { showExitConfirmation = false }) {
-                            Text(tx("Cancel", "বাতিল"), color = DmColors.secondaryText)
+                            Text(tx("Cancel", "বাতিল"))
                         }
                     }
                 )
@@ -361,127 +401,97 @@ private fun AppearanceScreen(
     modifier: Modifier = Modifier,
     selectedTheme: String,
     appearanceMode: String,
-    onThemeSelected: (String) -> Unit,
-    onAppearanceModeSelected: (String) -> Unit
+    onAppearanceModeSelected: (String) -> Unit,
+    onThemeSelected: (String) -> Unit
 ) {
     Column(
-        modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier
+            .fillMaxSize()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(tx("Appearance", "থিম ও ডিজাইন"), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text(
-            tx("Choose a visual style and light or dark mode for Digital Muslim.", "Digital Muslim-এর জন্য আপনার পছন্দের থিম ও লাইট/ডার্ক মোড নির্বাচন করুন।"),
-            fontSize = 13.sp,
-            color = DmColors.secondaryText
+        DmScreenHeader(
+            title = tx("Appearance", "থিম ও ডিজাইন"),
+            subtitle = tx(
+                "Choose a visual style for Digital Muslim. Royal Blue & Silver is the default theme.",
+                "Digital Muslim-এর জন্য আপনার পছন্দের থিম নির্বাচন করুন।"
+            )
         )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.divider),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-        ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    tx("Appearance mode", "অ্যাপিয়ারেন্স মোড"),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = DmColors.onSurface
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        APPEARANCE_LIGHT to tx("Light", "লাইট"),
-                        APPEARANCE_DARK to tx("Dark", "ডার্ক"),
-                        APPEARANCE_SYSTEM to tx("System", "সিস্টেম")
-                    ).forEach { (mode, label) ->
-                        val active = appearanceMode == mode
-                        Surface(
-                            modifier = Modifier.weight(1f).clickable { onAppearanceModeSelected(mode) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (active) DmColors.primary else DmColors.primaryContainer,
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (active) DmColors.primary else DmColors.divider
+        if (selectedTheme == THEME_ROYAL_BLUE_SILVER) {
+            DmCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        tx("Appearance mode", "ডিসপ্লে মোড"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DmColors.textPrimary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(
+                            Triple(APPEARANCE_LIGHT, tx("Light", "লাইট"), Icons.Outlined.WbSunny),
+                            Triple(APPEARANCE_DARK, tx("Dark", "ডার্ক"), Icons.Outlined.DarkMode),
+                            Triple(APPEARANCE_SYSTEM, tx("System", "সিস্টেম"), Icons.Outlined.SettingsBrightness)
+                        ).forEach { (modeKey, label, icon) ->
+                            val active = appearanceMode == modeKey
+                            FilterChip(
+                                selected = active,
+                                onClick = { onAppearanceModeSelected(modeKey) },
+                                label = { Text(label, fontSize = 12.sp, maxLines = 1) },
+                                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                modifier = Modifier.weight(1f)
                             )
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 11.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    label,
-                                    color = if (active) DmColors.onPrimary else DmColors.primary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                            }
                         }
                     }
                 }
-                Text(
-                    tx("Applies to Royal Blue & Silver. Light mode is recommended for daily reading.", "রয়্যাল ব্লু ও সিলভার থিমে প্রযোজ্য। দৈনন্দিন পড়ার জন্য লাইট মোড ডিফল্ট হিসেবে রাখা হয়েছে।"),
-                    fontSize = 11.sp,
-                    color = DmColors.secondaryText
-                )
             }
         }
-
-        Text(
-            tx("Color themes", "কালার থিম"),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = DmColors.onSurface
-        )
-
-        DmThemeOptions.forEach { baseOption ->
-            val option = if (baseOption.id == THEME_ROYAL_BLUE_SILVER) {
-                resolveDmPalette(THEME_ROYAL_BLUE_SILVER, appearanceMode, isSystemInDarkTheme())
-            } else baseOption
-            val selected = selectedTheme == baseOption.id
+        DmThemeOptions.forEach { option ->
+            val selected = selectedTheme == option.id
+            val displayOption = if (option.id == THEME_ROYAL_BLUE_SILVER && selected) {
+                resolveDmPalette(option.id, appearanceMode, androidx.compose.foundation.isSystemInDarkTheme())
+            } else option
             val animatedBorder by animateColorAsState(
-                targetValue = if (selected) option.primary else option.divider,
-                animationSpec = tween(220), label = "theme_border"
+                targetValue = if (selected) displayOption.primary else displayOption.divider,
+                animationSpec = tween(260), label = "theme_border"
             )
             Card(
-                modifier = Modifier.fillMaxWidth().clickable { onThemeSelected(baseOption.id) },
+                modifier = Modifier.fillMaxWidth().clickable { onThemeSelected(option.id) },
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = option.surface),
+                colors = CardDefaults.cardColors(containerColor = displayOption.surface),
                 border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, animatedBorder),
                 elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                baseOption.name,
-                                color = option.onSurface,
+                                option.name,
+                                color = displayOption.onSurface,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 16.sp
                             )
-                            if (baseOption.id == THEME_ROYAL_BLUE_SILVER) {
+                            if (option.id == THEME_ROYAL_BLUE_SILVER) {
                                 Text(
-                                    tx("Official brand theme · Default", "অফিশিয়াল ব্র্যান্ড থিম · ডিফল্ট"),
-                                    color = option.secondaryText,
+                                    tx("Default brand theme", "ডিফল্ট ব্র্যান্ড থিম"),
+                                    color = displayOption.secondaryText,
                                     fontSize = 11.sp
                                 )
                             }
                         }
-                        if (selected) Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = option.primary)
+                        if (selected) Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = displayOption.primary)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf(option.primary, option.accent, option.background, option.surface, option.onSurface).forEach { swatch ->
+                        listOf(displayOption.primary, displayOption.accent, displayOption.background, displayOption.surface, displayOption.onSurface).forEach { swatch ->
                             Box(
                                 Modifier.weight(1f).height(34.dp).background(swatch, RoundedCornerShape(9.dp))
-                                    .border(1.dp, option.divider, RoundedCornerShape(9.dp))
+                                    .border(1.dp, displayOption.divider, RoundedCornerShape(9.dp))
                             )
                         }
                     }
                     Text(
                         if (selected) tx("Currently selected", "বর্তমানে নির্বাচিত") else tx("Tap to apply", "প্রয়োগ করতে ট্যাপ করুন"),
-                        color = option.secondaryText,
+                        color = displayOption.secondaryText,
                         fontSize = 11.sp
                     )
                 }
@@ -490,164 +500,7 @@ private fun AppearanceScreen(
     }
 }
 
-@Composable
-private fun HomeScreen(
-    modules: List<AppModule>,
-    modifier: Modifier = Modifier,
-    onModule: (String) -> Unit,
-    isNightMode: Boolean,
-    onToggleDayNight: () -> Unit
-) {
-    val bn = LocalDmLanguage.current == "bn"
-    androidx.compose.foundation.lazy.LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tx("ASSALAMU ALAIKUM", "আসসালামু আলাইকুম"), color = DmColors.primary,
-                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text(tx("A mindful day starts here.", "ইবাদতে সাজুক প্রতিটি দিন।"),
-                        color = DmColors.onSurface, fontSize = 23.sp, fontWeight = FontWeight.Bold, lineHeight = 29.sp)
-                    Text(java.text.SimpleDateFormat("EEEE, dd MMMM yyyy",
-                        if (bn) java.util.Locale("bn", "IN") else java.util.Locale.ENGLISH).format(java.util.Date()),
-                        color = DmColors.secondaryText, fontSize = 12.sp)
-                }
-                androidx.compose.material3.IconButton(
-                    onClick = onToggleDayNight,
-                    modifier = Modifier.size(44.dp).background(DmColors.primaryContainer, RoundedCornerShape(14.dp))
-                        .border(1.dp, DmColors.divider, RoundedCornerShape(14.dp))
-                ) {
-                    Icon(
-                        if (isNightMode) Icons.Outlined.WbSunny else Icons.Outlined.DarkMode,
-                        contentDescription = if (isNightMode) tx("Switch to day mode", "ডে মোড চালু করুন") else tx("Switch to night mode", "নাইট মোড চালু করুন"),
-                        tint = DmColors.primary
-                    )
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = DmColors.primary),
-                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = if (DmColors.isDark) 0.25f else 0.40f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tx("YOUR DAILY COMPANION", "দৈনন্দিন ইবাদতের সঙ্গী"), modifier = Modifier.weight(1f),
-                            color = DmColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Icon(painter = painterResource(R.drawable.ic_mosque), contentDescription = null, tint = DmColors.accent, modifier = Modifier.size(22.dp))
-                    }
-                    Text(tx("Prayer brings structure to your day.", "নামাজ আপনার দিনকে সুশৃঙ্খল করে।"),
-                        color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, lineHeight = 27.sp)
-                    Text(tx("View today's prayer timetable and settings.", "আজকের নামাজের সময়সূচি ও সেটিংস দেখুন।"),
-                        color = Color.White.copy(alpha = .82f), fontSize = 12.sp)
-                    OutlinedButton(onClick = { onModule("Prayer Times") },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.accent.copy(alpha = .65f)),
-                        shape = RoundedCornerShape(12.dp)) {
-                        Text(tx("Prayer times", "নামাজের সময়"))
-                        Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tx("Quick access", "দ্রুত ব্যবহার"), modifier = Modifier.weight(1f),
-                    color = DmColors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(tx("Essentials", "প্রয়োজনীয়"), color = DmColors.secondaryText, fontSize = 11.sp)
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                modules.filter { it.title in listOf("Prayer Tracker", "Tasbih", "Qibla", "Hijri Calendar") }
-                    .chunked(2).forEach { rowModules ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowModules.forEach { module ->
-                                ModuleCard(module, Modifier.weight(1f)) { onModule(module.title) }
-                            }
-                            if (rowModules.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-            }
-        }
-        item {
-            Text(tx("All features", "সব সুবিধা"), color = DmColors.onSurface, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.divider),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-            ) {
-                Column {
-                    val lastIndex = modules.lastIndex
-                    modules.forEachIndexed { index, module ->
-                        ListItem(
-                            headlineContent = { Text(moduleLabel(module.title, bn), color = DmColors.onSurface, fontWeight = FontWeight.Medium) },
-                            supportingContent = { Text(moduleSubtitle(module.title, bn), color = DmColors.secondaryText, fontSize = 12.sp) },
-                            leadingContent = {
-                                Box(Modifier.size(38.dp).background(DmColors.primaryContainer, RoundedCornerShape(12.dp)),
-                                    contentAlignment = Alignment.Center) {
-                                    Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(20.dp))
-                                }
-                            },
-                            trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = DmColors.secondaryText) },
-                            modifier = Modifier.clickable { onModule(module.title) },
-                            colors = ListItemDefaults.colors(containerColor = DmColors.surface)
-                        )
-                        if (index < lastIndex) HorizontalDivider(color = DmColors.divider, modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun ModuleGrid(modules: List<AppModule>, modifier: Modifier = Modifier, onModule: (String) -> Unit) {
-    val bn = LocalDmLanguage.current == "bn"
-    Column(modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(if (modules.firstOrNull()?.group == "worship") tx("Worship", "ইবাদত") else tx("Tools", "প্রয়োজনীয় টুলস"),
-            color = DmColors.primary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text(if (modules.firstOrNull()?.group == "worship") tx("Your daily worship tools", "দৈনন্দিন ইবাদতের প্রয়োজনীয় সুবিধা")
-            else tx("Useful tools in one place", "প্রয়োজনীয় সব টুলস এক জায়গায়"),
-            color = DmColors.secondaryText, fontSize = 13.sp)
-        LazyVerticalGrid(columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(modules) { module -> ModuleCard(module, Modifier.fillMaxWidth()) { onModule(module.title) } }
-        }
-    }
-}
-
-@Composable
-private fun ModuleCard(module: AppModule, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val bn = LocalDmLanguage.current == "bn"
-    Card(modifier = modifier.height(126.dp).clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.divider)) {
-        Column(Modifier.fillMaxSize().padding(15.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.size(42.dp).background(DmColors.primaryContainer, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center) {
-                Icon(module.icon, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(23.dp))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(moduleLabel(module.title, bn), modifier = Modifier.weight(1f),
-                    fontWeight = FontWeight.SemiBold, color = DmColors.onSurface, fontSize = 14.sp, maxLines = 1)
-                Icon(Icons.Outlined.ArrowForward, contentDescription = null,
-                    tint = DmColors.secondaryText, modifier = Modifier.size(15.dp))
-            }
-        }
-    }
-}
 
 private const val SUPPORT_UPI_ID = "8101531164@axisbank"
 private const val SUPPORT_UPI_NAME = "REZ"
@@ -676,73 +529,150 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
             bitmap.asImageBitmap()
         }.getOrNull()
     }
-    Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(tx("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন"), fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary, modifier = Modifier.fillMaxWidth())
-        Text(tx("If you find this project useful, consider supporting its development. Your contribution will help us improve and expand Digital Muslim.",
-            "অ্যাপটি আপনার উপকারে এলে এর উন্নয়নে স্বেচ্ছায় সহায়তা করতে পারেন। আপনার সহযোগিতা Digital Muslim-কে আরও উন্নত করতে সাহায্য করবে।"),
-            color = DmColors.onSurface.copy(alpha=.72f), fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.fillMaxWidth())
-        Card(colors = CardDefaults.cardColors(containerColor = DmColors.surface), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(tx("Creator", "নির্মাতা"), color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
-                Text("Mufti Rejwan Madini", color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.fillMaxWidth())
-                HorizontalDivider(color = DmColors.onSurface.copy(alpha=.10f))
-                Text(tx("Scan & Pay with any UPI app", "যেকোনো UPI অ্যাপ দিয়ে স্ক্যান করে পেমেন্ট করুন"), fontWeight = FontWeight.SemiBold, color = DmColors.onSurface)
+        Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        DmScreenHeader(
+            title = tx("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন"),
+            subtitle = tx(
+                "If you find this project useful, consider supporting its development. Your contribution helps us improve and expand Digital Muslim.",
+                "অ্যাপটি আপনার উপকারে এলে এর উন্নয়নে স্বেচ্ছায় সহায়তা করতে পারেন। আপনার সহযোগিতা Digital Muslim-কে আরও উন্নত করতে সাহায্য করবে।"
+            )
+        )
+        DmCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = DmColors.accent.copy(alpha = 0.34f)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    DmIconBadge(
+                        icon = Icons.Outlined.VolunteerActivism,
+                        size = 42.dp,
+                        iconSize = 21.dp,
+                        containerColor = DmColors.accentSoft,
+                        tint = DmColors.accent
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(tx("Creator", "নির্মাতা"), color = DmColors.textMuted, fontSize = 11.sp)
+                        Text(
+                            "Mufti Rejwan Madini",
+                            color = DmColors.primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp
+                        )
+                    }
+                    DmStatusPill(
+                        text = tx("Voluntary", "স্বেচ্ছামূলক"),
+                        containerColor = DmColors.primarySoft,
+                        contentColor = DmColors.primary
+                    )
+                }
+                HorizontalDivider(color = DmColors.borderColor)
+                Text(
+                    tx("Scan & Pay with any UPI app", "যেকোনো UPI অ্যাপ দিয়ে স্ক্যান করে পেমেন্ট করুন"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = DmColors.textPrimary,
+                    fontSize = 14.sp
+                )
                 if (qrBitmap != null) {
-                    Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.borderColor)
+                    ) {
                         androidx.compose.foundation.Image(
                             bitmap = qrBitmap,
                             contentDescription = tx("UPI payment QR code", "UPI পেমেন্ট QR কোড"),
-                            modifier = Modifier.size(232.dp).padding(8.dp)
+                            modifier = Modifier.size(216.dp).padding(10.dp)
                         )
                     }
                 } else {
-                    Text(tx("QR code could not be generated on this device.", "এই ডিভাইসে QR কোড তৈরি করা যায়নি।"), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        tx("QR code could not be generated on this device.", "এই ডিভাইসে QR কোড তৈরি করা যায়নি।"),
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp
+                    )
                 }
-                Text(SUPPORT_UPI_ID, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
-                Text(tx("UPI name: REZ", "UPI নাম: REZ"), color = DmColors.onSurface.copy(alpha=.68f), fontSize = 13.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(SUPPORT_UPI_ID, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
+                    Text(tx("UPI name: REZ", "UPI নাম: REZ"), color = DmColors.textMuted, fontSize = 12.sp)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(SUPPORT_UPI_ID)); Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show() }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null)
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(SUPPORT_UPI_ID))
+                            Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(tx("Copy UPI ID", "UPI ID কপি"))
+                        Text(tx("Copy UPI ID", "UPI ID কপি"), fontSize = 12.sp)
                     }
-                    Button(onClick = {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SUPPORT_UPI_URI)))
-                        }.onFailure {
-                            Toast.makeText(context, noUpiMessage, Toast.LENGTH_SHORT).show()
-                        }
-                    }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null)
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SUPPORT_UPI_URI)))
+                            }.onFailure {
+                                Toast.makeText(context, noUpiMessage, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(tx("Pay now", "পেমেন্ট করুন"))
+                        Text(tx("Pay now", "পেমেন্ট করুন"), fontSize = 12.sp)
                     }
                 }
             }
         }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth().padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val whatsappErrorMessage = tx("Unable to open WhatsApp", "WhatsApp খোলা যাচ্ছে না")
                 val emailErrorMessage = tx("No email app found", "কোনও ইমেল অ্যাপ পাওয়া যায়নি")
-                Text(
-                    tx("Developer Support", "ডেভেলপার সাপোর্ট"),
-                    color = DmColors.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 19.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DmIconBadge(icon = Icons.Outlined.SupportAgent, size = 38.dp, iconSize = 19.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            tx("Developer Support", "ডেভেলপার সাপোর্ট"),
+                            color = DmColors.primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp
+                        )
+                        Text(
+                            tx(
+                                "Help, bug reports, or suggestions",
+                                "সাহায্য, সমস্যা জানানো বা পরামর্শ"
+                            ),
+                            color = DmColors.textMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
                 Text(
                     tx(
                         "Need help, want to report a problem, or have a suggestion? Contact the developer directly.",
                         "সাহায্য প্রয়োজন, কোনও সমস্যা জানাতে চান, অথবা পরামর্শ আছে? সরাসরি ডেভেলপারের সঙ্গে যোগাযোগ করুন।"
                     ),
-                    color = DmColors.onSurface.copy(alpha = .70f),
+                    color = DmColors.textSecondary,
                     fontSize = 13.sp,
                     lineHeight = 19.sp
                 )
@@ -758,15 +688,21 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                             Toast.makeText(context, whatsappErrorMessage, Toast.LENGTH_SHORT).show()
                         }
                     },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = null, tint = Color(0xFF25D366))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_whatsapp),
+                        contentDescription = null,
+                        tint = Color.Unspecified,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                        Text(tx("WhatsApp", "হোয়াটসঅ্যাপ"), fontWeight = FontWeight.SemiBold)
-                        Text("+91 81015 31164", fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .62f))
+                        Text(tx("WhatsApp", "হোয়াটসঅ্যাপ"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                        Text("+91 81015 31164", fontSize = 12.sp, color = DmColors.textMuted)
                     }
-                    Icon(Icons.Default.OpenInNew, contentDescription = null)
+                    Icon(Icons.Default.OpenInNew, contentDescription = null, tint = DmColors.textMuted, modifier = Modifier.size(18.dp))
                 }
                 OutlinedButton(
                     onClick = {
@@ -780,26 +716,36 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                             Toast.makeText(context, emailErrorMessage, Toast.LENGTH_SHORT).show()
                         }
                     },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.Email, contentDescription = null, tint = DmColors.primary)
+                    Icon(Icons.Default.Email, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                        Text(tx("Email Developer", "ডেভেলপারকে ইমেল করুন"), fontWeight = FontWeight.SemiBold)
-                        Text("rejwanprofessional@gmail.com", fontSize = 12.sp, color = DmColors.onSurface.copy(alpha = .62f))
+                        Text(tx("Email Developer", "ডেভেলপারকে ইমেল করুন"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                        Text("rejwanprofessional@gmail.com", fontSize = 12.sp, color = DmColors.textMuted)
                     }
-                    Icon(Icons.Default.OpenInNew, contentDescription = null)
+                    Icon(Icons.Default.OpenInNew, contentDescription = null, tint = DmColors.textMuted, modifier = Modifier.size(18.dp))
                 }
                 Text(
                     tx("Developer: Mufti Rejwan Madini", "ডেভেলপার: মুফতি রেজওয়ান মাদানী"),
-                    color = DmColors.onSurface.copy(alpha = .58f),
+                    color = DmColors.textMuted,
                     fontSize = 12.sp
                 )
             }
         }
-        Text(tx("Contributions are voluntary. The app is free to use.", "সহায়তা সম্পূর্ণ স্বেচ্ছামূলক। অ্যাপটি ব্যবহার করতে কোনও অর্থ দিতে হয় না."),
-            color = DmColors.onSurface.copy(alpha=.58f), fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
-        Text("Digital Muslim • 1.1.0", color = DmColors.secondaryText, fontSize = 11.sp, modifier = Modifier.fillMaxWidth())
+        Text(
+            tx("Contributions are voluntary. The app is free to use.", "সহায়তা সম্পূর্ণ স্বেচ্ছামূলক। অ্যাপটি ব্যবহার করতে কোনও অর্থ দিতে হয় না."),
+            color = DmColors.textMuted,
+            fontSize = 12.sp,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            "Digital Muslim • 1.1.0",
+            color = DmColors.textMuted.copy(alpha = 0.7f),
+            fontSize = 11.sp,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -856,14 +802,18 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tx("Prayer Tracker", "নামাজের হিসাব"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text(tx("Your prayer records are saved locally on this device.", "আপনার নামাজের হিসাব এই ডিভাইসেই সংরক্ষিত থাকে।"), color = DmColors.secondaryText, fontSize = 13.sp)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-            shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.divider)
-        ) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Prayer Tracker", "নামাজের হিসাব"),
+            subtitle = tx("Your prayer records are saved locally on this device.", "আপনার নামাজের হিসাব এই ডিভাইসেই সংরক্ষিত থাকে।")
+        )
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -886,15 +836,11 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
             }
         }
         prayers.forEach { prayer ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.divider)
-            ) {
+            DmCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(prayer, modifier = Modifier.weight(1f), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
-                        Text(tx("Prayed", "আদায় হয়েছে"), color = DmColors.secondaryText, fontSize = 12.sp)
+                        Text(tx("Prayed", "আদায় হয়েছে"), color = DmColors.textMuted, fontSize = 12.sp)
                         Checkbox(
                             checked = checked[prayer] == true,
                             enabled = isTodayOrPast,
@@ -905,7 +851,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tx("Qaza completed", "কাযা আদায় হয়েছে"), modifier = Modifier.weight(1f), color = DmColors.secondaryText, fontSize = 12.sp)
+                        Text(tx("Qaza completed", "কাযা আদায় হয়েছে"), modifier = Modifier.weight(1f), color = DmColors.textMuted, fontSize = 12.sp)
                         Checkbox(
                             checked = qaza[prayer] == true,
                             enabled = isTodayOrPast,
@@ -918,19 +864,31 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text(tx("Today selected: ${checked.values.count { it }} / 5 prayed  •  ${qaza.values.count { it }} qaza completed", "আজকের হিসাব: ৫টির মধ্যে ${checked.values.count { it }} ওয়াক্ত আদায়  •  ${qaza.values.count { it }} ওয়াক্ত কাযা আদায়"),
-            color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-            shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.divider)
-        ) {
+        Text(
+            tx(
+                "Today selected: ${checked.values.count { it }} / 5 prayed  •  ${qaza.values.count { it }} qaza completed",
+                "আজকের হিসাব: ৫টির মধ্যে ${checked.values.count { it }} ওয়াক্ত আদায়  •  ${qaza.values.count { it }} ওয়াক্ত কাযা আদায়"
+            ),
+            color = DmColors.primary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp
+        )
+        DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(tx("Monthly progress", "মাসিক অগ্রগতি"), color = DmColors.primary, fontWeight = FontWeight.Bold)
-                Text("${monthCompleted} prayers marked as prayed • ${monthQaza} qaza marked completed",
-                    color = DmColors.onSurface, fontSize = 12.sp)
-                Text(tx("Based on records saved in this app. This is a personal tracker, not a religious ruling.", "এই অ্যাপে সংরক্ষিত তথ্যের ভিত্তিতে হিসাব দেখানো হয়। এটি ব্যক্তিগত ট্র্যাকার, শরয়ি ফতোয়া নয়।"),
-                    color = DmColors.secondaryText, fontSize = 11.sp)
+                Text(
+                    "$monthCompleted prayers marked as prayed • $monthQaza qaza marked completed",
+                    color = DmColors.textSecondary,
+                    fontSize = 12.sp
+                )
+                Text(
+                    tx(
+                        "Based on records saved in this app. This is a personal tracker, not a religious ruling.",
+                        "এই অ্যাপে সংরক্ষিত তথ্যের ভিত্তিতে হিসাব দেখানো হয়। এটি ব্যক্তিগত ট্র্যাকার, শরয়ি ফতোয়া নয়।"
+                    ),
+                    color = DmColors.textMuted,
+                    fontSize = 11.sp
+                )
             }
         }
         Text(tx("Personal note", "ব্যক্তিগত নোট"), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
@@ -984,13 +942,19 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
     }
 
     Column(
-        modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier
+            .fillMaxSize()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(tx("Zakat Calculator", "যাকাতের হিসাব"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text(tx("Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.", "যাকাতযোগ্য সম্পদ ও প্রযোজ্য দায়ের বর্তমান মূল্য লিখুন। সব হিসাব ভারতীয় রুপিতে।"),
-            color = DmColors.secondaryText, fontSize = 13.sp)
-        Text(tx("Assets", "সম্পদ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        DmScreenHeader(
+            title = tx("Zakat Calculator", "যাকাতের হিসাব"),
+            subtitle = tx(
+                "Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.",
+                "যাকাতযোগ্য সম্পদ ও প্রযোজ্য দায়ের বর্তমান মূল্য লিখুন। সব হিসাব ভারতীয় রুপিতে।"
+            )
+        )
         @Composable
         fun amountField(label: String, value: String, onValueChange: (String) -> Unit) {
             OutlinedTextField(
@@ -1004,37 +968,49 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
                 )
             )
         }
-        amountField(tx("Cash in hand", "নগদ অর্থ"), cash) { cash = it }
-        amountField(tx("Bank balances", "ব্যাংকে জমা অর্থ"), bank) { bank = it }
-        amountField(tx("Gold value", "স্বর্ণের বর্তমান মূল্য"), gold) { gold = it }
-        amountField(tx("Silver value", "রুপার বর্তমান মূল্য"), silver) { silver = it }
-        amountField(tx("Business stock / trade inventory", "ব্যবসার পণ্য ও মজুত"), business) { business = it }
-        amountField(tx("Eligible investments", "যাকাতযোগ্য বিনিয়োগ"), investments) { investments = it }
-        amountField(tx("Money owed to you (receivables)", "আপনার পাওনা অর্থ"), receivables) { receivables = it }
-        Text(tx("Deductions and Nisab", "বাদ ও নিসাব"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        amountField(tx("Eligible short-term liabilities", "বাদযোগ্য স্বল্পমেয়াদি দায়"), liabilities) { liabilities = it }
-        amountField(tx("Nisab threshold in INR (enter current value)", "নিসাবের পরিমাণ (বর্তমান রুপিতে)"), nisab) { nisab = it }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = DmColors.surface),
-            shape = RoundedCornerShape(18.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.divider)
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tx("Assets", "সম্পদ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                amountField(tx("Cash in hand", "নগদ অর্থ"), cash) { cash = it }
+                amountField(tx("Bank balances", "ব্যাংকে জমা অর্থ"), bank) { bank = it }
+                amountField(tx("Gold value", "স্বর্ণের বর্তমান মূল্য"), gold) { gold = it }
+                amountField(tx("Silver value", "রুপার বর্তমান মূল্য"), silver) { silver = it }
+                amountField(tx("Business stock / trade inventory", "ব্যবসার পণ্য ও মজুত"), business) { business = it }
+                amountField(tx("Eligible investments", "যাকাতযোগ্য বিনিয়োগ"), investments) { investments = it }
+                amountField(tx("Money owed to you (receivables)", "আপনার পাওনা অর্থ"), receivables) { receivables = it }
+            }
+        }
+        DmCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tx("Deductions and Nisab", "বাদ ও নিসাব"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                amountField(tx("Eligible short-term liabilities", "বাদযোগ্য স্বল্পমেয়াদি দায়"), liabilities) { liabilities = it }
+                amountField(tx("Nisab threshold in INR (enter current value)", "নিসাবের পরিমাণ (বর্তমান রুপিতে)"), nisab) { nisab = it }
+            }
+        }
+        DmCard(
+            modifier = Modifier.fillMaxWidth(),
+            borderColor = DmColors.accent.copy(alpha = 0.36f)
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tx("Calculation summary", "হিসাবের সারাংশ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text(tx("Total entered assets: ${currency.format(gross)}", "মোট সম্পদ: ${currency.format(gross)}"), color = DmColors.onSurface)
-                Text(tx("Net zakatable amount: ${currency.format(net)}", "নিট যাকাতযোগ্য সম্পদ: ${currency.format(net)}"), color = DmColors.onSurface)
-                Text(if (threshold <= 0.0) tx("Enter a Nisab threshold to check eligibility.", "নিসাবের পরিমাণ লিখে যাকাত প্রযোজ্য কি না যাচাই করুন।")
-                    else if (eligible) "The entered amount meets or exceeds the entered Nisab threshold."
-                    else "The entered amount is below the entered Nisab threshold.",
-                    color = if (eligible) DmColors.success else DmColors.secondaryText, fontWeight = FontWeight.SemiBold)
-                HorizontalDivider(color = DmColors.divider)
-                Text(tx("Estimated Zakat at 2.5%", "২.৫% হারে আনুমানিক যাকাত"), color = DmColors.secondaryText, fontSize = 12.sp)
+                Text(tx("Calculation summary", "হিসাবের সারাংশ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(tx("Total entered assets: ${currency.format(gross)}", "মোট সম্পদ: ${currency.format(gross)}"), color = DmColors.textPrimary)
+                Text(tx("Net zakatable amount: ${currency.format(net)}", "নিট যাকাতযোগ্য সম্পদ: ${currency.format(net)}"), color = DmColors.textPrimary)
+                Text(
+                    if (threshold <= 0.0) tx("Enter a Nisab threshold to check eligibility.", "নিসাবের পরিমাণ লিখে যাকাত প্রযোজ্য কি না যাচাই করুন।")
+                    else if (eligible) tx("The entered amount meets or exceeds the entered Nisab threshold.", "প্রদত্ত সম্পদ নিসাবের সমান বা বেশি।")
+                    else tx("The entered amount is below the entered Nisab threshold.", "প্রদত্ত সম্পদ নিসাবের নিচে।"),
+                    color = if (eligible) DmColors.statusSuccess else DmColors.textSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                HorizontalDivider(color = DmColors.borderColor)
+                Text(tx("Estimated Zakat at 2.5%", "২.৫% হারে আনুমানিক যাকাত"), color = DmColors.textMuted, fontSize = 12.sp)
                 Text(currency.format(zakat), color = DmColors.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
         }
         Text(
             "Important: This is a basic arithmetic aid, not a fatwa. Asset eligibility, debt deductions, ownership period (hawl), business assets, gold/silver valuation and applicable Nisab can differ by madhhab and circumstances. Confirm the inputs and method with a qualified scholar.",
-            color = DmColors.secondaryText, fontSize = 12.sp, lineHeight = 18.sp
+            color = DmColors.textMuted, fontSize = 12.sp, lineHeight = 18.sp
         )
     }
 }

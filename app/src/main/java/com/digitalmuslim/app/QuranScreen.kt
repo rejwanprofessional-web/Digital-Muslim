@@ -299,77 +299,262 @@ private fun QuranLandingScreen(
         "Al-Mulk" to { onQuickSurah(67) },
         "Al-Waqi'ah" to { onQuickSurah(56) }
     )
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = DmSpacing.ScreenHorizontal,
+            end = DmSpacing.ScreenHorizontal,
+            top = DmSpacing.ScreenVertical,
+            bottom = 28.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Editorial Islamic manuscript header card with subtle double border
         item {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "القرآن الكريم",
-                        fontSize = 43.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily(Font(R.font.reem_kufi_variable)),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
-                    )
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = DmColors.surface,
+                border = BorderStroke(1.dp, DmColors.accent.copy(alpha = 0.42f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().padding(5.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = DmColors.surfaceSubtle,
+                        border = BorderStroke(0.75.dp, DmColors.accent.copy(alpha = 0.22f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            DmGeometricOrnament(
+                                modifier = Modifier.matchParentSize(),
+                                color = DmColors.accent.copy(alpha = 0.14f)
+                            )
+                            Column(
+                                Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    "القرآن الكريم",
+                                    fontSize = 42.sp,
+                                    color = DmColors.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily(Font(R.font.reem_kufi_variable)),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    "THE NOBLE QURAN",
+                                    fontSize = 10.5.sp,
+                                    letterSpacing = 2.4.sp,
+                                    color = DmColors.accent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "IndoPak Quran · Offline · 114 Surahs · 30 Juz",
+                                    fontSize = 11.5.sp,
+                                    color = DmColors.textMuted
+                                )
+                            }
+                        }
+                    }
                 }
-                Text("THE NOBLE QURAN", fontSize = 11.sp, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("IndoPak Quran · Offline · 114 Surahs · 30 Juz", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
-            Text("Choose your reading mode", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            DmManuscriptDivider()
+        }
+        item {
+            DmSectionHeader(title = "Choose your reading mode")
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ReadingModeCard("Nazra Quran", "Continuous reading", Icons.Outlined.MenuBook, Modifier.weight(1f)) { onMode("Nazra") }
                 ReadingModeCard("Hifz Quran", "Verse-focused reading", Icons.Outlined.Book, Modifier.weight(1f)) { onMode("Hifz") }
             }
         }
         item {
-            Text("Quick Access", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                items(quick) { item -> AssistChip(onClick = item.second, label = { Text(item.first) }) }
+            DmSectionHeader(title = "Quick Access")
+            Spacer(Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+                items(quick) { item ->
+                    AssistChip(
+                        onClick = item.second,
+                        label = { Text(item.first, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                    )
+                }
             }
         }
         item {
-            Text("Browse Quran", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            DmManuscriptDivider()
+        }
+        item {
+            DmSectionHeader(
+                title = "Browse Quran",
+                subtitle = "Select by chapter or section"
+            )
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BrowseQuranCard("Surah", "114 chapters", Modifier.weight(1f), onSurahs)
-                BrowseQuranCard("Para / Juz", "30 sections", Modifier.weight(1f), onJuz)
+                // Distinct Card 1: Surah (Hero primary editorial identity)
+                SurahBrowseCard(
+                    modifier = Modifier.weight(1f),
+                    onClick = onSurahs
+                )
+                // Distinct Card 2: Para / Juz (Parchment/accent editorial identity)
+                JuzBrowseCard(
+                    modifier = Modifier.weight(1f),
+                    onClick = onJuz
+                )
             }
         }
         item {
-            Text("IndoPak text: DigitalKhatt · MIT licence", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable { uriHandler.openUri("https://github.com/DigitalKhatt/digitalkhatt-js") })
-            Text("Uthmani text: Tanzil Project · CC BY 3.0. Font: DigitalKhatt · SIL OFL 1.1.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    "IndoPak text: DigitalKhatt · MIT licence",
+                    fontSize = 11.sp,
+                    color = DmColors.primary,
+                    modifier = Modifier.clickable { uriHandler.openUri("https://github.com/DigitalKhatt/digitalkhatt-js") }
+                )
+                Text(
+                    "Uthmani text: Tanzil Project · CC BY 3.0. Font: DigitalKhatt · SIL OFL 1.1.",
+                    fontSize = 10.sp,
+                    color = DmColors.textMuted
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun ReadingModeCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .18f))) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    DmCard(
+        modifier = modifier,
+        borderColor = DmColors.borderStrong,
+        onClick = onClick
+    ) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            DmIconBadge(icon = icon, size = 38.dp, iconSize = 20.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = DmColors.textPrimary)
+                Text(subtitle, fontSize = 11.5.sp, color = DmColors.textMuted)
+            }
         }
     }
 }
 
 @Composable
-private fun BrowseQuranCard(title: String, subtitle: String, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = .07f))) {
-        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SurahBrowseCard(modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(148.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = DmColors.heroContainer,
+        border = BorderStroke(1.dp, DmColors.accent.copy(alpha = 0.34f))
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            DmGeometricLattice(
+                modifier = Modifier.matchParentSize(),
+                color = DmColors.accent.copy(alpha = 0.16f),
+                alignRight = true
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = "CHAPTERS",
+                        color = DmColors.accent,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp
+                    )
+                    Text(
+                        text = "سُورَة",
+                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                        color = DmColors.accent,
+                        fontSize = 24.sp,
+                        lineHeight = 26.sp
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "Surah",
+                        color = DmColors.onHero,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "114 chapters",
+                        color = DmColors.onHeroMuted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JuzBrowseCard(modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(148.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = DmColors.surface,
+        border = BorderStroke(1.2.dp, DmColors.accent.copy(alpha = 0.45f))
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            DmGeometricLattice(
+                modifier = Modifier.matchParentSize(),
+                color = DmColors.primary.copy(alpha = 0.11f),
+                alignRight = true
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = "SECTIONS",
+                        color = DmColors.primary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp
+                    )
+                    Text(
+                        text = "الْجُزْء",
+                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                        color = DmColors.primary,
+                        fontSize = 24.sp,
+                        lineHeight = 26.sp
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = "Para / Juz",
+                        color = DmColors.textPrimary,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "30 sections",
+                        color = DmColors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         }
     }
 }
