@@ -597,7 +597,7 @@ private fun Solar3DCard(
     val skyTopColor = when (sunPhase) {
         "daytime" -> if (isDark) primary.copy(alpha = 0.22f) else accent.copy(alpha = 0.14f)
         "before_sunrise" -> if (isDark) primary.copy(alpha = 0.16f) else primary.copy(alpha = 0.09f)
-        "after_sunset" -> if (isDark) Color(0xFF0A1218).copy(alpha = 0.65f) else primary.copy(alpha = 0.12f)
+        "after_sunset" -> if (isDark) DmColors.background.copy(alpha = 0.72f) else primary.copy(alpha = 0.12f)
         else -> DmColors.surfaceSubtle
     }
     val skyBottomColor = if (isDark) surface else surface.copy(alpha = 0.92f)
@@ -844,12 +844,12 @@ private fun Solar3DCard(
                         } else {
                             // Subtle crescent moon appearance outside daylight hours
                             drawCircle(
-                                color = if (isDark) Color(0xFFD9E6DF) else primary.copy(alpha = 0.85f),
+                                color = if (isDark) accent else primary.copy(alpha = 0.85f),
                                 radius = 6.5.dp.toPx(),
                                 center = Offset(sx, sy)
                             )
                             drawCircle(
-                                color = if (isDark) Color(0xFF14221C) else surface,
+                                color = surface,
                                 radius = 5.2.dp.toPx(),
                                 center = Offset(sx + 2.8.dp.toPx(), sy - 2.dp.toPx())
                             )

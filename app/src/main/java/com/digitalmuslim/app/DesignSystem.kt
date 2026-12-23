@@ -35,41 +35,43 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Semantic design tokens derived from each of the 5 existing DmPalette themes
+// Semantic design token helpers delegating to Theme.kt (single source of truth)
 // ─────────────────────────────────────────────────────────────────────────────
 
-internal val DmPalette.isDark: Boolean
-    get() = id == "dark" || id == "amoled"
-
 internal val DmPalette.onPrimaryColor: Color
-    get() = if (isDark) Color(0xFF0E1B16) else Color(0xFFFFFFFF)
+    get() = onPrimary
 
 internal val DmPalette.primarySoft: Color
-    get() = primary.copy(alpha = if (isDark) 0.16f else 0.09f)
+    get() = primaryContainer
 
 internal val DmPalette.accentSoft: Color
-    get() = accent.copy(alpha = if (isDark) 0.18f else 0.14f)
+    get() = if (isDark) accent.copy(alpha = 0.16f) else primaryContainer
 
 internal val DmPalette.surfaceSubtle: Color
-    get() = if (isDark) surface.copy(alpha = 0.72f) else onSurface.copy(alpha = 0.035f)
+    get() = surfaceVariant
 
 internal val DmPalette.borderColor: Color
-    get() = onSurface.copy(alpha = if (isDark) 0.11f else 0.08f)
+    get() = divider
 
 internal val DmPalette.borderStrong: Color
-    get() = primary.copy(alpha = if (isDark) 0.30f else 0.22f)
+    get() = if (id == THEME_ROYAL_BLUE_SILVER) {
+        if (isDark) accent.copy(alpha = 0.32f) else accent.copy(alpha = 0.72f)
+    } else {
+        primary.copy(alpha = if (isDark) 0.30f else 0.22f)
+    }
 
 internal val DmPalette.textPrimary: Color
     get() = onSurface
 
 internal val DmPalette.textSecondary: Color
-    get() = onSurface.copy(alpha = if (isDark) 0.74f else 0.68f)
+    get() = secondaryText
 
 internal val DmPalette.textMuted: Color
-    get() = onSurface.copy(alpha = if (isDark) 0.56f else 0.52f)
+    get() = secondaryText.copy(alpha = if (isDark) 0.88f else 0.90f)
 
 internal val DmPalette.heroContainer: Color
     get() = when (id) {
+        THEME_ROYAL_BLUE_SILVER -> if (isDark) Color(0xFF183561) else primary
         "dark" -> Color(0xFF1E352B)
         "amoled" -> Color(0xFF14221C)
         else -> primary
@@ -83,13 +85,16 @@ internal val DmPalette.onHero: Color
     }
 
 internal val DmPalette.onHeroMuted: Color
-    get() = onHero.copy(alpha = 0.76f)
+    get() = if (id == THEME_ROYAL_BLUE_SILVER) accent.copy(alpha = 0.92f) else onHero.copy(alpha = 0.76f)
 
 internal val DmPalette.statusWarning: Color
-    get() = if (isDark) Color(0xFFE8BA6A) else Color(0xFF9C6615)
+    get() = warning
 
 internal val DmPalette.statusSuccess: Color
-    get() = if (isDark) Color(0xFF81C9A3) else Color(0xFF1E6E4E)
+    get() = success
+
+internal val DmPalette.statusError: Color
+    get() = error
 
 internal object DmSpacing {
     val ScreenHorizontal = 16.dp

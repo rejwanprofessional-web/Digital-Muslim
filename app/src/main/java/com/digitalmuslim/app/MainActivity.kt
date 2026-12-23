@@ -54,66 +54,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 
-internal data class DmPalette(
-    val id: String, val name: String, val primary: Color, val accent: Color,
-    val background: Color, val surface: Color, val onSurface: Color
-) {
-    fun scheme() = if (isDark)
-        darkColorScheme(
-            primary = primary,
-            onPrimary = onPrimaryColor,
-            primaryContainer = heroContainer,
-            onPrimaryContainer = onHero,
-            secondary = accent,
-            onSecondary = Color(0xFF1B160C),
-            background = background,
-            onBackground = onSurface,
-            surface = surface,
-            onSurface = onSurface,
-            surfaceVariant = surfaceSubtle,
-            onSurfaceVariant = textSecondary,
-            outline = borderStrong,
-            outlineVariant = borderColor
-        )
-    else lightColorScheme(
-        primary = primary,
-        onPrimary = onPrimaryColor,
-        primaryContainer = primary.copy(alpha = 0.11f),
-        onPrimaryContainer = primary,
-        secondary = accent,
-        onSecondary = Color(0xFFFFFFFF),
-        background = background,
-        onBackground = onSurface,
-        surface = surface,
-        onSurface = onSurface,
-        surfaceVariant = surfaceSubtle,
-        onSurfaceVariant = textSecondary,
-        outline = borderStrong,
-        outlineVariant = borderColor
-    )
-}
-internal val LocalDmPalette = androidx.compose.runtime.staticCompositionLocalOf {
-    DmPalette("light", "Ivory Emerald", Color(0xFF145B46), Color(0xFFC5A46D), Color(0xFFF5F2E9), Color(0xFFFFFEFA), Color(0xFF202C26))
-}
 private val KalpurushFont = FontFamily(Font(R.font.kalpurush, FontWeight.Normal))
-internal val DmColors: DmPalette @Composable get() = LocalDmPalette.current
 val LocalDmLanguage = androidx.compose.runtime.staticCompositionLocalOf { "bn" }
 @Composable fun tx(english: String, bangla: String): String =
     if (LocalDmLanguage.current == "bn") bangla else english
 
-private val themeOptions = listOf(
-    DmPalette("light", "Ivory Emerald", Color(0xFF145B46), Color(0xFFC5A46D), Color(0xFFF5F2E9), Color(0xFFFFFEFA), Color(0xFF202C26)),
-    DmPalette("dark", "Forest Night", Color(0xFFD1E4D8), Color(0xFFC5A46D), Color(0xFF101C18), Color(0xFF1A2923), Color(0xFFEAF1EC)),
-    DmPalette("ocean", "Coastal Blue", Color(0xFF245B78), Color(0xFFC6A878), Color(0xFFF0F5F7), Color(0xFFFFFFFF), Color(0xFF1D303A)),
-    DmPalette("rose", "Terracotta", Color(0xFF895044), Color(0xFFD3AD79), Color(0xFFF7F0E9), Color(0xFFFFFCF8), Color(0xFF382B27)),
-    DmPalette("amoled", "Pure AMOLED", Color(0xFFB7D9C8), Color(0xFFCEB47C), Color(0xFF000000), Color(0xFF111714), Color(0xFFF0F4F1))
-)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(247, 246, 241)
-        window.navigationBarColor = android.graphics.Color.rgb(247, 246, 241)
+        window.statusBarColor = android.graphics.Color.rgb(247, 249, 252)
+        window.navigationBarColor = android.graphics.Color.rgb(247, 249, 252)
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
@@ -185,7 +135,17 @@ private fun DigitalMuslimApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val saveableStateHolder = rememberSaveableStateHolder()
     val prefs = remember { context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE) }
-    var themeId by remember { mutableStateOf(prefs.getString("theme_id", "light") ?: "light") }
+    var themeId by remember {
+        mutableStateOf(
+            prefs.getString("theme_id", THEME_ROYAL_BLUE_SILVER) ?: THEME_ROYAL_BLUE_SILVER
+        )
+    }
+    var appearanceMode by remember {
+        mutableStateOf(
+            prefs.getString("appearance_mode", APPEARANCE_LIGHT) ?: APPEARANCE_LIGHT
+        )
+    }
+    val systemIsDark = androidx.compose.foundation.isSystemInDarkTheme()
     var language by remember {
         mutableStateOf(
             if (!prefs.getBoolean("language_default_migrated", false)) {
@@ -216,7 +176,7 @@ private fun DigitalMuslimApp() {
             showExitConfirmation = true
         }
     }
-    val palette = themeOptions.firstOrNull { it.id == themeId } ?: themeOptions.first()
+    val palette = resolveDmPalette(themeId, appearanceMode, systemIsDark)
     val modules = listOf(
         AppModule("Prayer Times", "", Icons.Outlined.AccessTime, "worship"),
         AppModule("Prayer Tracker", "", Icons.Outlined.FactCheck, "worship"),
@@ -247,11 +207,11 @@ private fun DigitalMuslimApp() {
         labelMedium = baseTypography.labelMedium.copy(fontFamily = appFont),
         labelSmall = baseTypography.labelSmall.copy(fontFamily = appFont)
     )
-    MaterialTheme(colorScheme = palette.scheme(), typography = appTypography) {
+    MaterialTheme(colorScheme = palette.scheme(), typography = appTypography, shapes = DmShapes) {
         androidx.compose.runtime.CompositionLocalProvider(LocalDmPalette provides palette, LocalDmLanguage provides language) {
             androidx.compose.runtime.SideEffect {
                 val activity = context.findComponentActivity()
-                val dark = themeId == "dark" || themeId == "amoled"
+                val dark = palette.isDark
                 val barColor = palette.background.toArgb()
                 activity?.window?.statusBarColor = barColor
                 activity?.window?.navigationBarColor = barColor
@@ -363,8 +323,19 @@ private fun DigitalMuslimApp() {
                     when (screen) {
                         "Support" -> SupportScreen(Modifier.padding(padding))
                         "Quran" -> QuranScreen(Modifier.padding(padding))
-                        "Appearance" -> AppearanceScreen(Modifier.padding(padding), themeId,
-                            onThemeSelected = { id -> themeId = id; prefs.edit().putString("theme_id", id).apply() })
+                        "Appearance" -> AppearanceScreen(
+                            modifier = Modifier.padding(padding),
+                            selectedTheme = themeId,
+                            appearanceMode = appearanceMode,
+                            onAppearanceModeSelected = { mode ->
+                                appearanceMode = mode
+                                prefs.edit().putString("appearance_mode", mode).apply()
+                            },
+                            onThemeSelected = { id ->
+                                themeId = id
+                                prefs.edit().putString("theme_id", id).apply()
+                            }
+                        )
                         "Tools" -> ToolsHubScreen(Modifier.padding(padding), onModule = { navigateTo(it) })
                         "Worship" -> WorshipDashboardScreen(
                             Modifier.padding(padding),
@@ -386,11 +357,17 @@ private fun DigitalMuslimApp() {
                             modules,
                             Modifier.padding(padding),
                             onModule = { navigateTo(it) },
-                            isNightMode = themeId == "dark" || themeId == "amoled",
+                            isNightMode = palette.isDark,
                             onToggleDayNight = {
-                                val next = if (themeId == "dark" || themeId == "amoled") "light" else "dark"
-                                themeId = next
-                                prefs.edit().putString("theme_id", next).apply()
+                                if (themeId == THEME_ROYAL_BLUE_SILVER) {
+                                    val nextMode = if (palette.isDark) APPEARANCE_LIGHT else APPEARANCE_DARK
+                                    appearanceMode = nextMode
+                                    prefs.edit().putString("appearance_mode", nextMode).apply()
+                                } else {
+                                    val next = if (palette.isDark) "light" else "dark"
+                                    themeId = next
+                                    prefs.edit().putString("theme_id", next).apply()
+                                }
                             }
                         )
                     }
@@ -420,37 +397,103 @@ private fun DigitalMuslimApp() {
 }
 
 @Composable
-private fun AppearanceScreen(modifier: Modifier = Modifier, selectedTheme: String, onThemeSelected: (String) -> Unit) {
-    Column(modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(tx("Appearance", "থিম ও ডিজাইন"), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-        Text(tx("Choose a visual style for Digital Muslim.", "Digital Muslim-এর জন্য আপনার পছন্দের রং নির্বাচন করুন।"),
-            fontSize = 13.sp, color = DmColors.onSurface.copy(alpha = .68f))
-        themeOptions.forEach { option ->
-            val selected = selectedTheme == option.id
-            val animatedBorder by animateColorAsState(
-                targetValue = if (selected) option.primary else option.onSurface.copy(alpha = .08f),
-                animationSpec = tween(260), label = "theme_border"
+private fun AppearanceScreen(
+    modifier: Modifier = Modifier,
+    selectedTheme: String,
+    appearanceMode: String,
+    onAppearanceModeSelected: (String) -> Unit,
+    onThemeSelected: (String) -> Unit
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+            .padding(horizontal = DmSpacing.ScreenHorizontal, vertical = DmSpacing.ScreenVertical),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        DmScreenHeader(
+            title = tx("Appearance", "থিম ও ডিজাইন"),
+            subtitle = tx(
+                "Choose a visual style for Digital Muslim. Royal Blue & Silver is the default theme.",
+                "Digital Muslim-এর জন্য আপনার পছন্দের থিম নির্বাচন করুন।"
             )
-            Card(modifier = Modifier.fillMaxWidth().clickable { onThemeSelected(option.id) },
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = option.surface),
-                border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, animatedBorder),
-                elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(option.name, modifier = Modifier.weight(1f), color = option.onSurface,
-                            fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        if (selected) Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = option.primary)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        listOf(option.primary, option.accent, option.background, option.surface, option.onSurface).forEach { swatch ->
-                            Box(Modifier.weight(1f).height(34.dp).background(swatch, RoundedCornerShape(9.dp))
-                                .border(1.dp, option.onSurface.copy(alpha = .10f), RoundedCornerShape(9.dp)))
+        )
+        if (selectedTheme == THEME_ROYAL_BLUE_SILVER) {
+            DmCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        tx("Appearance mode", "ডিসপ্লে মোড"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DmColors.textPrimary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(
+                            Triple(APPEARANCE_LIGHT, tx("Light", "লাইট"), Icons.Outlined.WbSunny),
+                            Triple(APPEARANCE_DARK, tx("Dark", "ডার্ক"), Icons.Outlined.DarkMode),
+                            Triple(APPEARANCE_SYSTEM, tx("System", "সিস্টেম"), Icons.Outlined.SettingsBrightness)
+                        ).forEach { (modeKey, label, icon) ->
+                            val active = appearanceMode == modeKey
+                            FilterChip(
+                                selected = active,
+                                onClick = { onAppearanceModeSelected(modeKey) },
+                                label = { Text(label, fontSize = 12.sp, maxLines = 1) },
+                                leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
-                    Text(if (selected) tx("Currently selected", "বর্তমানে নির্বাচিত") else tx("Tap to apply", "প্রয়োগ করতে ট্যাপ করুন"),
-                        color = option.onSurface.copy(alpha = .58f), fontSize = 11.sp)
+                }
+            }
+        }
+        DmThemeOptions.forEach { option ->
+            val selected = selectedTheme == option.id
+            val displayOption = if (option.id == THEME_ROYAL_BLUE_SILVER && selected) {
+                resolveDmPalette(option.id, appearanceMode, androidx.compose.foundation.isSystemInDarkTheme())
+            } else option
+            val animatedBorder by animateColorAsState(
+                targetValue = if (selected) displayOption.primary else displayOption.divider,
+                animationSpec = tween(260), label = "theme_border"
+            )
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { onThemeSelected(option.id) },
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = displayOption.surface),
+                border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, animatedBorder),
+                elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 0.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                option.name,
+                                color = displayOption.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp
+                            )
+                            if (option.id == THEME_ROYAL_BLUE_SILVER) {
+                                Text(
+                                    tx("Default brand theme", "ডিফল্ট ব্র্যান্ড থিম"),
+                                    color = displayOption.secondaryText,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        if (selected) Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = displayOption.primary)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(displayOption.primary, displayOption.accent, displayOption.background, displayOption.surface, displayOption.onSurface).forEach { swatch ->
+                            Box(
+                                Modifier.weight(1f).height(34.dp).background(swatch, RoundedCornerShape(9.dp))
+                                    .border(1.dp, displayOption.divider, RoundedCornerShape(9.dp))
+                            )
+                        }
+                    }
+                    Text(
+                        if (selected) tx("Currently selected", "বর্তমানে নির্বাচিত") else tx("Tap to apply", "প্রয়োগ করতে ট্যাপ করুন"),
+                        color = displayOption.secondaryText,
+                        fontSize = 11.sp
+                    )
                 }
             }
         }

@@ -286,7 +286,7 @@ internal fun WorshipDashboardScreen(
                             .height(6.dp)
                             .clip(RoundedCornerShape(50)),
                         color = DmColors.primary,
-                        trackColor = DmColors.primarySoft
+                        trackColor = DmColors.accent.copy(alpha = 0.42f)
                     )
 
                     Row(
