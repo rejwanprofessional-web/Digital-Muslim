@@ -1,6 +1,7 @@
 package com.digitalmuslim.app
 
 import android.content.Context
+import android.content.Intent
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
@@ -96,6 +97,8 @@ internal object DmLocationManager {
             .putString("lon", longitude.toString())
             .apply()
         current = DmLocation(latitude, longitude)
+        context.sendBroadcast(Intent(context, DigitalMuslimWidgetProvider::class.java)
+            .setAction(DigitalMuslimWidgetProvider.ACTION_LOCATION_CHANGED))
     }
 }
 
@@ -186,7 +189,7 @@ private fun SharedLocationControls() {
                         message = ""
                         Thread {
                             val found = try {
-                                val geocoder = Geocoder(context, Locale.getDefault())
+                                val geocoder = Geocoder(context, if (bn) Locale("bn", "IN") else Locale.ENGLISH)
                                 @Suppress("DEPRECATION")
                                 geocoder.getFromLocationName(query.trim(), 6)?.mapNotNull { address ->
                                     val lat = address.latitude
@@ -923,8 +926,8 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
     val bn = LocalDmLanguage.current == "bn"
     val location = DmLocationManager.current
     var placeName by remember { mutableStateOf("") }
-    LaunchedEffect(location.latitude, location.longitude) {
-        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude)
+    LaunchedEffect(location.latitude, location.longitude, bn) {
+        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude, bn)
     }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     var resumeTick by remember { mutableIntStateOf(0) }
@@ -1015,11 +1018,11 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
     var error by remember { mutableStateOf(false) }
     var stamp by remember { mutableStateOf("") }
 
-    LaunchedEffect(lat, lon) {
+    LaunchedEffect(lat, lon, bn) {
         placeName = ""
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val geocoder = Geocoder(context, Locale.getDefault())
+                val geocoder = Geocoder(context, if (bn) Locale("bn", "IN") else Locale.ENGLISH)
                 @Suppress("DEPRECATION")
                 val address = geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
                 val name = listOfNotNull(address?.locality, address?.subAdminArea, address?.adminArea, address?.countryName).distinct().joinToString(", ")

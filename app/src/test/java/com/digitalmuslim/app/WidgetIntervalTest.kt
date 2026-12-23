@@ -139,5 +139,11 @@ class WidgetIntervalTest {
         // Invalid dimensions fall back safely
         assertEquals(1.0f, WidgetPrayerIntervalHelper.computeWidgetScale(0, -10), 0.001f)
         assertEquals(132f, WidgetPrayerIntervalHelper.computeRingSizeDp(-5, 0), 0.001f)
+
+        // Ring bitmap resolution stays Binder-safe (<= 320px ~ 400KB raw)
+        assertEquals(220, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(88f))
+        assertEquals(290, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(132f))
+        assertEquals(320, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(198f))
+        assertEquals(288, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(Float.NaN))
     }
 }

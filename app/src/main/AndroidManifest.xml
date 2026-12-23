@@ -25,6 +25,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="com.digitalmuslim.app.WIDGET_TICK" />
+                <action android:name="com.digitalmuslim.app.ACTION_LOCATION_CHANGED" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/digital_muslim_widget_info" />
         </receiver>

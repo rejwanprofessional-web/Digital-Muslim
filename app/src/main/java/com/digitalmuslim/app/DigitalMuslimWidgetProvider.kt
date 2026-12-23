@@ -17,6 +17,7 @@ import android.location.Geocoder
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
+import android.util.Log
 import android.util.TypedValue
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -31,6 +32,7 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
+private const val TAG = "DigitalMuslimWidget"
 private const val WIDGET_TICK = "com.digitalmuslim.app.WIDGET_TICK"
 internal const val WIDGET_EMERGENCY_WINDOW_MS = 10 * 60_000L
 
@@ -163,12 +165,27 @@ internal object WidgetPrayerIntervalHelper {
         val byWidth = widthDp * 0.36f
         return minOf(byHeight, byWidth).coerceIn(88f, 198f)
     }
+
+    /**
+     * Keeps the ARGB_8888 progress-ring bitmap safely under Android's 1 MB
+     * Binder transaction limit across all resize dimensions (max 320x320 ~ 400 KB).
+     */
+    fun computeRingBitmapSizePx(ringSizeDp: Float): Int {
+        if (!ringSizeDp.isFinite() || ringSizeDp <= 0f) return 288
+        return (ringSizeDp * 2.2f).toInt().coerceIn(220, 320)
+    }
 }
 
 class DigitalMuslimWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { render(context, manager, it) }
-        scheduleTick(context, null)
+        var nextBoundary: Long? = null
+        ids.forEach { id ->
+            val boundary = renderSafely(context, manager, id, null)
+            if (boundary != null && (nextBoundary == null || boundary < nextBoundary!!)) {
+                nextBoundary = boundary
+            }
+        }
+        scheduleTick(context, nextBoundary)
         refreshWeatherAndPlaceIfNeeded(context)
     }
 
@@ -179,43 +196,83 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         super.onAppWidgetOptionsChanged(context, manager, appWidgetId, newOptions)
-        render(context, manager, appWidgetId, newOptions)
+        renderSafely(context, manager, appWidgetId, newOptions)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val action = intent.action ?: return
-        if (action == WIDGET_TICK ||
-            action == Intent.ACTION_TIME_CHANGED ||
-            action == Intent.ACTION_TIMEZONE_CHANGED ||
-            action == Intent.ACTION_DATE_CHANGED ||
-            action == Intent.ACTION_BOOT_COMPLETED ||
-            action == Intent.ACTION_MY_PACKAGE_REPLACED
-        ) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java))
-            var nextBoundary: Long? = null
-            ids.forEach { id ->
-                val boundary = render(context, manager, id)
-                if (boundary != null && (nextBoundary == null || boundary < nextBoundary!!)) {
-                    nextBoundary = boundary
+        if (action in HANDLED_ACTIONS) {
+            try {
+                if (action == ACTION_LOCATION_CHANGED) {
+                    context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE)
+                        .edit()
+                        .putLong("updated_at", 0L)
+                        .apply()
                 }
-            }
-            if (ids.isNotEmpty()) {
-                scheduleTick(context, nextBoundary)
-                refreshWeatherAndPlaceIfNeeded(context)
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(
+                    ComponentName(context, DigitalMuslimWidgetProvider::class.java)
+                )
+                var nextBoundary: Long? = null
+                ids.forEach { id ->
+                    val boundary = renderSafely(context, manager, id, null)
+                    if (boundary != null && (nextBoundary == null || boundary < nextBoundary!!)) {
+                        nextBoundary = boundary
+                    }
+                }
+                if (ids.isNotEmpty()) {
+                    scheduleTick(context, nextBoundary)
+                    refreshWeatherAndPlaceIfNeeded(context)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed handling widget broadcast: $action", e)
             }
         }
     }
 
     override fun onEnabled(context: Context) {
+        try {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(
+                ComponentName(context, DigitalMuslimWidgetProvider::class.java)
+            )
+            ids.forEach { renderSafely(context, manager, it, null) }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed initial render in onEnabled", e)
+        }
         scheduleTick(context, null)
         refreshWeatherAndPlaceIfNeeded(context)
     }
 
     override fun onDisabled(context: Context) {
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarm.cancel(tickPendingIntent(context))
+        try {
+            val alarm = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            alarm.cancel(tickPendingIntent(context))
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed cancelling widget tick alarm", e)
+        }
+    }
+
+    private fun renderSafely(
+        context: Context,
+        manager: AppWidgetManager,
+        id: Int,
+        optionsOverride: Bundle?
+    ): Long? {
+        return try {
+            render(context, manager, id, optionsOverride)
+        } catch (e: Exception) {
+            Log.e(TAG, "Widget render failed for id=$id; applying safe fallback", e)
+            try {
+                val views = RemoteViews(context.packageName, R.layout.widget_digital_muslim)
+                attachClickIntent(context, views)
+                manager.updateAppWidget(id, views)
+            } catch (fallbackError: Exception) {
+                Log.e(TAG, "Fallback updateAppWidget failed for id=$id", fallbackError)
+            }
+            null
+        }
     }
 
     private fun render(
@@ -238,19 +295,24 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         val slotScale = (scale * 0.96f).coerceIn(0.76f, 1.38f)
         val ringSizeDp = WidgetPrayerIntervalHelper.computeRingSizeDp(widthDp, heightDp)
 
-        // Apply dynamic responsive text sizes to upper info panel
-        views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, (36f * scale).coerceIn(25f, 52f))
-        views.setTextViewTextSize(R.id.widget_gregorian_date, TypedValue.COMPLEX_UNIT_SP, (13f * scale).coerceIn(9.5f, 19f))
-        views.setTextViewTextSize(R.id.widget_hijri_date, TypedValue.COMPLEX_UNIT_SP, (13.5f * scale).coerceIn(10f, 19.5f))
-        views.setTextViewTextSize(R.id.widget_location, TypedValue.COMPLEX_UNIT_SP, (11.5f * scale).coerceIn(9f, 17f))
-        views.setTextViewTextSize(R.id.widget_temperature, TypedValue.COMPLEX_UNIT_SP, (12f * scale).coerceIn(9.5f, 17.5f))
-        views.setTextViewTextSize(R.id.widget_humidity, TypedValue.COMPLEX_UNIT_SP, (12f * scale).coerceIn(9.5f, 17.5f))
+        // Apply dynamic responsive text sizes to upper info panel safely
+        runCatching {
+            views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, (36f * scale).coerceIn(25f, 52f))
+            views.setTextViewTextSize(R.id.widget_gregorian_date, TypedValue.COMPLEX_UNIT_SP, (13f * scale).coerceIn(9.5f, 19f))
+            views.setTextViewTextSize(R.id.widget_hijri_date, TypedValue.COMPLEX_UNIT_SP, (13.5f * scale).coerceIn(10f, 19.5f))
+            views.setTextViewTextSize(R.id.widget_location, TypedValue.COMPLEX_UNIT_SP, (11.5f * scale).coerceIn(9f, 17f))
+            views.setTextViewTextSize(R.id.widget_temperature, TypedValue.COMPLEX_UNIT_SP, (12f * scale).coerceIn(9.5f, 17.5f))
+            views.setTextViewTextSize(R.id.widget_humidity, TypedValue.COMPLEX_UNIT_SP, (12f * scale).coerceIn(9.5f, 17.5f))
+        }
 
         // Dynamically resize the circular ring container on Android 12+ (API 31+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setViewLayoutWidth(R.id.widget_ring, ringSizeDp, TypedValue.COMPLEX_UNIT_DIP)
-            views.setViewLayoutHeight(R.id.widget_ring, ringSizeDp, TypedValue.COMPLEX_UNIT_DIP)
+            runCatching {
+                views.setViewLayoutWidth(R.id.widget_ring, ringSizeDp, TypedValue.COMPLEX_UNIT_DIP)
+                views.setViewLayoutHeight(R.id.widget_ring, ringSizeDp, TypedValue.COMPLEX_UNIT_DIP)
+            }
         }
+
         val locPrefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
         val lat = (locPrefs.getString("lat", "22.19") ?: "22.19").toDoubleOrNull()
             ?.takeIf { it.isFinite() && it in -90.0..90.0 } ?: 22.19
@@ -278,15 +340,17 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                 timeInMillis = now
                 add(Calendar.DAY_OF_YEAR, dayOffset)
             }
-            val times = calculatePrayerTimes(
-                date = day.time,
-                latitude = lat,
-                longitude = lon,
-                fajrAngle = angles.first,
-                ishaAngle = angles.second,
-                asrFactor = if (hanafi) 2.0 else 1.0,
-                highLatitudeRule = rule
-            )
+            val times = runCatching {
+                calculatePrayerTimes(
+                    date = day.time,
+                    latitude = lat,
+                    longitude = lon,
+                    fajrAngle = angles.first,
+                    ishaAngle = angles.second,
+                    asrFactor = if (hanafi) 2.0 else 1.0,
+                    highLatitudeRule = rule
+                )
+            }.getOrDefault(emptyList())
             val result = mutableListOf<WidgetPrayerEvent>()
             for ((rawName, rawTime) in times) {
                 if (rawName == "Sunrise" || rawTime == "N/A") continue
@@ -298,8 +362,10 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                     rawName == "Isha" -> "isha"
                     else -> continue
                 }
-                val adjusted = adjustPrayerTime(rawTime, locPrefs.getInt("offset_$key", 0))
-                val parsed = runCatching { synchronized(parser) { parser.parse(adjusted) } }.getOrNull() ?: continue
+                val parsed = runCatching {
+                    val adjusted = adjustPrayerTime(rawTime, locPrefs.getInt("offset_$key", 0))
+                    synchronized(parser) { parser.parse(adjusted) }
+                }.getOrNull() ?: continue
                 val parsedCal = Calendar.getInstance().apply { time = parsed }
                 val at = (day.clone() as Calendar).apply {
                     set(Calendar.HOUR_OF_DAY, parsedCal.get(Calendar.HOUR_OF_DAY))
@@ -324,14 +390,18 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         val gregorianLocale = if (bangla) Locale("bn", "IN") else Locale.ENGLISH
         val gregorianFormat = SimpleDateFormat("MMMM d, yyyy", gregorianLocale)
         views.setTextViewText(R.id.widget_gregorian_date, gregorianFormat.format(Date(now)))
-        val hijriOffset = HijriDateHelper.getOffsetDays(context)
-        views.setTextViewText(R.id.widget_hijri_date, HijriDateHelper.formatToday(hijriOffset, bangla))
+        runCatching {
+            val hijriOffset = HijriDateHelper.getOffsetDays(context)
+            views.setTextViewText(R.id.widget_hijri_date, HijriDateHelper.formatToday(hijriOffset, bangla))
+        }
 
         // Cached Location & Weather (no fake values when unavailable)
         val weatherPrefs = context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE)
         val curLocKey = String.format(Locale.US, "%.2f,%.2f", lat, lon)
         val cachedLocKey = weatherPrefs.getString("loc_key", "").orEmpty()
-        val cachedPlace = if (cachedLocKey == curLocKey) {
+        val cachedLang = weatherPrefs.getString("lang", "").orEmpty()
+        val curLang = if (bangla) "bn" else "en"
+        val cachedPlace = if (cachedLocKey == curLocKey && (cachedLang == curLang || cachedLang.isBlank())) {
             weatherPrefs.getString("place_name", null).orEmpty()
         } else ""
         val fallbackCoords = String.format(Locale.US, "%.2f°, %.2f°", lat, lon)
@@ -353,31 +423,33 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             if (bangla) "আর্দ্রতা ${humidity ?: "--"}%" else "Humidity ${humidity ?: "--"}%"
         )
 
-        // Compact circular progress ring bitmap (Arabic + EN/BN waqt + remaining time, no %)
-        val ringBitmap = if (interval != null) {
-            val arabicLabel = WidgetPrayerIntervalHelper.arabicPrayerName(interval.current.name)
-            val activeLabel = WidgetPrayerIntervalHelper.localizedPrayerName(interval.current.name, bangla)
-                .uppercase(Locale.getDefault())
-            val remainingLabel = WidgetPrayerIntervalHelper.formatRemainingCompact(interval.remainingMs, bangla)
-            renderProgressRingBitmap(
-                progressFraction = interval.progressFraction,
-                arabicLabel = arabicLabel,
-                prayerLabel = activeLabel,
-                remainingLabel = remainingLabel,
-                isEmergency = interval.isEmergency,
-                ringSizeDp = ringSizeDp
-            )
-        } else {
-            renderProgressRingBitmap(
-                progressFraction = 0f,
-                arabicLabel = "الوقت",
-                prayerLabel = if (bangla) "ওয়াক্ত" else "WAQT",
-                remainingLabel = "--",
-                isEmergency = false,
-                ringSizeDp = ringSizeDp
-            )
+        // Binder-safe circular progress ring bitmap (Arabic + EN/BN waqt + remaining time, no %)
+        runCatching {
+            val ringBitmap = if (interval != null) {
+                val arabicLabel = WidgetPrayerIntervalHelper.arabicPrayerName(interval.current.name)
+                val activeLabel = WidgetPrayerIntervalHelper.localizedPrayerName(interval.current.name, bangla)
+                    .uppercase(Locale.getDefault())
+                val remainingLabel = WidgetPrayerIntervalHelper.formatRemainingCompact(interval.remainingMs, bangla)
+                renderProgressRingBitmap(
+                    progressFraction = interval.progressFraction,
+                    arabicLabel = arabicLabel,
+                    prayerLabel = activeLabel,
+                    remainingLabel = remainingLabel,
+                    isEmergency = interval.isEmergency,
+                    ringSizeDp = ringSizeDp
+                )
+            } else {
+                renderProgressRingBitmap(
+                    progressFraction = 0f,
+                    arabicLabel = "الوقت",
+                    prayerLabel = if (bangla) "ওয়াক্ত" else "WAQT",
+                    remainingLabel = "--",
+                    isEmergency = false,
+                    ringSizeDp = ringSizeDp
+                )
+            }
+            views.setImageViewBitmap(R.id.widget_ring, ringBitmap)
         }
-        views.setImageViewBitmap(R.id.widget_ring, ringBitmap)
 
         // Compact 5-prayer start/end timetable (with overnight Isha -> next Fajr)
         val use24Hour = DateFormat.is24HourFormat(context)
@@ -389,22 +461,6 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             activeIntervalName = interval?.current?.name
         )
 
-        val slotContainerIds = intArrayOf(
-            R.id.widget_slot_0, R.id.widget_slot_1, R.id.widget_slot_2, R.id.widget_slot_3, R.id.widget_slot_4
-        )
-        val slotNameIds = intArrayOf(
-            R.id.widget_p0_name, R.id.widget_p1_name, R.id.widget_p2_name, R.id.widget_p3_name, R.id.widget_p4_name
-        )
-        val slotStartIds = intArrayOf(
-            R.id.widget_p0_start, R.id.widget_p1_start, R.id.widget_p2_start, R.id.widget_p3_start, R.id.widget_p4_start
-        )
-        val slotEndIds = intArrayOf(
-            R.id.widget_p0_end, R.id.widget_p1_end, R.id.widget_p2_end, R.id.widget_p3_end, R.id.widget_p4_end
-        )
-        val slotLineIds = intArrayOf(
-            R.id.widget_p0_line, R.id.widget_p1_line, R.id.widget_p2_line, R.id.widget_p3_line, R.id.widget_p4_line
-        )
-
         val cyan = Color.rgb(41, 230, 208)
         val red = Color.rgb(255, 64, 84)
         val dimName = Color.rgb(158, 199, 206)
@@ -412,26 +468,28 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         val dimEnd = Color.rgb(140, 180, 188)
 
         for (i in 0 until 5) {
-            views.setTextViewTextSize(slotNameIds[i], TypedValue.COMPLEX_UNIT_SP, (11f * slotScale).coerceIn(9f, 16f))
-            views.setTextViewTextSize(slotStartIds[i], TypedValue.COMPLEX_UNIT_SP, (10.5f * slotScale).coerceIn(8.5f, 15f))
-            views.setTextViewTextSize(slotEndIds[i], TypedValue.COMPLEX_UNIT_SP, (10f * slotScale).coerceIn(8f, 14.5f))
+            runCatching {
+                views.setTextViewTextSize(SLOT_NAME_IDS[i], TypedValue.COMPLEX_UNIT_SP, (11f * slotScale).coerceIn(9f, 16f))
+                views.setTextViewTextSize(SLOT_START_IDS[i], TypedValue.COMPLEX_UNIT_SP, (10.5f * slotScale).coerceIn(8.5f, 15f))
+                views.setTextViewTextSize(SLOT_END_IDS[i], TypedValue.COMPLEX_UNIT_SP, (10f * slotScale).coerceIn(8f, 14.5f))
+            }
             val slot = slots.getOrNull(i)
             if (slot == null) {
-                views.setTextViewText(slotNameIds[i], "--")
-                views.setTextViewText(slotStartIds[i], "--:--")
-                views.setTextViewText(slotEndIds[i], "--:--")
-                views.setInt(slotContainerIds[i], "setBackgroundResource", R.drawable.widget_slot_idle)
-                views.setImageViewResource(slotLineIds[i], R.drawable.widget_dot_line_dim)
+                views.setTextViewText(SLOT_NAME_IDS[i], "--")
+                views.setTextViewText(SLOT_START_IDS[i], "--:--")
+                views.setTextViewText(SLOT_END_IDS[i], "--:--")
+                views.setInt(SLOT_CONTAINER_IDS[i], "setBackgroundResource", R.drawable.widget_slot_idle)
+                views.setImageViewResource(SLOT_LINE_IDS[i], R.drawable.widget_dot_line_dim)
                 continue
             }
             val isActive = slot.isActive
             val isEmergencySlot = isActive && (interval?.isEmergency == true)
             views.setTextViewText(
-                slotNameIds[i],
+                SLOT_NAME_IDS[i],
                 WidgetPrayerIntervalHelper.localizedPrayerName(slot.name, bangla)
             )
-            views.setTextViewText(slotStartIds[i], slotTimeFormat.format(Date(slot.startMs)))
-            views.setTextViewText(slotEndIds[i], slotTimeFormat.format(Date(slot.endMs)))
+            views.setTextViewText(SLOT_START_IDS[i], slotTimeFormat.format(Date(slot.startMs)))
+            views.setTextViewText(SLOT_END_IDS[i], slotTimeFormat.format(Date(slot.endMs)))
 
             val bgRes = when {
                 isEmergencySlot -> R.drawable.widget_slot_active_emergency
@@ -443,13 +501,19 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                 isActive -> R.drawable.widget_dot_line_cyan
                 else -> R.drawable.widget_dot_line_dim
             }
-            views.setInt(slotContainerIds[i], "setBackgroundResource", bgRes)
-            views.setImageViewResource(slotLineIds[i], lineRes)
-            views.setTextColor(slotNameIds[i], if (isEmergencySlot) red else if (isActive) cyan else dimName)
-            views.setTextColor(slotStartIds[i], if (isActive) Color.WHITE else brightStart)
-            views.setTextColor(slotEndIds[i], if (isEmergencySlot) red else if (isActive) cyan else dimEnd)
+            views.setInt(SLOT_CONTAINER_IDS[i], "setBackgroundResource", bgRes)
+            views.setImageViewResource(SLOT_LINE_IDS[i], lineRes)
+            views.setTextColor(SLOT_NAME_IDS[i], if (isEmergencySlot) red else if (isActive) cyan else dimName)
+            views.setTextColor(SLOT_START_IDS[i], if (isActive) Color.WHITE else brightStart)
+            views.setTextColor(SLOT_END_IDS[i], if (isEmergencySlot) red else if (isActive) cyan else dimEnd)
         }
 
+        attachClickIntent(context, views)
+        manager.updateAppWidget(id, views)
+        return interval?.next?.startMs
+    }
+
+    private fun attachClickIntent(context: Context, views: RemoteViews) {
         val openIntent = Intent(context, MainActivity::class.java).putExtra("open_screen", "Prayer Times")
         val openPending = PendingIntent.getActivity(
             context,
@@ -458,8 +522,6 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         views.setOnClickPendingIntent(R.id.widget_root, openPending)
-        manager.updateAppWidget(id, views)
-        return interval?.next?.startMs
     }
 
     private fun renderProgressRingBitmap(
@@ -470,7 +532,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         isEmergency: Boolean,
         ringSizeDp: Float = 132f
     ): Bitmap {
-        val size = (ringSizeDp * 2.75f).toInt().coerceIn(260, 520)
+        val size = WidgetPrayerIntervalHelper.computeRingBitmapSizePx(ringSizeDp)
         val s = size / 360f
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -585,19 +647,28 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
     }
 
     private fun refreshWeatherAndPlaceIfNeeded(context: Context) {
-        val weatherPrefs = context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE)
-        val locPrefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
+        val appContext = context.applicationContext ?: context
+        val weatherPrefs = try {
+            appContext.getSharedPreferences("widget_weather", Context.MODE_PRIVATE)
+        } catch (_: Exception) {
+            return
+        }
+        val locPrefs = appContext.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
         val lat = (locPrefs.getString("lat", "22.19") ?: "22.19").toDoubleOrNull()
             ?.takeIf { it.isFinite() && it in -90.0..90.0 } ?: 22.19
         val lon = (locPrefs.getString("lon", "88.42") ?: "88.42").toDoubleOrNull()
             ?.takeIf { it.isFinite() && it in -180.0..180.0 } ?: 88.42
+        val bangla = appContext.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+            .getString("language", "en") == "bn"
+        val curLang = if (bangla) "bn" else "en"
         val locKey = String.format(Locale.US, "%.2f,%.2f", lat, lon)
         val lastUpdated = weatherPrefs.getLong("updated_at", 0L)
         val lastKey = weatherPrefs.getString("loc_key", "").orEmpty()
+        val lastLang = weatherPrefs.getString("lang", "").orEmpty()
         val hasHumidity = !weatherPrefs.getString("humidity", null).isNullOrBlank()
         val hasPlace = !weatherPrefs.getString("place_name", null).isNullOrBlank()
 
-        if (lastKey == locKey && hasHumidity && hasPlace &&
+        if (lastKey == locKey && lastLang == curLang && hasHumidity && hasPlace &&
             System.currentTimeMillis() - lastUpdated < 30 * 60_000L
         ) return
 
@@ -607,11 +678,13 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         }
         Thread {
             try {
-                val editor = weatherPrefs.edit().putString("loc_key", locKey)
-                // Reverse-geocode selected location name if missing or coordinates changed
-                if (lastKey != locKey || !hasPlace) {
+                val editor = weatherPrefs.edit()
+                    .putString("loc_key", locKey)
+                    .putString("lang", curLang)
+                // Reverse-geocode selected location name in the selected app language
+                if (lastKey != locKey || lastLang != curLang || !hasPlace) {
                     val resolvedName = runCatching {
-                        val geocoder = Geocoder(context, Locale.getDefault())
+                        val geocoder = Geocoder(appContext, if (bangla) Locale("bn", "IN") else Locale.ENGLISH)
                         @Suppress("DEPRECATION")
                         val address = geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
                         listOfNotNull(
@@ -637,7 +710,9 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                         val current = JSONObject(body).getJSONObject("current")
                         val temp = current.getDouble("temperature_2m")
                         val humidity = current.optInt("relative_humidity_2m", -1)
-                        editor.putString("temperature", String.format(Locale.US, "%.0f", temp))
+                        if (temp.isFinite()) {
+                            editor.putString("temperature", String.format(Locale.US, "%.0f", temp))
+                        }
                         if (humidity in 0..100) {
                             editor.putString("humidity", humidity.toString())
                         }
@@ -648,9 +723,11 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
                 }
                 editor.apply()
 
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(ComponentName(context, DigitalMuslimWidgetProvider::class.java))
-                ids.forEach { render(context, manager, it) }
+                val manager = AppWidgetManager.getInstance(appContext)
+                val ids = manager.getAppWidgetIds(
+                    ComponentName(appContext, DigitalMuslimWidgetProvider::class.java)
+                )
+                ids.forEach { renderSafely(appContext, manager, it, null) }
             } catch (_: Exception) {
                 // Keep cached reading intact for offline operation.
             } finally {
@@ -670,17 +747,48 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
     }
 
     private fun scheduleTick(context: Context, nextBoundaryMs: Long?) {
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val now = System.currentTimeMillis()
-        val regularTick = now + 60_000L
-        val target = if (nextBoundaryMs != null && nextBoundaryMs > now) {
-            minOf(regularTick, nextBoundaryMs + 1_000L)
-        } else regularTick
-        alarm.setAndAllowWhileIdle(AlarmManager.RTC, target, tickPendingIntent(context))
+        try {
+            val alarm = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val now = System.currentTimeMillis()
+            val regularTick = now + 60_000L
+            val target = if (nextBoundaryMs != null && nextBoundaryMs > now) {
+                minOf(regularTick, nextBoundaryMs + 1_000L)
+            } else regularTick
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC, target, tickPendingIntent(context))
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to schedule widget tick alarm", e)
+        }
     }
 
     companion object {
+        const val ACTION_LOCATION_CHANGED = "com.digitalmuslim.app.ACTION_LOCATION_CHANGED"
         private val weatherLock = Any()
         @Volatile private var weatherLoading = false
+
+        private val SLOT_CONTAINER_IDS = intArrayOf(
+            R.id.widget_slot_0, R.id.widget_slot_1, R.id.widget_slot_2, R.id.widget_slot_3, R.id.widget_slot_4
+        )
+        private val SLOT_NAME_IDS = intArrayOf(
+            R.id.widget_p0_name, R.id.widget_p1_name, R.id.widget_p2_name, R.id.widget_p3_name, R.id.widget_p4_name
+        )
+        private val SLOT_START_IDS = intArrayOf(
+            R.id.widget_p0_start, R.id.widget_p1_start, R.id.widget_p2_start, R.id.widget_p3_start, R.id.widget_p4_start
+        )
+        private val SLOT_END_IDS = intArrayOf(
+            R.id.widget_p0_end, R.id.widget_p1_end, R.id.widget_p2_end, R.id.widget_p3_end, R.id.widget_p4_end
+        )
+        private val SLOT_LINE_IDS = intArrayOf(
+            R.id.widget_p0_line, R.id.widget_p1_line, R.id.widget_p2_line, R.id.widget_p3_line, R.id.widget_p4_line
+        )
+
+        private val HANDLED_ACTIONS = setOf(
+            WIDGET_TICK,
+            ACTION_LOCATION_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED
+        )
     }
 }
