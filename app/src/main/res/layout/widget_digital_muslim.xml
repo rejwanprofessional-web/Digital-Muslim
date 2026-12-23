@@ -17,7 +17,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="DIGITAL MUSLIM  /  WAQT SYSTEM"
-            android:textColor="#FFC0C6D4"
+            android:textColor="#FF75F4E2"
             android:textSize="9sp"
             android:fontFamily="monospace"
             android:textStyle="bold" />
@@ -26,7 +26,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="--°"
-            android:textColor="#FFE8F0FF"
+            android:textColor="#FFD7F7F2"
             android:textSize="11sp"
             android:fontFamily="monospace"
             android:paddingEnd="9dp" />
@@ -35,7 +35,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="--:--"
-            android:textColor="#FFE8F0FF"
+            android:textColor="#FFD7F7F2"
             android:textSize="11sp"
             android:fontFamily="monospace" />
     </LinearLayout>
@@ -56,7 +56,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="NEXT  FAJR"
-                android:textColor="#FFF5F7FA"
+                android:textColor="#FFF1F7FA"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:fontFamily="sans-serif-medium" />
@@ -65,7 +65,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="NOW: ISHA"
-                android:textColor="#FFA8B4C7"
+                android:textColor="#FF8BA9B7"
                 android:textSize="9sp"
                 android:fontFamily="monospace"
                 android:paddingTop="2dp" />
@@ -75,7 +75,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="00:00:00"
-            android:textColor="#FF8FB4EE"
+            android:textColor="#FF30EBCD"
             android:textSize="17sp"
             android:textStyle="bold"
             android:fontFamily="monospace" />
@@ -93,7 +93,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="INTERVAL PROGRESS"
-            android:textColor="#FFC0C6D4"
+            android:textColor="#FF75F4E2"
             android:textSize="9sp"
             android:fontFamily="monospace" />
         <TextView
@@ -101,7 +101,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="0%"
-            android:textColor="#FFF5F7FA"
+            android:textColor="#FFFFFFFF"
             android:textSize="10sp"
             android:textStyle="bold"
             android:fontFamily="monospace" />
