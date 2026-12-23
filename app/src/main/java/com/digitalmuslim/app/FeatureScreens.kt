@@ -1022,7 +1022,7 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
         placeName = ""
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val geocoder = Geocoder(context, Locale.getDefault())
+                val geocoder = Geocoder(context, if (bn) Locale("bn", "IN") else Locale.ENGLISH)
                 @Suppress("DEPRECATION")
                 val address = geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
                 val name = listOfNotNull(address?.locality, address?.subAdminArea, address?.adminArea, address?.countryName).distinct().joinToString(", ")
