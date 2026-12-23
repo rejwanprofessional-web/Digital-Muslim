@@ -96,6 +96,8 @@ internal object DmLocationManager {
             .putString("lon", longitude.toString())
             .apply()
         current = DmLocation(latitude, longitude)
+        context.sendBroadcast(Intent(context, DigitalMuslimWidgetProvider::class.java)
+            .setAction(DigitalMuslimWidgetProvider.ACTION_LOCATION_CHANGED))
     }
 }
 
