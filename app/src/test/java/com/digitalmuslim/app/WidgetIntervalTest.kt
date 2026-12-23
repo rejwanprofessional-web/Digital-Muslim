@@ -107,8 +107,14 @@ class WidgetIntervalTest {
         assertEquals("ফজর", WidgetPrayerIntervalHelper.localizedPrayerName("Fajr", true))
         assertEquals("Maghrib", WidgetPrayerIntervalHelper.localizedPrayerName("Maghrib", false))
         assertEquals("মাগরিব", WidgetPrayerIntervalHelper.localizedPrayerName("Maghrib", true))
-        assertEquals("1h 12m", WidgetPrayerIntervalHelper.formatRemainingCompact((72 * 60) * 1000L, false))
-        assertEquals("1ঘ 12মি", WidgetPrayerIntervalHelper.formatRemainingCompact((72 * 60) * 1000L, true))
-        assertEquals("8m", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, false))
+        assertEquals("الفجر", WidgetPrayerIntervalHelper.arabicPrayerName("Fajr"))
+        assertEquals("الظهر", WidgetPrayerIntervalHelper.arabicPrayerName("Dhuhr"))
+        assertEquals("العصر", WidgetPrayerIntervalHelper.arabicPrayerName("Asr"))
+        assertEquals("المغرب", WidgetPrayerIntervalHelper.arabicPrayerName("Maghrib"))
+        assertEquals("العشاء", WidgetPrayerIntervalHelper.arabicPrayerName("Isha"))
+        assertEquals("1h 12m left", WidgetPrayerIntervalHelper.formatRemainingCompact((72 * 60) * 1000L, false))
+        assertEquals("1ঘ 12মি বাকি", WidgetPrayerIntervalHelper.formatRemainingCompact((72 * 60) * 1000L, true))
+        assertEquals("8m left", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, false))
+        assertEquals("8মি বাকি", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, true))
     }
 }

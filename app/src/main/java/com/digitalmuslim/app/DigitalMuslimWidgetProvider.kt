@@ -116,16 +116,25 @@ internal object WidgetPrayerIntervalHelper {
         else -> name
     }
 
+    fun arabicPrayerName(name: String): String = when (name) {
+        "Fajr" -> "الفجر"
+        "Dhuhr" -> "الظهر"
+        "Asr" -> "العصر"
+        "Maghrib" -> "المغرب"
+        "Isha" -> "العشاء"
+        else -> "الوقت"
+    }
+
     fun formatRemainingCompact(remainingMs: Long, bangla: Boolean): String {
         val totalMinutes = ((remainingMs.coerceAtLeast(0L) + 59_999L) / 60_000L).toInt()
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
         return if (bangla) {
-            if (hours > 0) "${hours}ঘ ${minutes.toString().padStart(2, '0')}মি"
-            else "${minutes}মি"
+            if (hours > 0) "${hours}ঘ ${minutes.toString().padStart(2, '0')}মি বাকি"
+            else "${minutes}মি বাকি"
         } else {
-            if (hours > 0) "${hours}h ${minutes.toString().padStart(2, '0')}m"
-            else "${minutes}m"
+            if (hours > 0) "${hours}h ${minutes.toString().padStart(2, '0')}m left"
+            else "${minutes}m left"
         }
     }
 }
@@ -277,14 +286,15 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             if (bangla) "আর্দ্রতা ${humidity ?: "--"}%" else "Humidity ${humidity ?: "--"}%"
         )
 
-        // Compact circular progress ring bitmap
+        // Compact circular progress ring bitmap (Arabic + EN/BN waqt + remaining time, no %)
         val ringBitmap = if (interval != null) {
+            val arabicLabel = WidgetPrayerIntervalHelper.arabicPrayerName(interval.current.name)
             val activeLabel = WidgetPrayerIntervalHelper.localizedPrayerName(interval.current.name, bangla)
                 .uppercase(Locale.getDefault())
             val remainingLabel = WidgetPrayerIntervalHelper.formatRemainingCompact(interval.remainingMs, bangla)
             renderProgressRingBitmap(
                 progressFraction = interval.progressFraction,
-                progressPercent = interval.progressPercent,
+                arabicLabel = arabicLabel,
                 prayerLabel = activeLabel,
                 remainingLabel = remainingLabel,
                 isEmergency = interval.isEmergency
@@ -292,7 +302,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         } else {
             renderProgressRingBitmap(
                 progressFraction = 0f,
-                progressPercent = 0,
+                arabicLabel = "الوقت",
                 prayerLabel = if (bangla) "ওয়াক্ত" else "WAQT",
                 remainingLabel = "--",
                 isEmergency = false
@@ -382,54 +392,54 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
 
     private fun renderProgressRingBitmap(
         progressFraction: Float,
-        progressPercent: Int,
+        arabicLabel: String,
         prayerLabel: String,
         remainingLabel: String,
         isEmergency: Boolean
     ): Bitmap {
-        val size = 280
+        val size = 360
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val cx = size / 2f
         val cy = size / 2f
-        val radius = size * 0.40f
+        val radius = size * 0.405f
         val strokeW = size * 0.068f
 
         val mainColor = if (isEmergency) Color.rgb(255, 64, 84) else Color.rgb(41, 230, 208)
-        val glowColor = if (isEmergency) Color.argb(66, 255, 64, 84) else Color.argb(58, 41, 230, 208)
+        val glowColor = if (isEmergency) Color.argb(72, 255, 64, 84) else Color.argb(62, 41, 230, 208)
 
         // Subtle dark translucent instrument dial core
         val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.argb(185, 6, 17, 31)
+            color = Color.argb(195, 6, 17, 31)
         }
-        canvas.drawCircle(cx, cy, radius - strokeW * 0.42f, dialPaint)
+        canvas.drawCircle(cx, cy, radius - strokeW * 0.40f, dialPaint)
 
         // Outer hairline HUD tick ring (24 restrained instrument notches)
         val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = Color.argb(72, 130, 210, 220)
+            strokeWidth = 2.6f
+            color = Color.argb(76, 130, 210, 220)
         }
-        val outerR = radius + strokeW * 0.85f
-        val innerTickR = outerR - 6f
+        val outerR = radius + strokeW * 0.84f
+        val innerTickR = outerR - 8f
         for (i in 0 until 24) {
             val angle = (i * 15.0 - 90.0) * PI / 180.0
-            val len = if (i % 6 == 0) 9f else 5f
+            val len = if (i % 6 == 0) 11f else 6f
             val sx = cx + (cos(angle) * (outerR - len)).toFloat()
             val sy = cy + (sin(angle) * (outerR - len)).toFloat()
             val ex = cx + (cos(angle) * outerR).toFloat()
             val ey = cy + (sin(angle) * outerR).toFloat()
-            tickPaint.color = if (i % 6 == 0) Color.argb(120, Color.red(mainColor), Color.green(mainColor), Color.blue(mainColor))
-            else Color.argb(58, 120, 195, 205)
+            tickPaint.color = if (i % 6 == 0) Color.argb(130, Color.red(mainColor), Color.green(mainColor), Color.blue(mainColor))
+            else Color.argb(62, 120, 195, 205)
             canvas.drawLine(sx, sy, ex, ey, tickPaint)
         }
         val innerHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.5f
-            color = Color.argb(46, 120, 210, 220)
+            strokeWidth = 1.6f
+            color = Color.argb(52, 120, 210, 220)
         }
-        canvas.drawCircle(cx, cy, innerTickR - 14f, innerHaloPaint)
+        canvas.drawCircle(cx, cy, innerTickR - 18f, innerHaloPaint)
 
         // Background track ring
         val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
@@ -437,7 +447,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             style = Paint.Style.STROKE
             strokeWidth = strokeW
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(95, 36, 68, 86)
+            color = Color.argb(100, 36, 68, 86)
         }
         canvas.drawArc(rect, 0f, 360f, false, trackPaint)
 
@@ -446,7 +456,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             // Subtle outer glow
             val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = strokeW + 10f
+                strokeWidth = strokeW + 13f
                 strokeCap = Paint.Cap.ROUND
                 color = glowColor
             }
@@ -472,30 +482,30 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             canvas.drawCircle(tipX, tipY, strokeW * 0.28f, tipPaint)
         }
 
-        // Centered typography inside the compact ring
-        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // Centered typography: Arabic Waqt + EN/BN Waqt + Remaining time (NO percentage)
+        val arabicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mainColor
-            textSize = 23f
+            textSize = 46f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(prayerLabel, cx, cy - 32f, labelPaint)
+        canvas.drawText(arabicLabel, cx, cy - 26f, arabicPaint)
 
-        val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 54f
+            textSize = if (prayerLabel.length >= 6) 36f else 42f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText(prayerLabel, cx, cy + 24f, namePaint)
+
+        val remPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isEmergency) mainColor else Color.rgb(184, 224, 232)
+            textSize = 27f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        canvas.drawText("$progressPercent%", cx, cy + 20f, pctPaint)
-
-        val remPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isEmergency) mainColor else Color.rgb(176, 215, 222)
-            textSize = 22f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-        }
-        canvas.drawText(remainingLabel, cx, cy + 50f, remPaint)
+        canvas.drawText(remainingLabel, cx, cy + 64f, remPaint)
 
         return bitmap
     }
