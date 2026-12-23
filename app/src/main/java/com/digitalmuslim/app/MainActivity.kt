@@ -255,6 +255,7 @@ private fun DigitalMuslimApp() {
                                         if (language == "bn") "EN" else "বাংলা",
                                         color = DmColors.primary,
                                         fontWeight = FontWeight.SemiBold,
+                                        fontFamily = if (language == "bn") KalpurushFont else FontFamily.Default,
                                         fontSize = 12.sp,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
