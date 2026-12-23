@@ -14,11 +14,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.location.Geocoder
-import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
 import android.util.Log
-import android.util.TypedValue
 import android.widget.RemoteViews
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -291,27 +289,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             ?.takeIf { it > 0 }
             ?: options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
             ?: 180
-        val scale = WidgetPrayerIntervalHelper.computeWidgetScale(widthDp, heightDp)
-        val slotScale = (scale * 0.96f).coerceIn(0.76f, 1.38f)
         val ringSizeDp = WidgetPrayerIntervalHelper.computeRingSizeDp(widthDp, heightDp)
-
-        // Apply dynamic responsive text sizes to upper info panel safely
-        runCatching {
-            views.setTextViewTextSize(R.id.widget_clock, TypedValue.COMPLEX_UNIT_SP, (36f * scale).coerceIn(25f, 52f))
-            views.setTextViewTextSize(R.id.widget_gregorian_date, TypedValue.COMPLEX_UNIT_SP, (13f * scale).coerceIn(9.5f, 19f))
-            views.setTextViewTextSize(R.id.widget_hijri_date, TypedValue.COMPLEX_UNIT_SP, (13.5f * scale).coerceIn(10f, 19.5f))
-            views.setTextViewTextSize(R.id.widget_location, TypedValue.COMPLEX_UNIT_SP, (11.5f * scale).coerceIn(9f, 17f))
-            views.setTextViewTextSize(R.id.widget_temperature, TypedValue.COMPLEX_UNIT_SP, (12f * scale).coerceIn(9.5f, 17.5f))
-            views.setTextViewTextSize(R.id.widget_humidity, TypedValue.COMPLEX_UNIT_SP, (12f * scale).coerceIn(9.5f, 17.5f))
-        }
-
-        // Dynamically resize the circular ring container on Android 12+ (API 31+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching {
-                views.setViewLayoutWidth(R.id.widget_ring, ringSizeDp, TypedValue.COMPLEX_UNIT_DIP)
-                views.setViewLayoutHeight(R.id.widget_ring, ringSizeDp, TypedValue.COMPLEX_UNIT_DIP)
-            }
-        }
 
         val locPrefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
         val lat = (locPrefs.getString("lat", "22.19") ?: "22.19").toDoubleOrNull()
@@ -468,11 +446,6 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         val dimEnd = Color.rgb(140, 180, 188)
 
         for (i in 0 until 5) {
-            runCatching {
-                views.setTextViewTextSize(SLOT_NAME_IDS[i], TypedValue.COMPLEX_UNIT_SP, (11f * slotScale).coerceIn(9f, 16f))
-                views.setTextViewTextSize(SLOT_START_IDS[i], TypedValue.COMPLEX_UNIT_SP, (10.5f * slotScale).coerceIn(8.5f, 15f))
-                views.setTextViewTextSize(SLOT_END_IDS[i], TypedValue.COMPLEX_UNIT_SP, (10f * slotScale).coerceIn(8f, 14.5f))
-            }
             val slot = slots.getOrNull(i)
             if (slot == null) {
                 views.setTextViewText(SLOT_NAME_IDS[i], "--")
