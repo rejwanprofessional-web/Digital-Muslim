@@ -271,8 +271,8 @@ internal fun ToolsHubScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(location.latitude, location.longitude) {
-        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude)
+    LaunchedEffect(location.latitude, location.longitude, bn) {
+        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude, bn)
     }
 
     val hasLocationPermission = remember(context, resumeTick) {
