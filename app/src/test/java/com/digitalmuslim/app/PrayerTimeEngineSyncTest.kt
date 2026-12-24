@@ -219,4 +219,37 @@ class PrayerTimeEngineSyncTest {
         assertFalse(dhuhrWidget.isEmergency)
         assertEquals("DHUHR", dhuhrWidget.activeEnglishName)
     }
+
+    @Test
+    fun zawalWindowCalculatesPerDateLocationAndSyncsWithWidget() {
+        val winter = PrayerTimeEngine.computeLiveState(at(ist, 2026, 12, 24, 12, 0), kolkataSettings, ist)!!.todaySchedule
+        val summer = PrayerTimeEngine.computeLiveState(at(ist, 2026, 6, 21, 12, 0), kolkataSettings, ist)!!.todaySchedule
+        val delhi = PrayerTimeEngine.computeLiveState(
+            at(ist, 2026, 12, 24, 12, 0),
+            kolkataSettings.copy(latitude = 28.6139, longitude = 77.2090),
+            ist
+        )!!.todaySchedule
+
+        // 1. Solar transit differs by date (equation of time) and by longitude
+        assertNotEquals(winter.zawal.solarTransitText, summer.zawal.solarTransitText)
+        assertNotEquals(winter.zawal.solarTransitText, delhi.zawal.solarTransitText)
+        assertNotEquals("12:00 PM", winter.zawal.solarTransitText)
+
+        // 2. Zuhr strictly starts after astronomical solar transit
+        assertTrue(winter.entryByKey("dhuhr")!!.timestampMs!! > winter.zawal.solarTransitMs)
+
+        // 3. Configurable precautionary margins shift window without changing solar transit
+        val customMargins = kolkataSettings.copy(zawalMarginBeforeMinutes = 8, zawalMarginAfterMinutes = 4)
+        val customSchedule = PrayerTimeEngine.computeLiveState(at(ist, 2026, 12, 24, 12, 0), customMargins, ist)!!.todaySchedule
+        assertEquals(winter.zawal.solarTransitMs, customSchedule.zawal.solarTransitMs)
+        assertEquals(8 * 60_000L, customSchedule.zawal.solarTransitMs - customSchedule.zawal.precautionaryStartMs)
+        assertEquals(4 * 60_000L, customSchedule.zawal.precautionaryEndMs - customSchedule.zawal.solarTransitMs)
+
+        // 4. App & Widget share identical active/inactive boundary
+        val start = winter.zawal.precautionaryStartMs
+        val end = winter.zawal.precautionaryEndMs
+        assertFalse(winter.zawal.isActive(start - 1_000L))
+        assertTrue(winter.zawal.isActive(start))
+        assertFalse(winter.zawal.isActive(end))
+    }
 }

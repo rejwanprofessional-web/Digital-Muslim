@@ -63,7 +63,8 @@ internal object WaqtHudRenderer {
         prayerNameEnglish: String,
         remainingText: String,
         progress: Float,
-        isEmergency: Boolean
+        isEmergency: Boolean,
+        showZawalWarningSegment: Boolean = false
     ): Bitmap {
         val size = diameterPx.coerceIn(MIN_RING_PX, MAX_RING_PX)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -146,6 +147,18 @@ internal object WaqtHudRenderer {
             this.strokeWidth = strokeWidth
         }
         canvas.drawCircle(cx, cy, ringRadius, trackPaint)
+
+        // 4b. Distinct red warning segment on the track indicating upcoming precautionary Zawal window
+        if (showZawalWarningSegment && !isEmergency) {
+            val zawalTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                color = 0xAAFF3B4E.toInt()
+                this.strokeWidth = strokeWidth * 0.92f
+            }
+            // Place clearly at the final ~18° leading into the 12 o'clock boundary
+            canvas.drawArc(arcBounds, -108f, 18f, false, zawalTrackPaint)
+        }
 
         // 5. Progress arc (starts at 12 o'clock = -90 deg)
         val clamped = progress.coerceIn(0f, 1f)

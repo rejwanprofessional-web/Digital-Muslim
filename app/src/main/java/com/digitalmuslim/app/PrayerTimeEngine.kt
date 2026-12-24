@@ -83,6 +83,8 @@ internal data class PrayerCalculationSettings(
     val hanafi: Boolean = true,
     val highLatitudeRule: String = "ANGLE_BASED",
     val dhuhrSafetyMinutes: Int = 2,
+    val zawalMarginBeforeMinutes: Int = 5,
+    val zawalMarginAfterMinutes: Int = 2,
     val offsetsMinutes: Map<String, Int> = emptyMap()
 ) {
     val method: PrayerCalculationMethod
@@ -104,9 +106,11 @@ internal data class PrayerCalculationSettings(
         val offsetsSig = OBLIGATORY_KEYS.joinToString(",") { "${offsetFor(it)}" }
         return String.format(
             Locale.US,
-            "%.4f,%.4f|%s|%.2f,%.2f|%b|%s|%d|%s",
+            "%.4f,%.4f|%s|%.2f,%.2f|%b|%s|%d|%d,%d|%s",
             latitude, longitude, method.id, resolvedFajrAngle, resolvedIshaAngle,
-            hanafi, highLatitudeRule, dhuhrSafetyMinutes.coerceIn(0, 15), offsetsSig
+            hanafi, highLatitudeRule, dhuhrSafetyMinutes.coerceIn(0, 15),
+            zawalMarginBeforeMinutes.coerceIn(1, 20), zawalMarginAfterMinutes.coerceIn(0, 15),
+            offsetsSig
         )
     }
 
@@ -116,6 +120,37 @@ internal data class PrayerCalculationSettings(
         const val DEFAULT_LONGITUDE = 88.42
         val OBLIGATORY_KEYS = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
     }
+}
+
+/**
+ * Centralized Zawal (forbidden solar transit) data model shared by the main app
+ * and the home screen widget.
+ *
+ * Clearly distinguishes the true astronomical [solarTransitMs] from the
+ * configurable precautionary display window ([precautionaryStartMs]..[precautionaryEndMs]).
+ * Never assumes 12:00 PM; recalculated daily from actual coordinates and timezone.
+ */
+internal data class ZawalWindow(
+    val dateKey: String,
+    val latitude: Double,
+    val longitude: Double,
+    val timeZoneId: String,
+    val solarTransitMs: Long,
+    val solarTransitText: String,
+    val precautionaryStartMs: Long,
+    val precautionaryStartText: String,
+    val precautionaryEndMs: Long,
+    val precautionaryEndText: String,
+    val marginBeforeMinutes: Int,
+    val marginAfterMinutes: Int
+) {
+    fun isActive(nowMs: Long): Boolean = nowMs in precautionaryStartMs until precautionaryEndMs
+
+    fun remainingUntilStartMs(nowMs: Long): Long =
+        (precautionaryStartMs - nowMs).coerceAtLeast(0L)
+
+    fun remainingUntilEndMs(nowMs: Long): Long =
+        (precautionaryEndMs - nowMs).coerceAtLeast(0L)
 }
 
 /**
@@ -140,7 +175,8 @@ internal data class DailyPrayerSchedule(
     val timeZoneId: String,
     val settingsSignature: String,
     val entries: List<PrayerScheduleEntry>,
-    val settings: PrayerCalculationSettings
+    val settings: PrayerCalculationSettings,
+    val zawal: ZawalWindow
 ) {
     val obligatoryEntries: List<PrayerScheduleEntry>
         get() = entries.filter { it.isObligatory && it.timestampMs != null }
@@ -226,6 +262,8 @@ internal object PrayerTimeEngine {
         val hanafi = prefs.getBoolean("hanafi", true)
         val highLatRule = prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED"
         val dhuhrSafety = prefs.getInt("dhuhr_safety_minutes", 2).coerceIn(0, 15)
+        val zawalBefore = prefs.getInt("zawal_margin_before", 5).coerceIn(1, 20)
+        val zawalAfter = prefs.getInt("zawal_margin_after", dhuhrSafety).coerceIn(0, 15)
         val offsets = PrayerCalculationSettings.OBLIGATORY_KEYS.associateWith { key ->
             prefs.getInt("offset_$key", 0).coerceIn(-60, 60)
         }
@@ -238,6 +276,8 @@ internal object PrayerTimeEngine {
             hanafi = hanafi,
             highLatitudeRule = highLatRule,
             dhuhrSafetyMinutes = dhuhrSafety,
+            zawalMarginBeforeMinutes = zawalBefore,
+            zawalMarginAfterMinutes = zawalAfter,
             offsetsMinutes = offsets
         )
     }
@@ -253,6 +293,8 @@ internal object PrayerTimeEngine {
         val safeFajr = settings.fajrAngle.coerceIn(10.0, 25.0)
         val safeIsha = settings.ishaAngle.coerceIn(10.0, 25.0)
         val safeSafety = settings.dhuhrSafetyMinutes.coerceIn(0, 15)
+        val safeZawalBefore = settings.zawalMarginBeforeMinutes.coerceIn(1, 20)
+        val safeZawalAfter = settings.zawalMarginAfterMinutes.coerceIn(0, 15)
 
         val editor = context.getSharedPreferences(PrayerCalculationSettings.PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString("lat", safeLat.toString())
@@ -263,6 +305,8 @@ internal object PrayerTimeEngine {
             .putBoolean("hanafi", settings.hanafi)
             .putString("high_latitude_rule", settings.highLatitudeRule)
             .putInt("dhuhr_safety_minutes", safeSafety)
+            .putInt("zawal_margin_before", safeZawalBefore)
+            .putInt("zawal_margin_after", safeZawalAfter)
         PrayerCalculationSettings.OBLIGATORY_KEYS.forEach { key ->
             editor.putInt("offset_$key", settings.offsetFor(key))
         }
@@ -359,12 +403,48 @@ internal object PrayerTimeEngine {
             )
         }
 
+        // Compute true astronomical solar transit (local solar noon) for this date & coordinates.
+        // Never assumed to be 12:00 PM; strictly separated from the precautionary Zawal window.
+        val transitHours = calculateSolarTransitHours(dayCal.time, settings.longitude, timeZone)
+        val transitMinutes = ((transitHours * 60.0).roundToInt() % 1440 + 1440) % 1440
+        val solarTransitMs = Calendar.getInstance(timeZone).apply {
+            set(Calendar.YEAR, dayCal.get(Calendar.YEAR))
+            set(Calendar.MONTH, dayCal.get(Calendar.MONTH))
+            set(Calendar.DAY_OF_MONTH, dayCal.get(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, transitMinutes / 60)
+            set(Calendar.MINUTE, transitMinutes % 60)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val marginBefore = settings.zawalMarginBeforeMinutes.coerceIn(1, 20)
+        val marginAfter = settings.zawalMarginAfterMinutes.coerceIn(0, 15)
+        val zawalStartMs = solarTransitMs - marginBefore * 60_000L
+        val zawalEndMs = solarTransitMs + marginAfter * 60_000L
+        val zawalFmt = SimpleDateFormat("hh:mm a", Locale.US).apply { this.timeZone = timeZone }
+
+        val zawalWindow = ZawalWindow(
+            dateKey = dateKey,
+            latitude = settings.latitude,
+            longitude = settings.longitude,
+            timeZoneId = timeZone.id,
+            solarTransitMs = solarTransitMs,
+            solarTransitText = zawalFmt.format(Date(solarTransitMs)),
+            precautionaryStartMs = zawalStartMs,
+            precautionaryStartText = zawalFmt.format(Date(zawalStartMs)),
+            precautionaryEndMs = zawalEndMs,
+            precautionaryEndText = zawalFmt.format(Date(zawalEndMs)),
+            marginBeforeMinutes = marginBefore,
+            marginAfterMinutes = marginAfter
+        )
+
         val schedule = DailyPrayerSchedule(
             dateKey = dateKey,
             timeZoneId = timeZone.id,
             settingsSignature = sig,
             entries = entries,
-            settings = settings
+            settings = settings,
+            zawal = zawalWindow
         )
 
         synchronized(cacheLock) {
@@ -445,6 +525,29 @@ internal object PrayerTimeEngine {
     }
 
     /**
+     * Computes local astronomical solar transit (solar noon) in fractional hours
+     * using the equation of time, longitude, and timezone (including DST offset).
+     */
+    fun calculateSolarTransitHours(
+        date: Date,
+        longitude: Double,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Double {
+        val cal = Calendar.getInstance(timeZone).apply { time = date }
+        val day = cal.get(Calendar.DAY_OF_YEAR)
+        val gamma = 2.0 * PI / 365.0 * (day - 1)
+        val eqTime = 229.18 * (
+            0.000075 +
+                0.001868 * cos(gamma) -
+                0.032077 * sin(gamma) -
+                0.014615 * cos(2 * gamma) -
+                0.040849 * sin(2 * gamma)
+            )
+        val tz = (cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)) / 3_600_000.0
+        return 12.0 + tz - longitude / 15.0 - eqTime / 60.0
+    }
+
+    /**
      * Core offline astronomical prayer-time calculator (single implementation).
      */
     fun calculateRawPairs(
@@ -461,13 +564,6 @@ internal object PrayerTimeEngine {
         val cal = Calendar.getInstance(timeZone).apply { time = date }
         val day = cal.get(Calendar.DAY_OF_YEAR)
         val gamma = 2.0 * PI / 365.0 * (day - 1)
-        val eqTime = 229.18 * (
-            0.000075 +
-                0.001868 * cos(gamma) -
-                0.032077 * sin(gamma) -
-                0.014615 * cos(2 * gamma) -
-                0.040849 * sin(2 * gamma)
-            )
         val decl =
             0.006918 -
                 0.399912 * cos(gamma) +
@@ -477,8 +573,7 @@ internal object PrayerTimeEngine {
                 0.002697 * cos(3 * gamma) +
                 0.00148 * sin(3 * gamma)
         val lat = Math.toRadians(latitude.coerceIn(-89.9, 89.9))
-        val tz = (cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)) / 3_600_000.0
-        val noon = 12.0 + tz - longitude / 15.0 - eqTime / 60.0
+        val noon = calculateSolarTransitHours(date, longitude, timeZone)
 
         fun hourAngle(altitude: Double): Double {
             val a = Math.toRadians(altitude)

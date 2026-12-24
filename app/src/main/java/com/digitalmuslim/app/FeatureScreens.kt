@@ -703,6 +703,8 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     var hanafi by remember { mutableStateOf(initialSettings.hanafi) }
     var highLatitudeRule by remember { mutableStateOf(initialSettings.highLatitudeRule) }
     var dhuhrSafetyText by remember { mutableStateOf(initialSettings.dhuhrSafetyMinutes.toString()) }
+    var zawalBeforeText by remember { mutableStateOf(initialSettings.zawalMarginBeforeMinutes.toString()) }
+    var zawalAfterText by remember { mutableStateOf(initialSettings.zawalMarginAfterMinutes.toString()) }
     var highLatitudeExpanded by remember { mutableStateOf(false) }
     val offsetKeys = PrayerCalculationSettings.OBLIGATORY_KEYS
     var offsets by remember { mutableStateOf(offsetKeys.associateWith { initialSettings.offsetFor(it).toString() }) }
@@ -714,9 +716,11 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val customFajr = customFajrText.toDoubleOrNull()?.coerceIn(10.0, 25.0) ?: selectedMethod.fajrAngle
     val customIsha = customIshaText.toDoubleOrNull()?.coerceIn(10.0, 25.0) ?: selectedMethod.ishaAngle
     val dhuhrSafety = dhuhrSafetyText.toIntOrNull()?.coerceIn(0, 15) ?: 2
+    val zawalBefore = zawalBeforeText.toIntOrNull()?.coerceIn(1, 20) ?: 5
+    val zawalAfter = zawalAfterText.toIntOrNull()?.coerceIn(0, 15) ?: 2
     val parsedOffsets = offsetKeys.associateWith { offsets[it]?.toIntOrNull()?.coerceIn(-60, 60) ?: 0 }
 
-    val activeSettings = remember(lat, lon, method, customFajr, customIsha, hanafi, highLatitudeRule, dhuhrSafety, parsedOffsets) {
+    val activeSettings = remember(lat, lon, method, customFajr, customIsha, hanafi, highLatitudeRule, dhuhrSafety, zawalBefore, zawalAfter, parsedOffsets) {
         PrayerCalculationSettings(
             latitude = lat,
             longitude = lon,
@@ -726,6 +730,8 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
             hanafi = hanafi,
             highLatitudeRule = highLatitudeRule,
             dhuhrSafetyMinutes = dhuhrSafety,
+            zawalMarginBeforeMinutes = zawalBefore,
+            zawalMarginAfterMinutes = zawalAfter,
             offsetsMinutes = parsedOffsets
         )
     }
@@ -789,6 +795,81 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                         }
                         Text(value, fontWeight = FontWeight.Bold, color = DmColors.primary)
                     }
+                }
+            }
+        }
+        val zawal = liveState?.todaySchedule?.zawal
+        if (zawal != null) {
+            val nowMs = System.currentTimeMillis()
+            val isZawalActive = zawal.isActive(nowMs)
+            val warningRed = Color(0xFFD64545)
+            val statusText = when {
+                isZawalActive -> tx(
+                    "ACTIVE · Ends in ${WaqtHudPrayerCalculator.formatRemaining(zawal.remainingUntilEndMs(nowMs))}",
+                    "চলছে · শেষ হতে বাকি ${WaqtHudPrayerCalculator.formatRemaining(zawal.remainingUntilEndMs(nowMs))}"
+                )
+                nowMs < zawal.precautionaryStartMs -> tx(
+                    "In ${WaqtHudPrayerCalculator.formatRemaining(zawal.remainingUntilStartMs(nowMs))}",
+                    "শুরু হতে বাকি ${WaqtHudPrayerCalculator.formatRemaining(zawal.remainingUntilStartMs(nowMs))}"
+                )
+                else -> tx("Passed today", "আজকের সময় শেষ")
+            }
+            DmCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(warningRed.copy(alpha = if (isZawalActive) 0.14f else 0.06f))
+                        .border(
+                            width = 1.dp,
+                            color = warningRed.copy(alpha = if (isZawalActive) 0.55f else 0.25f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "ZAWAL · PROHIBITED PRAYER TIME",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = warningRed
+                        )
+                        Text(
+                            statusText,
+                            fontSize = 11.sp,
+                            fontWeight = if (isZawalActive) FontWeight.Bold else FontWeight.Medium,
+                            color = warningRed
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(tx("Start (precaution)", "শুরু (সতর্কতা)"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(zawal.precautionaryStartText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(tx("Solar transit", "সৌর মধ্যাহ্ন"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(zawal.solarTransitText, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = warningRed)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(tx("End (precaution)", "শেষ (সতর্কতা)"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(zawal.precautionaryEndText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                    }
+                    Text(
+                        tx(
+                            "Hanafi note: Solar transit is the astronomical meridian passage. Start/end show your configurable precautionary window (-${zawal.marginBeforeMinutes}m / +${zawal.marginAfterMinutes}m), not a fixed Shariah duration.",
+                            "হানাফি নির্দেশনা: সৌর মধ্যাহ্ন হলো সূর্যের প্রকৃত মেরিডিয়ান অতিক্রমের সময়। শুরু ও শেষ আপনার নির্ধারিত সতর্কতামূলক সময় (-${zawal.marginBeforeMinutes} মি / +${zawal.marginAfterMinutes} মি), কোনো স্থায়ী শরয়ী সময়সীমা নয়।"
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -868,6 +949,23 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
             label = { Text(tx("Minutes after solar noon (0–15)", "সৌর মধ্যাহ্নের পর মিনিট (০–১৫)")) },
             singleLine = true
         )
+        Text(tx("Zawal precautionary window", "জাওয়াল সতর্কতামূলক সময়সীমা"), fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = zawalBeforeText,
+                onValueChange = { zawalBeforeText = it.filter { ch -> ch.isDigit() } },
+                label = { Text(tx("Before transit (min)", "মধ্যাহ্নের আগে (মি)")) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = zawalAfterText,
+                onValueChange = { zawalAfterText = it.filter { ch -> ch.isDigit() } },
+                label = { Text(tx("After transit (min)", "মধ্যাহ্নের পরে (মি)")) },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
         Text(tx("Manual minute adjustments", "মিনিট অনুযায়ী সময় সংশোধন"), fontWeight = FontWeight.Bold)
         Text(tx("Use positive or negative minutes to match your trusted local timetable.", "স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মেলাতে ধনাত্মক বা ঋণাত্মক মিনিট লিখুন।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         offsetKeys.forEach { key ->

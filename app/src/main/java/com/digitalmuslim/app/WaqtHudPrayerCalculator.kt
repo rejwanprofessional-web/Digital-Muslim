@@ -138,18 +138,16 @@ internal object WaqtHudPrayerCalculator {
         val tomorrowFajr = state.tomorrowFajrEntry
         val tomorrowFajrMs = tomorrowFajr?.timestampMs ?: (fajrMs + 86_400_000L)
 
-        // Forbidden windows:
-        //  1. Post-Sunrise (Tuloo): 15 min after sunrise (before Ishraq/Duha begins)
-        //  2. Zawal Waqt (Istiwa): 5 min before solar noon until Dhuhr start
-        val dhuhrSafetyMs = today.settings.dhuhrSafetyMinutes.coerceIn(0, 15) * 60_000L
-        val solarNoonMs = dhuhrMs - dhuhrSafetyMs
-        val zawalStartMs = (solarNoonMs - ZAWAL_PRE_NOON_MS).coerceAtLeast(sunriseMs)
+        // Read authoritative ZawalWindow directly from centralized PrayerTimeEngine (single source of truth).
+        val zawal = today.zawal
+        val zawalStartMs = zawal.precautionaryStartMs.coerceAtLeast(sunriseMs)
+        val zawalEndMs = zawal.precautionaryEndMs.coerceAtLeast(dhuhrMs)
         val ishaqStartMs = (sunriseMs + SUNRISE_PROHIBITED_MS).coerceAtMost(zawalStartMs)
 
         val isInFajr = nowMs in fajrMs until sunriseMs
         val isInSunriseForbidden = nowMs in sunriseMs until ishaqStartMs
         val isInDuha = nowMs in ishaqStartMs until zawalStartMs
-        val isInZawal = nowMs in zawalStartMs until dhuhrMs
+        val isInZawal = zawal.isActive(nowMs) || (nowMs in zawalStartMs until zawalEndMs)
 
         val activeSlotId = when {
             isInZawal -> "dhuhr"
@@ -197,7 +195,7 @@ internal object WaqtHudPrayerCalculator {
                 ringEnglishName = "ZAWAL WAQT"
                 ringDisplayName = if (bangla) "জাওয়াল ওয়াক্ত" else "Zawal Waqt"
                 ringStartMs = zawalStartMs
-                ringEndMs = dhuhrMs
+                ringEndMs = zawalEndMs
                 forceRed = true
             }
             isInSunriseForbidden -> {

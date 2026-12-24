@@ -277,7 +277,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                     prayerNameEnglish = state.activeEnglishName,
                     remainingText = state.remainingText,
                     progress = state.progress,
-                    isEmergency = state.isEmergency
+                    isEmergency = state.isEmergency,
+                    showZawalWarningSegment = (state.activeId == "duha")
                 )
                 views.setImageViewBitmap(R.id.waqt_hud_ring, ringBmp)
             } else {
