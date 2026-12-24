@@ -35,8 +35,6 @@
                 android:fontFamily="sans-serif-light"
                 android:format12Hour="hh:mm a"
                 android:format24Hour="HH:mm"
-                android:includeFontPadding="false"
-                android:letterSpacing="0.01"
                 android:maxLines="1"
                 android:textColor="#FFF2FCFF"
                 android:textSize="36sp"
@@ -159,7 +157,8 @@
             android:layout_width="132dp"
             android:layout_height="132dp"
             android:contentDescription="@string/widget_description"
-            android:scaleType="fitCenter" />
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_ring_placeholder" />
     </LinearLayout>
 
     <!-- Subtle luminous hairline separator -->
