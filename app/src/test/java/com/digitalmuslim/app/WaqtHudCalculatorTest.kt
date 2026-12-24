@@ -1,9 +1,11 @@
 package com.digitalmuslim.app
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.util.Calendar
 import java.util.TimeZone
@@ -13,6 +15,18 @@ class WaqtHudCalculatorTest {
     private val ist = TimeZone.getTimeZone("Asia/Kolkata")
     private val lat = 22.19
     private val lon = 88.42
+    private var previousTz: TimeZone? = null
+
+    @Before
+    fun setUp() {
+        previousTz = TimeZone.getDefault()
+        TimeZone.setDefault(ist)
+    }
+
+    @After
+    fun tearDown() {
+        previousTz?.let { TimeZone.setDefault(it) }
+    }
 
     private fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int = 0): Long {
         return Calendar.getInstance(ist).apply {
