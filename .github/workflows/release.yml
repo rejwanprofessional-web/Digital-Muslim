@@ -1,0 +1,72 @@
+name: Publish GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing Git tag to release (e.g. v1.2.7)"
+        required: true
+        type: string
+      title:
+        description: "Release title"
+        required: true
+        type: string
+      run_id:
+        description: "Completed Android Build workflow run ID to copy APK artifact from"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK artifact from verified build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release_apk
+          gh run download "${{ inputs.run_id }}" \
+            -R "${{ github.repository }}" \
+            -n digital-muslim-widget-diagnostic-apk \
+            -D release_apk
+          ls -lh release_apk/app-debug.apk
+
+      - name: Create GitHub Release and attach APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat <<'EOF' > release_notes.md
+          ## Digital Muslim v1.2.7 (versionCode 18)
+
+          Official stable release built from `main` (`a536dbc`, GitHub Actions Build #51524589785).
+
+          ### Highlights
+          - **New Waqt HUD Home Screen Widget:** Futuristic dark navy/teal glass HUD with large live digital clock, Gregorian & Hijri dates, location, weather (temperature & humidity), 1:1 circular Canvas progress ring (24 calibration ticks, halo, leading dot, uppercase English prayer name + remaining time, no percentage), and 5-prayer timetable.
+          - **Adaptive Resizing (Android 14/15 Safe):** Three responsive layouts (`LARGE`, `MEDIUM`, `COMPACT`) with portrait-correct bounds, non-blocking resize updates, 260px Binder-safe ring bitmap cap, and pure `@RemoteView` XML layouts.
+          - **Centralized Prayer Calculation Engine (`PrayerTimeEngine`):** Single source of truth across the main app, prayer timetable, dashboard, notifications, and home screen widget.
+            - Default preset: **India / Karachi (18° / 18°, Hanafi Asr)** for West Bengal & South Asia.
+            - Supports **Custom Fajr/Isha Angles**, **Hanafi / Shafi Asr**, **High-latitude rules**, **Dhuhr safety offset**, and manual minute adjustments.
+          - **All Three Hanafi Prohibited Prayer Periods (`Awqat al-Karahah`):**
+            1. **Sunrise (Tuloo):** Astronomical sunrise (`-0.833°` asc) → Hanafi spear height (`+4.5°` asc) → Red `ZAWAL` ring.
+            2. **Solar Noon (Actual Zawal):** Configurable precautionary window around true astronomical solar transit (not hardcoded 12:00 PM) → Red `ZAWAL` ring.
+            3. **Sunset (Ghurub):** Hanafi spear height (`+4.5°` desc) → Astronomical sunset (`-0.833°` desc / Maghrib) → Red `ZAWAL` ring.
+            - Clean non-overlapping transitions across `FAJR`, `ZAWAL`, `ISHRAQ`, `DUHA`, `DHUHR`, `ASR`, `MAGHRIB`, and `ISHA`.
+          - **Main App Zawal Card:** Subtle `ZAWAL · PROHIBITED PRAYER TIME` card displaying all three periods, solar transit reference, live status, and configurable precautionary margins.
+          - **Offline-first & Bilingual:** Full offline astronomical calculations, English default with optional Bengali UI using the bundled Kalpurush font.
+
+          ### Build Verification
+          - **GitHub Actions Build:** #51524589785 (`PASS`)
+          - **Package:** `com.digitalmuslim.app`
+          - **Version:** `1.2.7` (`versionCode = 18`)
+          - **Target SDK:** Android 15 (API 35) | **Min SDK:** API 23
+          EOF
+          gh release create "${{ inputs.tag }}" release_apk/app-debug.apk \
+            -R "${{ github.repository }}" \
+            --verify-tag \
+            --title "${{ inputs.title }}" \
+            --latest \
+            --notes-file release_notes.md
