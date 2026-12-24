@@ -36,10 +36,12 @@ jobs:
       - name: Verify widget source files
         run: |
           test -f app/src/main/AndroidManifest.xml
-          test -f app/src/main/res/xml/digital_muslim_widget_info.xml
-          test -f app/src/main/res/layout/widget_digital_muslim.xml
-          grep -q 'DigitalMuslimWidgetProvider' app/src/main/AndroidManifest.xml
-          grep -q 'initialLayout="@layout/widget_digital_muslim"' app/src/main/res/xml/digital_muslim_widget_info.xml
+          test -f app/src/main/res/xml/waqt_hud_widget_info.xml
+          test -f app/src/main/res/layout/waqt_hud_widget_large.xml
+          test -f app/src/main/res/layout/waqt_hud_widget_medium.xml
+          test -f app/src/main/res/layout/waqt_hud_widget_compact.xml
+          grep -q 'WaqtHudWidgetProvider' app/src/main/AndroidManifest.xml
+          grep -q 'initialLayout="@layout/waqt_hud_widget_large"' app/src/main/res/xml/waqt_hud_widget_info.xml
           test -s app/src/main/res/font/amiri_regular.ttf
           test -s app/src/main/res/font/scheherazade_new_regular.ttf
           test -s app/src/main/res/font/reem_kufi_variable.ttf

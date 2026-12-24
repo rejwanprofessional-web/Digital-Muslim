@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
         DmLocationManager.initialize(this)
         setContent { DigitalMuslimApp() }
         PrayerNotificationScheduler.scheduleNext(this)
+        WaqtHudWidgetProvider.requestRefresh(this)
     }
 }
 
@@ -245,10 +246,7 @@ private fun DigitalMuslimApp() {
                                     onClick = {
                                         language = if (language == "bn") "en" else "bn"
                                         prefs.edit().putString("language", language).apply()
-                                        context.sendBroadcast(
-                                            android.content.Intent(context, DigitalMuslimWidgetProvider::class.java)
-                                                .setAction(DigitalMuslimWidgetProvider.ACTION_LOCATION_CHANGED)
-                                        )
+                                        WaqtHudWidgetProvider.requestRefresh(context)
                                     },
                                     shape = RoundedCornerShape(50),
                                     color = DmColors.primarySoft,

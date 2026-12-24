@@ -16,7 +16,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <receiver android:name=".DigitalMuslimWidgetProvider" android:exported="true" android:label="Digital Muslim">
+        <receiver android:name=".WaqtHudWidgetProvider" android:exported="true" android:label="@string/waqt_hud_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -24,10 +24,10 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
-                <action android:name="com.digitalmuslim.app.WIDGET_TICK" />
-                <action android:name="com.digitalmuslim.app.ACTION_LOCATION_CHANGED" />
+                <action android:name="com.digitalmuslim.app.ACTION_WAQT_HUD_TICK" />
+                <action android:name="com.digitalmuslim.app.ACTION_WAQT_HUD_REFRESH" />
             </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/digital_muslim_widget_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/waqt_hud_widget_info" />
         </receiver>
         <service android:name=".AdhanPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".PrayerAlarmReceiver" android:exported="false" />

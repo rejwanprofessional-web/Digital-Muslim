@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">Prayer times, next prayer countdown, date, temperature and humidity</string>
+    <string name="waqt_hud_label">Waqt HUD</string>
+    <string name="waqt_hud_description">Futuristic adaptive prayer clock, circular Waqt ring, weather and 5-prayer timetable</string>
 </resources>

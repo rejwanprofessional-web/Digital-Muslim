@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@+id/waqt_hud_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_hud_panel"
+    android:background="@drawable/waqt_hud_background"
     android:orientation="vertical"
-    android:paddingStart="14dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
     android:paddingTop="12dp"
-    android:paddingEnd="14dp"
     android:paddingBottom="10dp">
 
-    <!-- Upper Panel: Balanced Info Panel (Left/Center) + Larger Circular Tracking Ring (Right) -->
+    <!-- Upper HUD: Clock & Environment (Left) + Large Circular Prayer Ring (Right) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -18,7 +18,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <!-- Left & Center Information Panel -->
+        <!-- SECTION A: Clock & Environment -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -27,520 +27,530 @@
             android:orientation="vertical"
             android:paddingEnd="10dp">
 
-            <!-- Prominent Live Clock (automatically respects device 12h/24h format) -->
             <TextClock
-                android:id="@+id/widget_clock"
+                android:id="@+id/waqt_hud_clock"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-light"
-                android:format12Hour="hh:mm a"
+                android:format12Hour="h:mm a"
                 android:format24Hour="HH:mm"
+                android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textColor="#FFF2FCFF"
+                android:textColor="@color/waqt_hud_text_primary"
                 android:textSize="36sp"
                 android:textStyle="bold" />
 
-            <!-- English / Gregorian Date -->
+            <!-- Gregorian Date -->
             <TextView
-                android:id="@+id/widget_gregorian_date"
-                android:layout_width="match_parent"
+                android:id="@+id/waqt_hud_date_gregorian"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:paddingTop="4dp"
                 android:text="December 23, 2026"
-                android:textColor="#FFD0E8EE"
+                android:textColor="@color/waqt_hud_text_secondary"
                 android:textSize="13sp" />
+
+            <ImageView
+                android:id="@+id/waqt_hud_date_gregorian_bn"
+                android:layout_width="wrap_content"
+                android:layout_height="18dp"
+                android:layout_marginTop="4dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@null"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
 
             <!-- Hijri Date -->
             <TextView
-                android:id="@+id/widget_hijri_date"
-                android:layout_width="match_parent"
+                android:id="@+id/waqt_hud_date_hijri"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:paddingTop="2dp"
                 android:text="13 Rajab 1448 AH"
-                android:textColor="#FF48F0DC"
-                android:textSize="13.5sp"
+                android:textColor="@color/waqt_hud_cyan"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
-            <!-- Location -->
+            <ImageView
+                android:id="@+id/waqt_hud_date_hijri_bn"
+                android:layout_width="wrap_content"
+                android:layout_height="18dp"
+                android:layout_marginTop="3dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@null"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
+
+            <!-- Location Row -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="6dp">
+                android:orientation="horizontal">
 
                 <ImageView
                     android:layout_width="13dp"
                     android:layout_height="13dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_widget_location" />
+                    android:contentDescription="@null"
+                    android:src="@drawable/waqt_hud_ic_location" />
 
                 <TextView
-                    android:id="@+id/widget_location"
-                    android:layout_width="0dp"
+                    android:id="@+id/waqt_hud_location"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_marginStart="5dp"
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:paddingStart="4dp"
-                    android:text="--"
-                    android:textColor="#FFB8D6DC"
-                    android:textSize="11.5sp" />
+                    android:text="Jaynagar, West Bengal"
+                    android:textColor="@color/waqt_hud_text_secondary"
+                    android:textSize="12sp" />
+
+                <ImageView
+                    android:id="@+id/waqt_hud_location_bn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="17dp"
+                    android:layout_marginStart="5dp"
+                    android:adjustViewBounds="true"
+                    android:contentDescription="@null"
+                    android:scaleType="fitStart"
+                    android:visibility="gone" />
             </LinearLayout>
 
-            <!-- Weather: Temperature | Humidity -->
+            <!-- Weather Row: Temp | Humidity -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="4dp">
+                android:orientation="horizontal">
 
                 <ImageView
                     android:layout_width="13dp"
                     android:layout_height="13dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_widget_temp" />
+                    android:contentDescription="@null"
+                    android:src="@drawable/waqt_hud_ic_temp" />
 
                 <TextView
-                    android:id="@+id/widget_temperature"
+                    android:id="@+id/waqt_hud_temp"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:paddingStart="3dp"
                     android:text="--°C"
-                    android:textColor="#FFE8FDFB"
+                    android:textColor="@color/waqt_hud_text_primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginEnd="8dp"
+                    android:includeFontPadding="false"
                     android:text="|"
-                    android:textColor="#5548F0DC"
+                    android:textColor="#4478A4AA"
                     android:textSize="11sp" />
 
                 <ImageView
                     android:layout_width="13dp"
                     android:layout_height="13dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_widget_humidity" />
+                    android:contentDescription="@null"
+                    android:src="@drawable/waqt_hud_ic_humidity" />
 
                 <TextView
-                    android:id="@+id/widget_humidity"
-                    android:layout_width="0dp"
+                    android:id="@+id/waqt_hud_humidity"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
+                    android:layout_marginStart="4dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:paddingStart="3dp"
                     android:text="Humidity --%"
-                    android:textColor="#FFCBE4E9"
+                    android:textColor="@color/waqt_hud_text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Right Side: Larger Compact Circular Prayer Tracking Ring -->
+        <!-- SECTION B: Large Circular Prayer Ring -->
         <ImageView
-            android:id="@+id/widget_ring"
-            android:layout_width="104dp"
-            android:layout_height="104dp"
-            android:contentDescription="@string/widget_description"
+            android:id="@+id/waqt_hud_ring"
+            android:layout_width="142dp"
+            android:layout_height="142dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="Active prayer progress ring"
             android:scaleType="fitCenter"
-            android:src="@drawable/widget_ring_placeholder" />
+            android:src="@drawable/waqt_hud_ring_placeholder" />
     </LinearLayout>
 
-    <!-- Subtle luminous hairline separator -->
-    <ImageView
+    <!-- Thin Horizontal Divider -->
+    <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="7dp"
-        android:background="#2E29D9C8"
-        android:importantForAccessibility="no" />
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="6dp"
+        android:background="@color/waqt_hud_divider" />
 
-    <!-- Bottom Strip: Compact 5-Prayer Timetable (Start - End) -->
+    <!-- Bottom 5-Prayer Timetable -->
     <LinearLayout
+        android:id="@+id/waqt_hud_timetable"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:baselineAligned="false"
         android:orientation="horizontal">
 
-        <!-- Slot 0: Fajr -->
+        <!-- FAJR -->
         <LinearLayout
-            android:id="@+id/widget_slot_0"
+            android:id="@+id/waqt_hud_slot_fajr"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="2dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_slot_idle"
+            android:background="@drawable/waqt_hud_slot_idle"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingStart="2dp"
             android:paddingTop="5dp"
-            android:paddingEnd="2dp"
-            android:paddingBottom="5dp">
+            android:paddingBottom="5dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
 
             <TextView
-                android:id="@+id/widget_p0_name"
+                android:id="@+id/waqt_hud_name_fajr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Fajr"
-                android:textColor="#FF9EC7CE"
-                android:textSize="11sp"
+                android:textColor="@color/waqt_hud_text_primary"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="3dp">
+                android:orientation="horizontal">
 
                 <ImageView
-                    android:id="@+id/widget_p0_line"
-                    android:layout_width="8dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/widget_dot_line_dim" />
+                    android:id="@+id/waqt_hud_conn_fajr"
+                    android:layout_width="9dp"
+                    android:layout_height="26dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/waqt_hud_connector_dim" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="3dp">
+                    android:layout_marginStart="3dp"
+                    android:orientation="vertical">
 
                     <TextView
-                        android:id="@+id/widget_p0_start"
+                        android:id="@+id/waqt_hud_start_fajr"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="--:--"
-                        android:textColor="#FFE7F9F7"
+                        android:textColor="@color/waqt_hud_text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/waqt_hud_next_fajr"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="@color/waqt_hud_text_muted"
                         android:textSize="10.5sp" />
-
-                    <TextView
-                        android:id="@+id/widget_p0_end"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:paddingTop="3dp"
-                        android:text="--:--"
-                        android:textColor="#FF8CB4BC"
-                        android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Slot 1: Dhuhr -->
+        <!-- DHUHR -->
         <LinearLayout
-            android:id="@+id/widget_slot_1"
+            android:id="@+id/waqt_hud_slot_dhuhr"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="1dp"
-            android:layout_marginEnd="1dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_slot_idle"
+            android:background="@drawable/waqt_hud_slot_idle"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingStart="2dp"
             android:paddingTop="5dp"
-            android:paddingEnd="2dp"
-            android:paddingBottom="5dp">
+            android:paddingBottom="5dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
 
             <TextView
-                android:id="@+id/widget_p1_name"
+                android:id="@+id/waqt_hud_name_dhuhr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Dhuhr"
-                android:textColor="#FF9EC7CE"
-                android:textSize="11sp"
+                android:textColor="@color/waqt_hud_text_primary"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="3dp">
+                android:orientation="horizontal">
 
                 <ImageView
-                    android:id="@+id/widget_p1_line"
-                    android:layout_width="8dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/widget_dot_line_dim" />
+                    android:id="@+id/waqt_hud_conn_dhuhr"
+                    android:layout_width="9dp"
+                    android:layout_height="26dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/waqt_hud_connector_dim" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="3dp">
+                    android:layout_marginStart="3dp"
+                    android:orientation="vertical">
 
                     <TextView
-                        android:id="@+id/widget_p1_start"
+                        android:id="@+id/waqt_hud_start_dhuhr"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="--:--"
-                        android:textColor="#FFE7F9F7"
+                        android:textColor="@color/waqt_hud_text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/waqt_hud_next_dhuhr"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="@color/waqt_hud_text_muted"
                         android:textSize="10.5sp" />
-
-                    <TextView
-                        android:id="@+id/widget_p1_end"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:paddingTop="3dp"
-                        android:text="--:--"
-                        android:textColor="#FF8CB4BC"
-                        android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Slot 2: Asr -->
+        <!-- ASR -->
         <LinearLayout
-            android:id="@+id/widget_slot_2"
+            android:id="@+id/waqt_hud_slot_asr"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="1dp"
-            android:layout_marginEnd="1dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_slot_idle"
+            android:background="@drawable/waqt_hud_slot_idle"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingStart="2dp"
             android:paddingTop="5dp"
-            android:paddingEnd="2dp"
-            android:paddingBottom="5dp">
+            android:paddingBottom="5dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
 
             <TextView
-                android:id="@+id/widget_p2_name"
+                android:id="@+id/waqt_hud_name_asr"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Asr"
-                android:textColor="#FF9EC7CE"
-                android:textSize="11sp"
+                android:textColor="@color/waqt_hud_text_primary"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="3dp">
+                android:orientation="horizontal">
 
                 <ImageView
-                    android:id="@+id/widget_p2_line"
-                    android:layout_width="8dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/widget_dot_line_dim" />
+                    android:id="@+id/waqt_hud_conn_asr"
+                    android:layout_width="9dp"
+                    android:layout_height="26dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/waqt_hud_connector_dim" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="3dp">
+                    android:layout_marginStart="3dp"
+                    android:orientation="vertical">
 
                     <TextView
-                        android:id="@+id/widget_p2_start"
+                        android:id="@+id/waqt_hud_start_asr"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="--:--"
-                        android:textColor="#FFE7F9F7"
+                        android:textColor="@color/waqt_hud_text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/waqt_hud_next_asr"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="@color/waqt_hud_text_muted"
                         android:textSize="10.5sp" />
-
-                    <TextView
-                        android:id="@+id/widget_p2_end"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:paddingTop="3dp"
-                        android:text="--:--"
-                        android:textColor="#FF8CB4BC"
-                        android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Slot 3: Maghrib -->
+        <!-- MAGHRIB -->
         <LinearLayout
-            android:id="@+id/widget_slot_3"
+            android:id="@+id/waqt_hud_slot_maghrib"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="1dp"
-            android:layout_marginEnd="1dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_slot_idle"
+            android:background="@drawable/waqt_hud_slot_idle"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingStart="2dp"
             android:paddingTop="5dp"
-            android:paddingEnd="2dp"
-            android:paddingBottom="5dp">
+            android:paddingBottom="5dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
 
             <TextView
-                android:id="@+id/widget_p3_name"
+                android:id="@+id/waqt_hud_name_maghrib"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Maghrib"
-                android:textColor="#FF9EC7CE"
-                android:textSize="11sp"
+                android:textColor="@color/waqt_hud_text_primary"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="3dp">
+                android:orientation="horizontal">
 
                 <ImageView
-                    android:id="@+id/widget_p3_line"
-                    android:layout_width="8dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/widget_dot_line_dim" />
+                    android:id="@+id/waqt_hud_conn_maghrib"
+                    android:layout_width="9dp"
+                    android:layout_height="26dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/waqt_hud_connector_dim" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="3dp">
+                    android:layout_marginStart="3dp"
+                    android:orientation="vertical">
 
                     <TextView
-                        android:id="@+id/widget_p3_start"
+                        android:id="@+id/waqt_hud_start_maghrib"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="--:--"
-                        android:textColor="#FFE7F9F7"
+                        android:textColor="@color/waqt_hud_text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/waqt_hud_next_maghrib"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="@color/waqt_hud_text_muted"
                         android:textSize="10.5sp" />
-
-                    <TextView
-                        android:id="@+id/widget_p3_end"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:paddingTop="3dp"
-                        android:text="--:--"
-                        android:textColor="#FF8CB4BC"
-                        android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Slot 4: Isha -->
+        <!-- ISHA -->
         <LinearLayout
-            android:id="@+id/widget_slot_4"
+            android:id="@+id/waqt_hud_slot_isha"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="2dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_slot_idle"
+            android:background="@drawable/waqt_hud_slot_idle"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingStart="2dp"
             android:paddingTop="5dp"
-            android:paddingEnd="2dp"
-            android:paddingBottom="5dp">
+            android:paddingBottom="5dp"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp">
 
             <TextView
-                android:id="@+id/widget_p4_name"
+                android:id="@+id/waqt_hud_name_isha"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="Isha"
-                android:textColor="#FF9EC7CE"
-                android:textSize="11sp"
+                android:textColor="@color/waqt_hud_text_primary"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="3dp">
+                android:orientation="horizontal">
 
                 <ImageView
-                    android:id="@+id/widget_p4_line"
-                    android:layout_width="8dp"
-                    android:layout_height="24dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/widget_dot_line_dim" />
+                    android:id="@+id/waqt_hud_conn_isha"
+                    android:layout_width="9dp"
+                    android:layout_height="26dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/waqt_hud_connector_dim" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="3dp">
+                    android:layout_marginStart="3dp"
+                    android:orientation="vertical">
 
                     <TextView
-                        android:id="@+id/widget_p4_start"
+                        android:id="@+id/waqt_hud_start_isha"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:text="--:--"
-                        android:textColor="#FFE7F9F7"
+                        android:textColor="@color/waqt_hud_text_primary"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/waqt_hud_next_isha"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="--:--"
+                        android:textColor="@color/waqt_hud_text_muted"
                         android:textSize="10.5sp" />
-
-                    <TextView
-                        android:id="@+id/widget_p4_end"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:paddingTop="3dp"
-                        android:text="--:--"
-                        android:textColor="#FF8CB4BC"
-                        android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

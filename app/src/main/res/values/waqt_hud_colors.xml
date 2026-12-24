@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="waqt_hud_bg_top">#E80A2630</color>
+    <color name="waqt_hud_bg_bottom">#F2041319</color>
+    <color name="waqt_hud_border">#881EE0D2</color>
+    <color name="waqt_hud_divider">#262CE8D8</color>
+    <color name="waqt_hud_cyan">#FF26EEDF</color>
+    <color name="waqt_hud_cyan_soft">#FF15A8A0</color>
+    <color name="waqt_hud_cyan_panel_fill">#2417B8AE</color>
+    <color name="waqt_hud_cyan_panel_stroke">#AA26EEDF</color>
+    <color name="waqt_hud_red">#FFFF3B4E</color>
+    <color name="waqt_hud_red_panel_fill">#28FF3B4E</color>
+    <color name="waqt_hud_red_panel_stroke">#CCFF3B4E</color>
+    <color name="waqt_hud_text_primary">#FFF2FAFA</color>
+    <color name="waqt_hud_text_secondary">#FFC2DCE0</color>
+    <color name="waqt_hud_text_muted">#FF8BAAB0</color>
+    <color name="waqt_hud_track_dim">#FF123640</color>
+</resources>
