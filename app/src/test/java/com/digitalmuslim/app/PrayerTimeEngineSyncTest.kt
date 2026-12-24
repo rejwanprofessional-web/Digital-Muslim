@@ -188,6 +188,21 @@ class PrayerTimeEngineSyncTest {
         assertEquals("FAJR", duringFajrWidget.activeEnglishName)
         assertFalse(duringFajrWidget.isZawal)
 
+        // Post-Sunrise forbidden window (5 minutes after sunrise -> red SUNRISE ring)
+        val postSunrise = sunriseMs + 5 * 60_000L
+        val postSunriseLive = PrayerTimeEngine.computeLiveState(postSunrise, kolkataSettings, ist)!!
+        val postSunriseWidget = WaqtHudPrayerCalculator.fromLiveState(postSunriseLive, bangla = false, nowMs = postSunrise)!!
+        assertTrue(postSunriseWidget.isEmergency)
+        assertEquals("SUNRISE", postSunriseWidget.activeEnglishName)
+        assertEquals("10m", postSunriseWidget.remainingText)
+
+        // After 15 minutes post-Sunrise: transitions to cyan DUHA
+        val duhaTime = sunriseMs + 20 * 60_000L
+        val duhaLive = PrayerTimeEngine.computeLiveState(duhaTime, kolkataSettings, ist)!!
+        val duhaWidget = WaqtHudPrayerCalculator.fromLiveState(duhaLive, bangla = false, nowMs = duhaTime)!!
+        assertFalse(duhaWidget.isEmergency)
+        assertEquals("DUHA", duhaWidget.activeEnglishName)
+
         // During Zawal Waqt (3 minutes before Dhuhr)
         val zawalTime = dhuhrMs - 3 * 60_000L
         val zawalLive = PrayerTimeEngine.computeLiveState(zawalTime, kolkataSettings, ist)!!
