@@ -133,18 +133,15 @@ internal object WidgetPrayerIntervalHelper {
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
         return if (bangla) {
-            if (hours > 0) "${hours}ঘ ${minutes.toString().padStart(2, '0')}মি বাকি"
-            else "${minutes}মি বাকি"
+            if (hours > 0) "${hours}ঘ ${minutes}মি" else "${minutes}মি"
         } else {
-            if (hours > 0) "${hours}h ${minutes.toString().padStart(2, '0')}m left"
-            else "${minutes}m left"
+            if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
         }
     }
 
     /**
      * Computes a proportional scale factor relative to the reference 4x2
-     * widget size (300dp x 180dp) so text and ring expand/shrink gracefully
-     * without overlapping or leaving empty gaps.
+     * widget size (300dp x 180dp).
      */
     fun computeWidgetScale(widthDp: Int, heightDp: Int): Float {
         if (widthDp <= 0 || heightDp <= 0) return 1f
@@ -158,20 +155,17 @@ internal object WidgetPrayerIntervalHelper {
      * rendered widget width and height.
      */
     fun computeRingSizeDp(widthDp: Int, heightDp: Int): Float {
-        if (widthDp <= 0 || heightDp <= 0) return 132f
+        if (widthDp <= 0 || heightDp <= 0) return 104f
         val byHeight = heightDp * 0.56f
         val byWidth = widthDp * 0.36f
         return minOf(byHeight, byWidth).coerceIn(88f, 198f)
     }
 
     /**
-     * Keeps the ARGB_8888 progress-ring bitmap safely under Android's 1 MB
-     * Binder transaction limit across all resize dimensions (max 320x320 ~ 400 KB).
+     * Keeps the ARGB_8888 progress-ring bitmap fixed and safely under
+     * Android's 1 MB Binder transaction limit (280x280 ~ 306 KB raw).
      */
-    fun computeRingBitmapSizePx(ringSizeDp: Float): Int {
-        if (!ringSizeDp.isFinite() || ringSizeDp <= 0f) return 288
-        return (ringSizeDp * 2.2f).toInt().coerceIn(220, 320)
-    }
+    fun computeRingBitmapSizePx(ringSizeDp: Float): Int = 280
 }
 
 class DigitalMuslimWidgetProvider : AppWidgetProvider() {
@@ -280,17 +274,6 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         optionsOverride: Bundle? = null
     ): Long? {
         val views = RemoteViews(context.packageName, R.layout.widget_digital_muslim)
-        val options = optionsOverride ?: runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
-        val widthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
-            ?.takeIf { it > 0 }
-            ?: options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-            ?: 300
-        val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-            ?.takeIf { it > 0 }
-            ?: options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-            ?: 180
-        val ringSizeDp = WidgetPrayerIntervalHelper.computeRingSizeDp(widthDp, heightDp)
-
         val locPrefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
         val lat = (locPrefs.getString("lat", "22.19") ?: "22.19").toDoubleOrNull()
             ?.takeIf { it.isFinite() && it in -90.0..90.0 } ?: 22.19
@@ -379,16 +362,16 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
         val cachedLocKey = weatherPrefs.getString("loc_key", "").orEmpty()
         val cachedLang = weatherPrefs.getString("lang", "").orEmpty()
         val curLang = if (bangla) "bn" else "en"
-        val cachedPlace = if (cachedLocKey == curLocKey && (cachedLang == curLang || cachedLang.isBlank())) {
+        val cachedPlace = if (cachedLocKey == curLocKey && cachedLang == curLang) {
             weatherPrefs.getString("place_name", null).orEmpty()
         } else ""
         val fallbackCoords = String.format(Locale.US, "%.2f°, %.2f°", lat, lon)
         views.setTextViewText(R.id.widget_location, cachedPlace.ifBlank { fallbackCoords })
 
-        val temperature = if (cachedLocKey == curLocKey || cachedLocKey.isBlank()) {
+        val temperature = if (cachedLocKey == curLocKey) {
             weatherPrefs.getString("temperature", null)
         } else null
-        val humidity = if (cachedLocKey == curLocKey || cachedLocKey.isBlank()) {
+        val humidity = if (cachedLocKey == curLocKey) {
             weatherPrefs.getString("humidity", null)
         } else null
 
@@ -401,32 +384,31 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             if (bangla) "আর্দ্রতা ${humidity ?: "--"}%" else "Humidity ${humidity ?: "--"}%"
         )
 
-        // Binder-safe circular progress ring bitmap (Arabic + EN/BN waqt + remaining time, no %)
+        // Binder-safe circular progress ring bitmap matching Screenshot 1 (PRAYER / XX% / Xm)
         runCatching {
             val ringBitmap = if (interval != null) {
-                val arabicLabel = WidgetPrayerIntervalHelper.arabicPrayerName(interval.current.name)
                 val activeLabel = WidgetPrayerIntervalHelper.localizedPrayerName(interval.current.name, bangla)
                     .uppercase(Locale.getDefault())
                 val remainingLabel = WidgetPrayerIntervalHelper.formatRemainingCompact(interval.remainingMs, bangla)
                 renderProgressRingBitmap(
                     progressFraction = interval.progressFraction,
-                    arabicLabel = arabicLabel,
+                    progressPercent = interval.progressPercent,
                     prayerLabel = activeLabel,
                     remainingLabel = remainingLabel,
-                    isEmergency = interval.isEmergency,
-                    ringSizeDp = ringSizeDp
+                    isEmergency = interval.isEmergency
                 )
             } else {
                 renderProgressRingBitmap(
                     progressFraction = 0f,
-                    arabicLabel = "الوقت",
+                    progressPercent = 0,
                     prayerLabel = if (bangla) "ওয়াক্ত" else "WAQT",
                     remainingLabel = "--",
-                    isEmergency = false,
-                    ringSizeDp = ringSizeDp
+                    isEmergency = false
                 )
             }
             views.setImageViewBitmap(R.id.widget_ring, ringBitmap)
+        }.onFailure { e ->
+            Log.e(TAG, "Failed rendering progress ring bitmap for widget id=$id", e)
         }
 
         // Compact 5-prayer start/end timetable (with overnight Isha -> next Fajr)
@@ -499,56 +481,54 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
 
     private fun renderProgressRingBitmap(
         progressFraction: Float,
-        arabicLabel: String,
+        progressPercent: Int,
         prayerLabel: String,
         remainingLabel: String,
-        isEmergency: Boolean,
-        ringSizeDp: Float = 132f
+        isEmergency: Boolean
     ): Bitmap {
-        val size = WidgetPrayerIntervalHelper.computeRingBitmapSizePx(ringSizeDp)
-        val s = size / 360f
+        val size = 280
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val cx = size / 2f
         val cy = size / 2f
-        val radius = size * 0.405f
+        val radius = size * 0.40f
         val strokeW = size * 0.068f
 
         val mainColor = if (isEmergency) Color.rgb(255, 64, 84) else Color.rgb(41, 230, 208)
-        val glowColor = if (isEmergency) Color.argb(72, 255, 64, 84) else Color.argb(62, 41, 230, 208)
+        val glowColor = if (isEmergency) Color.argb(66, 255, 64, 84) else Color.argb(58, 41, 230, 208)
 
         // Subtle dark translucent instrument dial core
         val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.argb(195, 6, 17, 31)
+            color = Color.argb(185, 6, 17, 31)
         }
-        canvas.drawCircle(cx, cy, radius - strokeW * 0.40f, dialPaint)
+        canvas.drawCircle(cx, cy, radius - strokeW * 0.42f, dialPaint)
 
         // Outer hairline HUD tick ring (24 restrained instrument notches)
         val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2.6f * s
-            color = Color.argb(76, 130, 210, 220)
+            strokeWidth = 2f
+            color = Color.argb(72, 130, 210, 220)
         }
-        val outerR = radius + strokeW * 0.84f
-        val innerTickR = outerR - 8f * s
+        val outerR = radius + strokeW * 0.85f
+        val innerTickR = outerR - 6f
         for (i in 0 until 24) {
             val angle = (i * 15.0 - 90.0) * PI / 180.0
-            val len = if (i % 6 == 0) 11f * s else 6f * s
+            val len = if (i % 6 == 0) 9f else 5f
             val sx = cx + (cos(angle) * (outerR - len)).toFloat()
             val sy = cy + (sin(angle) * (outerR - len)).toFloat()
             val ex = cx + (cos(angle) * outerR).toFloat()
             val ey = cy + (sin(angle) * outerR).toFloat()
-            tickPaint.color = if (i % 6 == 0) Color.argb(130, Color.red(mainColor), Color.green(mainColor), Color.blue(mainColor))
-            else Color.argb(62, 120, 195, 205)
+            tickPaint.color = if (i % 6 == 0) Color.argb(120, Color.red(mainColor), Color.green(mainColor), Color.blue(mainColor))
+            else Color.argb(58, 120, 195, 205)
             canvas.drawLine(sx, sy, ex, ey, tickPaint)
         }
         val innerHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.6f * s
-            color = Color.argb(52, 120, 210, 220)
+            strokeWidth = 1.5f
+            color = Color.argb(46, 120, 210, 220)
         }
-        canvas.drawCircle(cx, cy, innerTickR - 18f * s, innerHaloPaint)
+        canvas.drawCircle(cx, cy, innerTickR - 14f, innerHaloPaint)
 
         // Background track ring
         val rect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
@@ -556,7 +536,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             style = Paint.Style.STROKE
             strokeWidth = strokeW
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(100, 36, 68, 86)
+            color = Color.argb(95, 36, 68, 86)
         }
         canvas.drawArc(rect, 0f, 360f, false, trackPaint)
 
@@ -565,7 +545,7 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             // Subtle outer glow
             val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = strokeW + 13f * s
+                strokeWidth = strokeW + 10f
                 strokeCap = Paint.Cap.ROUND
                 color = glowColor
             }
@@ -591,30 +571,30 @@ class DigitalMuslimWidgetProvider : AppWidgetProvider() {
             canvas.drawCircle(tipX, tipY, strokeW * 0.28f, tipPaint)
         }
 
-        // Centered typography: Arabic Waqt + EN/BN Waqt + Remaining time (NO percentage)
-        val arabicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // Centered typography matching Reference Screenshot 1: Prayer Name / XX% / Remaining
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mainColor
-            textSize = 46f * s
+            textSize = 23f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(arabicLabel, cx, cy - 26f * s, arabicPaint)
+        canvas.drawText(prayerLabel, cx, cy - 32f, labelPaint)
 
-        val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val pctPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = (if (prayerLabel.length >= 6) 36f else 42f) * s
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        canvas.drawText(prayerLabel, cx, cy + 24f * s, namePaint)
-
-        val remPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isEmergency) mainColor else Color.rgb(184, 224, 232)
-            textSize = 27f * s
+            textSize = 54f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
-        canvas.drawText(remainingLabel, cx, cy + 64f * s, remPaint)
+        canvas.drawText("$progressPercent%", cx, cy + 20f, pctPaint)
+
+        val remPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isEmergency) mainColor else Color.rgb(176, 215, 222)
+            textSize = 22f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+        }
+        canvas.drawText(remainingLabel, cx, cy + 50f, remPaint)
 
         return bitmap
     }

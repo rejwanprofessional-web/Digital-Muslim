@@ -245,6 +245,10 @@ private fun DigitalMuslimApp() {
                                     onClick = {
                                         language = if (language == "bn") "en" else "bn"
                                         prefs.edit().putString("language", language).apply()
+                                        context.sendBroadcast(
+                                            android.content.Intent(context, DigitalMuslimWidgetProvider::class.java)
+                                                .setAction(DigitalMuslimWidgetProvider.ACTION_LOCATION_CHANGED)
+                                        )
                                     },
                                     shape = RoundedCornerShape(50),
                                     color = DmColors.primarySoft,

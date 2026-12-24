@@ -154,8 +154,8 @@
         <!-- Right Side: Larger Compact Circular Prayer Tracking Ring -->
         <ImageView
             android:id="@+id/widget_ring"
-            android:layout_width="132dp"
-            android:layout_height="132dp"
+            android:layout_width="104dp"
+            android:layout_height="104dp"
             android:contentDescription="@string/widget_description"
             android:scaleType="fitCenter"
             android:src="@drawable/widget_ring_placeholder" />

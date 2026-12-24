@@ -112,10 +112,10 @@ class WidgetIntervalTest {
         assertEquals("العصر", WidgetPrayerIntervalHelper.arabicPrayerName("Asr"))
         assertEquals("المغرب", WidgetPrayerIntervalHelper.arabicPrayerName("Maghrib"))
         assertEquals("العشاء", WidgetPrayerIntervalHelper.arabicPrayerName("Isha"))
-        assertEquals("1h 12m left", WidgetPrayerIntervalHelper.formatRemainingCompact((72 * 60) * 1000L, false))
-        assertEquals("1ঘ 12মি বাকি", WidgetPrayerIntervalHelper.formatRemainingCompact((72 * 60) * 1000L, true))
-        assertEquals("8m left", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, false))
-        assertEquals("8মি বাকি", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, true))
+        assertEquals("1h 12m", WidgetPrayerIntervalHelper.formatRemainingCompact((72 * 60) * 1000L, false))
+        assertEquals("1ঘ 12মি", WidgetPrayerIntervalHelper.formatRemainingCompact((72 * 60) * 1000L, true))
+        assertEquals("8m", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, false))
+        assertEquals("8মি", WidgetPrayerIntervalHelper.formatRemainingCompact((8 * 60) * 1000L, true))
     }
 
     @Test
@@ -138,12 +138,12 @@ class WidgetIntervalTest {
 
         // Invalid dimensions fall back safely
         assertEquals(1.0f, WidgetPrayerIntervalHelper.computeWidgetScale(0, -10), 0.001f)
-        assertEquals(132f, WidgetPrayerIntervalHelper.computeRingSizeDp(-5, 0), 0.001f)
+        assertEquals(104f, WidgetPrayerIntervalHelper.computeRingSizeDp(-5, 0), 0.001f)
 
-        // Ring bitmap resolution stays Binder-safe (<= 320px ~ 400KB raw)
-        assertEquals(220, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(88f))
-        assertEquals(290, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(132f))
-        assertEquals(320, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(198f))
-        assertEquals(288, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(Float.NaN))
+        // Ring bitmap resolution stays fixed & Binder-safe (280x280 ~ 306KB raw)
+        assertEquals(280, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(88f))
+        assertEquals(280, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(132f))
+        assertEquals(280, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(198f))
+        assertEquals(280, WidgetPrayerIntervalHelper.computeRingBitmapSizePx(Float.NaN))
     }
 }
