@@ -1,7 +1,6 @@
 package com.digitalmuslim.app
 
 import android.content.Context
-import android.content.Intent
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
@@ -97,8 +96,6 @@ internal object DmLocationManager {
             .putString("lon", longitude.toString())
             .apply()
         current = DmLocation(latitude, longitude)
-        context.sendBroadcast(Intent(context, DigitalMuslimWidgetProvider::class.java)
-            .setAction(DigitalMuslimWidgetProvider.ACTION_LOCATION_CHANGED))
     }
 }
 
