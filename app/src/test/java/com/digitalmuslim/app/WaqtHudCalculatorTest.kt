@@ -54,7 +54,9 @@ class WaqtHudCalculatorTest {
     @Test
     fun resolveSizeMode_returnsCorrectAdaptiveTier() {
         assertEquals(WaqtHudSizeMode.LARGE, WaqtHudPrayerCalculator.resolveSizeMode(320, 210))
-        assertEquals(WaqtHudSizeMode.MEDIUM, WaqtHudPrayerCalculator.resolveSizeMode(240, 140))
+        assertEquals(WaqtHudSizeMode.LARGE, WaqtHudPrayerCalculator.resolveSizeMode(280, 160))
+        assertEquals(WaqtHudSizeMode.MEDIUM, WaqtHudPrayerCalculator.resolveSizeMode(240, 120))
+        assertEquals(WaqtHudSizeMode.MEDIUM, WaqtHudPrayerCalculator.resolveSizeMode(320, 100))
         assertEquals(WaqtHudSizeMode.COMPACT, WaqtHudPrayerCalculator.resolveSizeMode(160, 100))
     }
 

@@ -103,8 +103,8 @@
 
         <ImageView
             android:id="@+id/waqt_hud_ring"
-            android:layout_width="98dp"
-            android:layout_height="98dp"
+            android:layout_width="82dp"
+            android:layout_height="82dp"
             android:adjustViewBounds="true"
             android:contentDescription="Active prayer progress ring"
             android:scaleType="fitCenter"

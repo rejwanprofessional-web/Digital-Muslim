@@ -84,7 +84,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                     context.applicationContext,
                     appWidgetManager,
                     intArrayOf(appWidgetId),
-                    forceWeatherRefresh = false
+                    forceWeatherRefresh = false,
+                    allowNetwork = false
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling resize for widgetId=$appWidgetId", e)
@@ -148,7 +149,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             context: Context,
             manager: AppWidgetManager,
             appWidgetIds: IntArray,
-            forceWeatherRefresh: Boolean
+            forceWeatherRefresh: Boolean,
+            allowNetwork: Boolean = true
         ) {
             if (appWidgetIds.isEmpty()) return
 
@@ -183,8 +185,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 bangla = bangla
             )
 
-            val locationName = resolveLocationName(context, lat, lon, bangla, forceWeatherRefresh)
-            val weather = resolveWeather(context, lat, lon, forceWeatherRefresh)
+            val locationName = resolveLocationName(context, lat, lon, bangla, forceWeatherRefresh, allowNetwork)
+            val weather = resolveWeather(context, lat, lon, forceWeatherRefresh, allowNetwork)
 
             val gregLocale = if (bangla) Locale("bn", "IN") else Locale.ENGLISH
             val gregorianText = WaqtHudPrayerCalculator.localizeDigits(
@@ -209,7 +211,7 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             for (id in appWidgetIds) {
                 try {
                     val options = manager.getAppWidgetOptions(id)
-                    val (widthDp, heightDp) = extractBoundsDp(options)
+                    val (widthDp, heightDp) = extractBoundsDp(context, options)
                     val mode = WaqtHudPrayerCalculator.resolveSizeMode(widthDp, heightDp)
                     val ringDp = WaqtHudPrayerCalculator.ringDiameterDp(mode, widthDp, heightDp)
                     val ringPx = WaqtHudRenderer.dpToPx(context, ringDp)
@@ -232,7 +234,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed updating widget id=$id, applying safe fallback", e)
                     runCatching {
-                        val fallback = RemoteViews(context.packageName, R.layout.waqt_hud_widget_compact)
+                        val fallback = RemoteViews(context.packageName, R.layout.waqt_hud_widget_medium)
+                        fallback.setImageViewResource(R.id.waqt_hud_ring, R.drawable.waqt_hud_ring_placeholder)
                         fallback.setOnClickPendingIntent(R.id.waqt_hud_root, openAppIntent)
                         manager.updateAppWidget(id, fallback)
                     }
@@ -242,15 +245,17 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             scheduleNextTick(context, nowMs, state)
         }
 
-        private fun extractBoundsDp(options: Bundle?): Pair<Int, Int> {
+        private fun extractBoundsDp(context: Context, options: Bundle?): Pair<Int, Int> {
             if (options == null) return 320 to 200
             val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
             val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW)
             val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
             val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH)
-            // Use the portrait-practical effective bounds so resizing feels crisp immediately
-            val width = maxOf(140, if (minW > 0) minW else maxW)
-            val height = maxOf(80, if (minH > 0) minH else maxH)
+            val isLandscape = context.resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            // In Android AppWidgetManager: portrait uses (MIN_WIDTH, MAX_HEIGHT); landscape uses (MAX_WIDTH, MIN_HEIGHT).
+            val width = maxOf(140, if (isLandscape) maxW else minW)
+            val height = maxOf(80, if (isLandscape) minH else maxH)
             return width to height
         }
 
@@ -465,15 +470,19 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             lat: Double,
             lon: Double,
             bangla: Boolean,
-            forceRefresh: Boolean
+            forceRefresh: Boolean,
+            allowNetwork: Boolean = true
         ): String {
             val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
             val key = String.format(Locale.US, "%.2f,%.2f|%s", lat, lon, if (bangla) "bn" else "en")
             val cachedKey = prefs.getString("loc_key", "") ?: ""
             val cachedName = prefs.getString("loc_name", "") ?: ""
 
-            if (!forceRefresh && cachedKey == key && cachedName.isNotBlank()) {
+            if ((!allowNetwork && cachedKey == key) || (!forceRefresh && cachedKey == key && cachedName.isNotBlank())) {
                 return cachedName
+            }
+            if (!allowNetwork) {
+                return if (cachedKey == key) cachedName else ""
             }
 
             val resolved = runCatching {
@@ -501,7 +510,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             context: Context,
             lat: Double,
             lon: Double,
-            forceRefresh: Boolean
+            forceRefresh: Boolean,
+            allowNetwork: Boolean = true
         ): CachedWeather {
             val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
             val coordKey = String.format(Locale.US, "%.2f,%.2f", lat, lon)
@@ -509,6 +519,17 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             val cachedAt = prefs.getLong("weather_at", 0L)
             val hasCachedForCoords = (cachedKey == coordKey) && prefs.contains("weather_temp")
             val now = System.currentTimeMillis()
+
+            if (!allowNetwork) {
+                return if (hasCachedForCoords) {
+                    CachedWeather(
+                        tempC = prefs.getFloat("weather_temp", Float.NaN).takeIf { it.isFinite() }?.toDouble(),
+                        humidityPct = prefs.getInt("weather_humidity", -1).takeIf { it >= 0 }
+                    )
+                } else {
+                    CachedWeather(null, null)
+                }
+            }
 
             if (!forceRefresh && hasCachedForCoords && (now - cachedAt) in 0L..WEATHER_TTL_MS) {
                 return CachedWeather(

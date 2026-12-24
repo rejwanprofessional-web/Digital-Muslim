@@ -181,8 +181,8 @@
         <!-- SECTION B: Large Circular Prayer Ring -->
         <ImageView
             android:id="@+id/waqt_hud_ring"
-            android:layout_width="142dp"
-            android:layout_height="142dp"
+            android:layout_width="118dp"
+            android:layout_height="118dp"
             android:adjustViewBounds="true"
             android:contentDescription="Active prayer progress ring"
             android:scaleType="fitCenter"

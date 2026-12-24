@@ -26,8 +26,8 @@ import kotlin.math.sin
  */
 internal object WaqtHudRenderer {
     private const val TAG = "WaqtHUD"
-    private const val MAX_RING_PX = 420
-    private const val MIN_RING_PX = 160
+    private const val MAX_RING_PX = 260
+    private const val MIN_RING_PX = 140
 
     private const val CYAN_MAIN = 0xFF26EEDF.toInt()
     private const val CYAN_MID = 0xFF14C2B8.toInt()

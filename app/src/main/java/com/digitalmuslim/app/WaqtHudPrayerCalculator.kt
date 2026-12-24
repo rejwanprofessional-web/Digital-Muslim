@@ -79,8 +79,8 @@ internal object WaqtHudPrayerCalculator {
      */
     fun resolveSizeMode(widthDp: Int, heightDp: Int): WaqtHudSizeMode {
         return when {
-            widthDp >= 280 && heightDp >= 185 -> WaqtHudSizeMode.LARGE
-            widthDp >= 210 && heightDp >= 120 -> WaqtHudSizeMode.MEDIUM
+            widthDp >= 260 && heightDp >= 150 -> WaqtHudSizeMode.LARGE
+            widthDp >= 210 && heightDp >= 85 -> WaqtHudSizeMode.MEDIUM
             else -> WaqtHudSizeMode.COMPACT
         }
     }
@@ -90,9 +90,9 @@ internal object WaqtHudPrayerCalculator {
      */
     fun ringDiameterDp(mode: WaqtHudSizeMode, widthDp: Int, heightDp: Int): Int {
         return when (mode) {
-            WaqtHudSizeMode.LARGE -> minOf(158, maxOf(128, heightDp - 96), maxOf(128, widthDp / 2 - 16))
-            WaqtHudSizeMode.MEDIUM -> minOf(114, maxOf(92, heightDp - 58), maxOf(92, widthDp / 2 - 20))
-            WaqtHudSizeMode.COMPACT -> minOf(94, maxOf(68, heightDp - 16), maxOf(68, widthDp / 2 - 12))
+            WaqtHudSizeMode.LARGE -> minOf(128, maxOf(104, heightDp - 76), maxOf(104, widthDp / 2 - 20))
+            WaqtHudSizeMode.MEDIUM -> minOf(92, maxOf(72, heightDp - 40), maxOf(72, widthDp / 2 - 24))
+            WaqtHudSizeMode.COMPACT -> minOf(80, maxOf(64, heightDp - 14), maxOf(64, widthDp / 2 - 12))
         }
     }
 
