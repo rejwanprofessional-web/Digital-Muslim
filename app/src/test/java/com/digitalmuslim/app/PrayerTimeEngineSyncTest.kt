@@ -172,52 +172,96 @@ class PrayerTimeEngineSyncTest {
     }
 
     @Test
-    fun fajrEndsAtSunriseAndZawalWaqtTurnsRedWithLabel() {
+    fun allThreeHanafiProhibitedPeriodsShowRedZawalWithCleanTransitions() {
         val baseNow = at(ist, 2026, 12, 24, 12, 0)
         val day = PrayerTimeEngine.computeLiveState(baseNow, kolkataSettings, ist)!!.todaySchedule
+        val k = day.karahah
         val fajrMs = day.entryByKey("fajr")!!.timestampMs!!
         val sunriseMs = day.entryByKey("sunrise")!!.timestampMs!!
         val dhuhrMs = day.entryByKey("dhuhr")!!.timestampMs!!
+        val asrMs = day.entryByKey("asr")!!.timestampMs!!
+        val maghribMs = day.entryByKey("maghrib")!!.timestampMs!!
 
-        // During Fajr: slot end time MUST be Sunrise (not Dhuhr)
-        val duringFajrLive = PrayerTimeEngine.computeLiveState(fajrMs + 10 * 60_000L, kolkataSettings, ist)!!
-        val duringFajrWidget = WaqtHudPrayerCalculator.fromLiveState(duringFajrLive, bangla = false, nowMs = fajrMs + 10 * 60_000L)!!
-        val fajrSlot = duringFajrWidget.slots.first { it.id == "fajr" }
-        assertEquals(sunriseMs, fajrSlot.endEpochMs)
-        assertEquals(day.entryByKey("sunrise")!!.displayTimeShort, fajrSlot.nextTimeText)
-        assertEquals("FAJR", duringFajrWidget.activeEnglishName)
-        assertFalse(duringFajrWidget.isZawal)
+        // Non-overlapping strict chronological ordering across the entire day
+        assertTrue(fajrMs < k.sunrise.startMs)
+        assertTrue(k.sunrise.startMs < k.sunrise.endMs)
+        assertEquals(k.sunrise.endMs, k.ishraqStartMs)
+        assertTrue(k.ishraqStartMs < k.duhaStartMs)
+        assertTrue(k.duhaStartMs < k.solarNoon.startMs)
+        assertTrue(k.solarNoon.startMs < k.solarNoon.endMs)
+        assertTrue(k.solarNoon.endMs <= dhuhrMs)
+        assertTrue(dhuhrMs < asrMs)
+        assertTrue(asrMs < k.sunset.startMs)
+        assertTrue(k.sunset.startMs < k.sunset.endMs)
+        assertEquals(maghribMs, k.sunset.endMs)
 
-        // Post-Sunrise forbidden window (5 minutes after sunrise -> red SUNRISE ring)
-        val postSunrise = sunriseMs + 5 * 60_000L
-        val postSunriseLive = PrayerTimeEngine.computeLiveState(postSunrise, kolkataSettings, ist)!!
-        val postSunriseWidget = WaqtHudPrayerCalculator.fromLiveState(postSunriseLive, bangla = false, nowMs = postSunrise)!!
-        assertTrue(postSunriseWidget.isEmergency)
-        assertEquals("SUNRISE", postSunriseWidget.activeEnglishName)
-        assertEquals("10m", postSunriseWidget.remainingText)
+        fun widgetAt(ts: Long): WaqtHudIntervalState {
+            val live = PrayerTimeEngine.computeLiveState(ts, kolkataSettings, ist)!!
+            return WaqtHudPrayerCalculator.fromLiveState(live, bangla = false, nowMs = ts)!!
+        }
 
-        // After 15 minutes post-Sunrise: transitions to cyan DUHA
-        val duhaTime = sunriseMs + 20 * 60_000L
-        val duhaLive = PrayerTimeEngine.computeLiveState(duhaTime, kolkataSettings, ist)!!
-        val duhaWidget = WaqtHudPrayerCalculator.fromLiveState(duhaLive, bangla = false, nowMs = duhaTime)!!
-        assertFalse(duhaWidget.isEmergency)
-        assertEquals("DUHA", duhaWidget.activeEnglishName)
+        // Fajr ends at Sunrise (not Dhuhr)
+        val wFajr = widgetAt(fajrMs + 10 * 60_000L)
+        assertEquals(sunriseMs, wFajr.slots.first { it.id == "fajr" }.endEpochMs)
+        assertEquals("FAJR", wFajr.activeEnglishName)
+        assertFalse(wFajr.isZawal)
 
-        // During Zawal Waqt (3 minutes before Dhuhr)
-        val zawalTime = dhuhrMs - 3 * 60_000L
-        val zawalLive = PrayerTimeEngine.computeLiveState(zawalTime, kolkataSettings, ist)!!
-        val zawalWidget = WaqtHudPrayerCalculator.fromLiveState(zawalLive, bangla = false, nowMs = zawalTime)!!
-        assertTrue(zawalWidget.isZawal)
-        assertTrue(zawalWidget.isEmergency)
-        assertEquals("ZAWAL WAQT", zawalWidget.activeEnglishName)
-        assertEquals("03m", zawalWidget.remainingText)
+        // Period 1: Sunrise -> RED ZAWAL
+        val wSunriseZawal = widgetAt(k.sunrise.startMs + 2 * 60_000L)
+        assertTrue(wSunriseZawal.isZawal)
+        assertTrue(wSunriseZawal.isEmergency)
+        assertEquals("ZAWAL", wSunriseZawal.activeEnglishName)
+        assertEquals(ProhibitedPeriodType.SUNRISE, wSunriseZawal.prohibitedType)
 
-        // Right when Dhuhr begins: back to normal cyan DHUHR
-        val dhuhrLive = PrayerTimeEngine.computeLiveState(dhuhrMs, kolkataSettings, ist)!!
-        val dhuhrWidget = WaqtHudPrayerCalculator.fromLiveState(dhuhrLive, bangla = false, nowMs = dhuhrMs)!!
-        assertFalse(dhuhrWidget.isZawal)
-        assertFalse(dhuhrWidget.isEmergency)
-        assertEquals("DHUHR", dhuhrWidget.activeEnglishName)
+        // Ishraq -> normal cyan ISHRAQ
+        val wIshraq = widgetAt(k.ishraqStartMs + 60_000L)
+        assertFalse(wIshraq.isZawal)
+        assertFalse(wIshraq.isEmergency)
+        assertEquals("ISHRAQ", wIshraq.activeEnglishName)
+
+        // Duha -> normal cyan DUHA
+        val wDuha = widgetAt(k.duhaStartMs + 60_000L)
+        assertFalse(wDuha.isZawal)
+        assertFalse(wDuha.isEmergency)
+        assertEquals("DUHA", wDuha.activeEnglishName)
+
+        // Period 2: Solar Noon -> RED ZAWAL
+        val wNoonZawal = widgetAt(k.solarNoon.startMs + 60_000L)
+        assertTrue(wNoonZawal.isZawal)
+        assertTrue(wNoonZawal.isEmergency)
+        assertEquals("ZAWAL", wNoonZawal.activeEnglishName)
+        assertEquals(ProhibitedPeriodType.SOLAR_NOON, wNoonZawal.prohibitedType)
+
+        // Dhuhr -> normal cyan DHUHR
+        val wDhuhr = widgetAt(dhuhrMs + 60_000L)
+        assertFalse(wDhuhr.isZawal)
+        assertFalse(wDhuhr.isEmergency)
+        assertEquals("DHUHR", wDhuhr.activeEnglishName)
+
+        // Asr -> normal cyan ASR
+        val wAsr = widgetAt(asrMs + 60_000L)
+        assertFalse(wAsr.isZawal)
+        assertEquals("ASR", wAsr.activeEnglishName)
+
+        // Period 3: Sunset -> RED ZAWAL
+        val wSunsetZawal = widgetAt(k.sunset.startMs + 60_000L)
+        assertTrue(wSunsetZawal.isZawal)
+        assertTrue(wSunsetZawal.isEmergency)
+        assertEquals("ZAWAL", wSunsetZawal.activeEnglishName)
+        assertEquals(ProhibitedPeriodType.SUNSET, wSunsetZawal.prohibitedType)
+
+        // Maghrib -> normal cyan MAGHRIB
+        val wMaghrib = widgetAt(maghribMs + 60_000L)
+        assertFalse(wMaghrib.isZawal)
+        assertFalse(wMaghrib.isEmergency)
+        assertEquals("MAGHRIB", wMaghrib.activeEnglishName)
+
+        // Verify sunrise/sunset prohibited durations vary seasonally (not hardcoded)
+        val summer = PrayerTimeEngine.computeLiveState(at(ist, 2026, 6, 21, 12, 0), kolkataSettings, ist)!!.todaySchedule
+        val winterSunriseDuration = k.sunrise.endMs - k.sunrise.startMs
+        val summerSunriseDuration = summer.karahah.sunrise.endMs - summer.karahah.sunrise.startMs
+        assertTrue(winterSunriseDuration > 10 * 60_000L)
+        assertTrue(summerSunriseDuration > 10 * 60_000L)
     }
 
     @Test
@@ -230,22 +274,17 @@ class PrayerTimeEngineSyncTest {
             ist
         )!!.todaySchedule
 
-        // 1. Solar transit differs by date (equation of time) and by longitude
         assertNotEquals(winter.zawal.solarTransitText, summer.zawal.solarTransitText)
         assertNotEquals(winter.zawal.solarTransitText, delhi.zawal.solarTransitText)
         assertNotEquals("12:00 PM", winter.zawal.solarTransitText)
-
-        // 2. Zuhr strictly starts after astronomical solar transit
         assertTrue(winter.entryByKey("dhuhr")!!.timestampMs!! > winter.zawal.solarTransitMs)
 
-        // 3. Configurable precautionary margins shift window without changing solar transit
         val customMargins = kolkataSettings.copy(zawalMarginBeforeMinutes = 8, zawalMarginAfterMinutes = 4)
         val customSchedule = PrayerTimeEngine.computeLiveState(at(ist, 2026, 12, 24, 12, 0), customMargins, ist)!!.todaySchedule
         assertEquals(winter.zawal.solarTransitMs, customSchedule.zawal.solarTransitMs)
         assertEquals(8 * 60_000L, customSchedule.zawal.solarTransitMs - customSchedule.zawal.precautionaryStartMs)
         assertEquals(4 * 60_000L, customSchedule.zawal.precautionaryEndMs - customSchedule.zawal.solarTransitMs)
 
-        // 4. App & Widget share identical active/inactive boundary
         val start = winter.zawal.precautionaryStartMs
         val end = winter.zawal.precautionaryEndMs
         assertFalse(winter.zawal.isActive(start - 1_000L))

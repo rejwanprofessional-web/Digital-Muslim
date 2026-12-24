@@ -799,29 +799,39 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
             }
         }
         val zawal = liveState?.todaySchedule?.zawal
-        if (zawal != null) {
+        val karahah = liveState?.todaySchedule?.karahah
+        if (zawal != null && karahah != null) {
             val nowMs = System.currentTimeMillis()
-            val isZawalActive = zawal.isActive(nowMs)
+            val activePeriod = karahah.activePeriod(nowMs)
+            val isAnyActive = activePeriod != null
             val warningRed = Color(0xFFD64545)
             val statusText = when {
-                isZawalActive -> tx(
-                    "ACTIVE · Ends in ${WaqtHudPrayerCalculator.formatRemaining(zawal.remainingUntilEndMs(nowMs))}",
-                    "চলছে · শেষ হতে বাকি ${WaqtHudPrayerCalculator.formatRemaining(zawal.remainingUntilEndMs(nowMs))}"
+                activePeriod != null -> tx(
+                    "ACTIVE · Ends in ${WaqtHudPrayerCalculator.formatRemaining(activePeriod.remainingUntilEndMs(nowMs))}",
+                    "চলছে · শেষ হতে বাকি ${WaqtHudPrayerCalculator.formatRemaining(activePeriod.remainingUntilEndMs(nowMs))}"
                 )
-                nowMs < zawal.precautionaryStartMs -> tx(
-                    "In ${WaqtHudPrayerCalculator.formatRemaining(zawal.remainingUntilStartMs(nowMs))}",
-                    "শুরু হতে বাকি ${WaqtHudPrayerCalculator.formatRemaining(zawal.remainingUntilStartMs(nowMs))}"
+                nowMs < karahah.sunrise.startMs -> tx(
+                    "Sunrise Zawal in ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunrise.remainingUntilStartMs(nowMs))}",
+                    "সূর্যোদয় জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunrise.remainingUntilStartMs(nowMs))}"
                 )
-                else -> tx("Passed today", "আজকের সময় শেষ")
+                nowMs < karahah.solarNoon.startMs -> tx(
+                    "Noon Zawal in ${WaqtHudPrayerCalculator.formatRemaining(karahah.solarNoon.remainingUntilStartMs(nowMs))}",
+                    "মধ্যাহ্ন জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.solarNoon.remainingUntilStartMs(nowMs))}"
+                )
+                nowMs < karahah.sunset.startMs -> tx(
+                    "Sunset Zawal in ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunset.remainingUntilStartMs(nowMs))}",
+                    "সূর্যাস্ত জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunset.remainingUntilStartMs(nowMs))}"
+                )
+                else -> tx("All passed today", "আজকের সব নিষিদ্ধ সময় শেষ")
             }
             DmCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(warningRed.copy(alpha = if (isZawalActive) 0.14f else 0.06f))
+                        .background(warningRed.copy(alpha = if (isAnyActive) 0.14f else 0.06f))
                         .border(
                             width = 1.dp,
-                            color = warningRed.copy(alpha = if (isZawalActive) 0.55f else 0.25f),
+                            color = warningRed.copy(alpha = if (isAnyActive) 0.55f else 0.25f),
                             shape = RoundedCornerShape(16.dp)
                         )
                         .padding(14.dp),
@@ -841,31 +851,39 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                         Text(
                             statusText,
                             fontSize = 11.sp,
-                            fontWeight = if (isZawalActive) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (isAnyActive) FontWeight.Bold else FontWeight.Medium,
                             color = warningRed
                         )
                     }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(tx("Start (precaution)", "শুরু (সতর্কতা)"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(zawal.precautionaryStartText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(tx("Solar transit", "সৌর মধ্যাহ্ন"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(zawal.solarTransitText, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = warningRed)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(tx("End (precaution)", "শেষ (সতর্কতা)"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(zawal.precautionaryEndText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    karahah.allPeriods().forEach { period ->
+                        val active = period.isActive(nowMs)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) warningRed.copy(alpha = 0.16f) else Color.Transparent)
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                if (bn) period.labelBn else period.labelEn,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) warningRed else DmColors.onSurface
+                            )
+                            Text(
+                                "${period.startText} – ${period.endText}",
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (active) warningRed else DmColors.primary
+                            )
                         }
                     }
                     Text(
                         tx(
-                            "Hanafi note: Solar transit is the astronomical meridian passage. Start/end show your configurable precautionary window (-${zawal.marginBeforeMinutes}m / +${zawal.marginAfterMinutes}m), not a fixed Shariah duration.",
-                            "হানাফি নির্দেশনা: সৌর মধ্যাহ্ন হলো সূর্যের প্রকৃত মেরিডিয়ান অতিক্রমের সময়। শুরু ও শেষ আপনার নির্ধারিত সতর্কতামূলক সময় (-${zawal.marginBeforeMinutes} মি / +${zawal.marginAfterMinutes} মি), কোনো স্থায়ী শরয়ী সময়সীমা নয়।"
+                            "Solar transit: ${zawal.solarTransitText} • Sunrise/Sunset use astronomical Hanafi spear-height (+4.5°). Solar noon uses your precautionary window (-${zawal.marginBeforeMinutes}m / +${zawal.marginAfterMinutes}m). Current day's Asr fard remains permissible during sunset.",
+                            "সৌর মধ্যাহ্ন: ${zawal.solarTransitText} • সূর্যোদয় ও সূর্যাস্ত হানাফি +৪.৫° সৌর উচ্চতায় গণনা করা হয়। মধ্যাহ্ন জাওয়াল আপনার নির্ধারিত সতর্কতামূলক সময় (-${zawal.marginBeforeMinutes} মি / +${zawal.marginAfterMinutes} মি)।"
                         ),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

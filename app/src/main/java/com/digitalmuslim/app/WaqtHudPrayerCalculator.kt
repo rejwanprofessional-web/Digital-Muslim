@@ -28,17 +28,18 @@ internal data class WaqtHudPrayerSlot(
 )
 
 /**
- * Full computed state for the active prayer/forbidden interval and 5-prayer timetable.
+ * Full computed state for the active prayer/prohibited interval and 5-prayer timetable.
  */
 internal data class WaqtHudIntervalState(
     val activeId: String,
-    val activeEnglishName: String,      // Always uppercase English for ring: e.g. "FAJR", "DUHA", "ZAWAL WAQT", "DHUHR"
+    val activeEnglishName: String,      // Always uppercase English for ring: FAJR, ZAWAL, ISHRAQ, DUHA, DHUHR, ASR, MAGHRIB, ISHA
     val activeDisplayName: String,      // Localized name
     val progress: Float,                // 0f..1f elapsed progress within active interval
     val remainingMs: Long,              // Exact ms until next boundary
     val remainingText: String,          // e.g. "02h 35m", "45m", "08m" (never percentage)
-    val isEmergency: Boolean,           // True during Zawal Waqt OR final 5 minutes before boundary
-    val isZawal: Boolean = false,       // True specifically during forbidden Zawal Waqt before Dhuhr
+    val isEmergency: Boolean,           // True during any of the 3 prohibited periods OR final 5 minutes
+    val isZawal: Boolean = false,       // True during any of the 3 Hanafi prohibited periods (Awqat al-Karahah)
+    val prohibitedType: ProhibitedPeriodType? = null,
     val intervalStartMs: Long,
     val intervalEndMs: Long,
     val slots: List<WaqtHudPrayerSlot>  // Always 5 items: Fajr, Dhuhr, Asr, Maghrib, Isha
@@ -46,19 +47,13 @@ internal data class WaqtHudIntervalState(
 
 /**
  * Presentation adapter converting [PrayerTimeEngine]'s authoritative [LivePrayerState]
- * into Waqt HUD widget slots and adaptive sizing parameters.
+ * and [AwqatAlKarahah] into Waqt HUD widget slots and adaptive sizing parameters.
  *
- * Enforces accurate fiqh boundaries:
- *  - Fajr slot ends at Sunrise (not Dhuhr).
- *  - Duha (Ishraq/Chasht) runs from Sunrise until Zawal Waqt.
- *  - Zawal Waqt (forbidden zenith window: 5 min before solar noon until Dhuhr start)
- *    forces the ring RED and displays "ZAWAL WAQT".
- *  - Dhuhr/Asr/Maghrib/Isha end at the next obligatory prayer.
+ * Performs NO independent prayer or prohibited-period calculation.
+ * Never hardcodes prohibited-period durations.
  */
 internal object WaqtHudPrayerCalculator {
     const val EMERGENCY_THRESHOLD_MS: Long = PrayerTimeEngine.EMERGENCY_THRESHOLD_MS
-    const val ZAWAL_PRE_NOON_MS: Long = 5L * 60L * 1000L
-    const val SUNRISE_PROHIBITED_MS: Long = 15L * 60L * 1000L
 
     /**
      * Classifies widget bounds (dp) into COMPACT, MEDIUM, or LARGE mode.
@@ -114,7 +109,12 @@ internal object WaqtHudPrayerCalculator {
 
     /**
      * Builds the widget state directly from the single centralized [PrayerTimeEngine],
-     * adding exact Sunrise end time for Fajr and forbidden Zawal Waqt detection.
+     * using astronomically computed [AwqatAlKarahah] for all three Hanafi prohibited periods:
+     *   1. Sunrise (Tuloo): sunrise (-0.833° asc) -> spear height (+4.5° asc)
+     *   2. Solar Noon (Actual Zawal): precautionary window around astronomical solar transit
+     *   3. Sunset (Ghurub): spear height (+4.5° desc) -> sunset (-0.833° desc / Maghrib)
+     *
+     * Outside all three periods, transitions cleanly between FAJR, ISHRAQ, DUHA, DHUHR, ASR, MAGHRIB, ISHA.
      */
     fun fromLiveState(
         state: LivePrayerState,
@@ -138,20 +138,19 @@ internal object WaqtHudPrayerCalculator {
         val tomorrowFajr = state.tomorrowFajrEntry
         val tomorrowFajrMs = tomorrowFajr?.timestampMs ?: (fajrMs + 86_400_000L)
 
-        // Read authoritative ZawalWindow directly from centralized PrayerTimeEngine (single source of truth).
-        val zawal = today.zawal
-        val zawalStartMs = zawal.precautionaryStartMs.coerceAtLeast(sunriseMs)
-        val zawalEndMs = zawal.precautionaryEndMs.coerceAtLeast(dhuhrMs)
-        val ishaqStartMs = (sunriseMs + SUNRISE_PROHIBITED_MS).coerceAtMost(zawalStartMs)
+        val karahah = today.karahah
+        val activeProhibited = karahah.activePeriod(nowMs)
 
-        val isInFajr = nowMs in fajrMs until sunriseMs
-        val isInSunriseForbidden = nowMs in sunriseMs until ishaqStartMs
-        val isInDuha = nowMs in ishaqStartMs until zawalStartMs
-        val isInZawal = zawal.isActive(nowMs) || (nowMs in zawalStartMs until zawalEndMs)
+        val isInFajr = nowMs in fajrMs until karahah.sunrise.startMs
+        val isInIshraq = activeProhibited == null && nowMs in karahah.ishraqStartMs until karahah.duhaStartMs
+        val isInDuha = activeProhibited == null && nowMs in karahah.duhaStartMs until karahah.solarNoon.startMs
+        val isInAsrBeforeSunsetZawal = activeProhibited == null && nowMs in asrMs until karahah.sunset.startMs
 
         val activeSlotId = when {
-            isInZawal -> "dhuhr"
-            isInSunriseForbidden || isInDuha -> ""
+            activeProhibited?.type == ProhibitedPeriodType.SOLAR_NOON -> "dhuhr"
+            activeProhibited?.type == ProhibitedPeriodType.SUNSET -> "asr"
+            activeProhibited?.type == ProhibitedPeriodType.SUNRISE -> ""
+            isInIshraq || isInDuha -> ""
             else -> state.currentKey
         }
 
@@ -171,7 +170,6 @@ internal object WaqtHudPrayerCalculator {
             isActive = (activeSlotId == entry.key)
         )
 
-        // Each waqt displays its TRUE start and TRUE end time (Fajr ends at Sunrise!)
         val fajrEndShort = sunrise?.displayTimeShort ?: dhuhr.displayTimeShort
         val slots = listOf(
             buildSlot(fajr, fajrMs, sunriseMs, fajrEndShort),
@@ -181,7 +179,6 @@ internal object WaqtHudPrayerCalculator {
             buildSlot(isha, ishaMs, tomorrowFajrMs, tomorrowFajr?.displayTimeShort ?: fajr.displayTimeShort)
         )
 
-        // Compute ring label, progress, countdown, and red-alert status
         val ringId: String
         val ringEnglishName: String
         val ringDisplayName: String
@@ -190,20 +187,12 @@ internal object WaqtHudPrayerCalculator {
         val forceRed: Boolean
 
         when {
-            isInZawal -> {
-                ringId = "zawal"
-                ringEnglishName = "ZAWAL WAQT"
-                ringDisplayName = if (bangla) "জাওয়াল ওয়াক্ত" else "Zawal Waqt"
-                ringStartMs = zawalStartMs
-                ringEndMs = zawalEndMs
-                forceRed = true
-            }
-            isInSunriseForbidden -> {
-                ringId = "sunrise_makruh"
-                ringEnglishName = "SUNRISE"
-                ringDisplayName = if (bangla) "সূর্যোদয়ের নিষিদ্ধ সময়" else "Sunrise (Forbidden)"
-                ringStartMs = sunriseMs
-                ringEndMs = ishaqStartMs
+            activeProhibited != null -> {
+                ringId = "zawal_${activeProhibited.type.name.lowercase(Locale.US)}"
+                ringEnglishName = "ZAWAL"
+                ringDisplayName = if (bangla) "জাওয়াল (${activeProhibited.labelBn})" else "Zawal (${activeProhibited.labelEn})"
+                ringStartMs = activeProhibited.startMs
+                ringEndMs = activeProhibited.endMs
                 forceRed = true
             }
             isInFajr -> {
@@ -211,15 +200,31 @@ internal object WaqtHudPrayerCalculator {
                 ringEnglishName = "FAJR"
                 ringDisplayName = if (bangla) fajr.labelBn else fajr.labelEn
                 ringStartMs = fajrMs
-                ringEndMs = sunriseMs
+                ringEndMs = karahah.sunrise.startMs
+                forceRed = false
+            }
+            isInIshraq -> {
+                ringId = "ishraq"
+                ringEnglishName = "ISHRAQ"
+                ringDisplayName = if (bangla) "ইশরাক" else "Ishraq"
+                ringStartMs = karahah.ishraqStartMs
+                ringEndMs = karahah.duhaStartMs
                 forceRed = false
             }
             isInDuha -> {
                 ringId = "duha"
                 ringEnglishName = "DUHA"
-                ringDisplayName = if (bangla) "চাশত / ইশরাক" else "Duha"
-                ringStartMs = ishaqStartMs
-                ringEndMs = zawalStartMs
+                ringDisplayName = if (bangla) "চাশত (দুহা)" else "Duha"
+                ringStartMs = karahah.duhaStartMs
+                ringEndMs = karahah.solarNoon.startMs
+                forceRed = false
+            }
+            isInAsrBeforeSunsetZawal -> {
+                ringId = "asr"
+                ringEnglishName = "ASR"
+                ringDisplayName = if (bangla) asr.labelBn else asr.labelEn
+                ringStartMs = asrMs
+                ringEndMs = karahah.sunset.startMs
                 forceRed = false
             }
             else -> {
@@ -247,7 +252,8 @@ internal object WaqtHudPrayerCalculator {
             remainingMs = remainingMs,
             remainingText = formatRemaining(remainingMs),
             isEmergency = isEmergency,
-            isZawal = isInZawal,
+            isZawal = (activeProhibited != null),
+            prohibitedType = activeProhibited?.type,
             intervalStartMs = ringStartMs,
             intervalEndMs = ringEndMs,
             slots = slots

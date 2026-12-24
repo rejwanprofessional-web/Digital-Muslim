@@ -167,8 +167,51 @@ internal data class PrayerScheduleEntry(
     val isObligatory: Boolean    // false for Sunrise
 )
 
+internal enum class ProhibitedPeriodType {
+    SUNRISE,
+    SOLAR_NOON,
+    SUNSET
+}
+
+internal data class ProhibitedPeriod(
+    val type: ProhibitedPeriodType,
+    val startMs: Long,
+    val startText: String,
+    val endMs: Long,
+    val endText: String,
+    val labelEn: String,
+    val labelBn: String
+) {
+    fun isActive(nowMs: Long): Boolean = nowMs in startMs until endMs
+
+    fun remainingUntilStartMs(nowMs: Long): Long = (startMs - nowMs).coerceAtLeast(0L)
+
+    fun remainingUntilEndMs(nowMs: Long): Long = (endMs - nowMs).coerceAtLeast(0L)
+}
+
 /**
- * Complete daily prayer schedule (5 obligatory prayers + Sunrise reference).
+ * All three Hanafi prohibited prayer periods (Awqat al-Karahah), calculated
+ * astronomically each day from the user's coordinates and timezone.
+ *
+ * - [sunrise]: Astronomical sunrise (-0.833° asc) until Hanafi spear-height altitude (+4.5° asc).
+ * - [solarNoon]: Precautionary window around astronomical solar transit (meridian passage).
+ * - [sunset]: Sun descending past Hanafi spear-height altitude (+4.5° desc) until sunset (-0.833° desc / Maghrib).
+ */
+internal data class AwqatAlKarahah(
+    val sunrise: ProhibitedPeriod,
+    val solarNoon: ProhibitedPeriod,
+    val sunset: ProhibitedPeriod,
+    val ishraqStartMs: Long,
+    val duhaStartMs: Long
+) {
+    fun allPeriods(): List<ProhibitedPeriod> = listOf(sunrise, solarNoon, sunset)
+
+    fun activePeriod(nowMs: Long): ProhibitedPeriod? =
+        allPeriods().firstOrNull { it.isActive(nowMs) }
+}
+
+/**
+ * Complete daily prayer schedule (5 obligatory prayers + Sunrise reference + all 3 Hanafi prohibited periods).
  */
 internal data class DailyPrayerSchedule(
     val dateKey: String,         // "YYYY-MM-DD"
@@ -176,7 +219,8 @@ internal data class DailyPrayerSchedule(
     val settingsSignature: String,
     val entries: List<PrayerScheduleEntry>,
     val settings: PrayerCalculationSettings,
-    val zawal: ZawalWindow
+    val zawal: ZawalWindow,
+    val karahah: AwqatAlKarahah
 ) {
     val obligatoryEntries: List<PrayerScheduleEntry>
         get() = entries.filter { it.isObligatory && it.timestampMs != null }
@@ -214,6 +258,7 @@ internal data class LivePrayerState(
  */
 internal object PrayerTimeEngine {
     const val EMERGENCY_THRESHOLD_MS: Long = 5L * 60L * 1000L
+    const val HANAFI_SPEAR_ALTITUDE_DEG: Double = 4.5
 
     private val EN_LABELS = mapOf(
         "fajr" to "Fajr",
@@ -438,13 +483,87 @@ internal object PrayerTimeEngine {
             marginAfterMinutes = marginAfter
         )
 
+        // Astronomical solar altitude timestamps for Hanafi spear-height (+4.5°):
+        //  - Sunrise prohibition: sunrise (-0.833° asc) -> spear height (+4.5° asc)
+        //  - Sunset prohibition:  spear height (+4.5° desc) -> sunset (-0.833° desc / Maghrib)
+        val sunriseEntryMs = entries.firstOrNull { it.key == "sunrise" }?.timestampMs
+            ?: (solarTransitMs - 6 * 3_600_000L)
+        val maghribEntryMs = entries.firstOrNull { it.key == "maghrib" }?.timestampMs
+            ?: (solarTransitMs + 6 * 3_600_000L)
+        val asrEntryMs = entries.firstOrNull { it.key == "asr" }?.timestampMs
+            ?: (solarTransitMs + 3 * 3_600_000L)
+
+        fun fractionalHoursToEpoch(hours: Double): Long {
+            val mins = ((hours * 60.0).roundToInt() % 1440 + 1440) % 1440
+            return Calendar.getInstance(timeZone).apply {
+                set(Calendar.YEAR, dayCal.get(Calendar.YEAR))
+                set(Calendar.MONTH, dayCal.get(Calendar.MONTH))
+                set(Calendar.DAY_OF_MONTH, dayCal.get(Calendar.DAY_OF_MONTH))
+                set(Calendar.HOUR_OF_DAY, mins / 60)
+                set(Calendar.MINUTE, mins % 60)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+
+        val spearHourOffset = calculateHourAngleForAltitude(
+            date = dayCal.time,
+            latitude = settings.latitude,
+            altitudeDeg = HANAFI_SPEAR_ALTITUDE_DEG,
+            timeZone = timeZone
+        )
+        val ishraqStartMs = if (spearHourOffset.isFinite()) {
+            fractionalHoursToEpoch(transitHours - spearHourOffset).coerceIn(sunriseEntryMs + 60_000L, zawalStartMs)
+        } else {
+            (sunriseEntryMs + (zawalStartMs - sunriseEntryMs) / 16L).coerceAtMost(zawalStartMs)
+        }
+        val sunsetZawalStartMs = if (spearHourOffset.isFinite()) {
+            fractionalHoursToEpoch(transitHours + spearHourOffset).coerceIn(asrEntryMs, maghribEntryMs - 60_000L)
+        } else {
+            (maghribEntryMs - (maghribEntryMs - asrEntryMs) / 8L).coerceAtLeast(asrEntryMs)
+        }
+        val duhaStartMs = ishraqStartMs + ((zawalStartMs - ishraqStartMs).coerceAtLeast(0L) / 3L)
+
+        val karahah = AwqatAlKarahah(
+            sunrise = ProhibitedPeriod(
+                type = ProhibitedPeriodType.SUNRISE,
+                startMs = sunriseEntryMs,
+                startText = zawalFmt.format(Date(sunriseEntryMs)),
+                endMs = ishraqStartMs,
+                endText = zawalFmt.format(Date(ishraqStartMs)),
+                labelEn = "Sunrise (Tuloo)",
+                labelBn = "সূর্যোদয় (তুলূ)"
+            ),
+            solarNoon = ProhibitedPeriod(
+                type = ProhibitedPeriodType.SOLAR_NOON,
+                startMs = zawalStartMs,
+                startText = zawalFmt.format(Date(zawalStartMs)),
+                endMs = zawalEndMs,
+                endText = zawalFmt.format(Date(zawalEndMs)),
+                labelEn = "Solar Noon (Zawal)",
+                labelBn = "মধ্যাহ্ন (জাওয়াল)"
+            ),
+            sunset = ProhibitedPeriod(
+                type = ProhibitedPeriodType.SUNSET,
+                startMs = sunsetZawalStartMs,
+                startText = zawalFmt.format(Date(sunsetZawalStartMs)),
+                endMs = maghribEntryMs,
+                endText = zawalFmt.format(Date(maghribEntryMs)),
+                labelEn = "Sunset (Ghurub)",
+                labelBn = "সূর্যাস্ত (গুরুব)"
+            ),
+            ishraqStartMs = ishraqStartMs,
+            duhaStartMs = duhaStartMs
+        )
+
         val schedule = DailyPrayerSchedule(
             dateKey = dateKey,
             timeZoneId = timeZone.id,
             settingsSignature = sig,
             entries = entries,
             settings = settings,
-            zawal = zawalWindow
+            zawal = zawalWindow,
+            karahah = karahah
         )
 
         synchronized(cacheLock) {
@@ -545,6 +664,36 @@ internal object PrayerTimeEngine {
             )
         val tz = (cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)) / 3_600_000.0
         return 12.0 + tz - longitude / 15.0 - eqTime / 60.0
+    }
+
+    /**
+     * Computes solar hour angle offset (in fractional hours from solar transit)
+     * when the sun reaches [altitudeDeg] for the given [date], [latitude], and [timeZone].
+     */
+    fun calculateHourAngleForAltitude(
+        date: Date,
+        latitude: Double,
+        altitudeDeg: Double,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Double {
+        val cal = Calendar.getInstance(timeZone).apply { time = date }
+        val day = cal.get(Calendar.DAY_OF_YEAR)
+        val gamma = 2.0 * PI / 365.0 * (day - 1)
+        val decl =
+            0.006918 -
+                0.399912 * cos(gamma) +
+                0.070257 * sin(gamma) -
+                0.006758 * cos(2 * gamma) +
+                0.000907 * sin(2 * gamma) -
+                0.002697 * cos(3 * gamma) +
+                0.00148 * sin(3 * gamma)
+        val lat = Math.toRadians(latitude.coerceIn(-89.9, 89.9))
+        val a = Math.toRadians(altitudeDeg)
+        val denominator = cos(lat) * cos(decl)
+        if (abs(denominator) < 1e-9) return Double.NaN
+        val c = (sin(a) - sin(lat) * sin(decl)) / denominator
+        if (c !in -1.0..1.0) return Double.NaN
+        return Math.toDegrees(acos(c)) / 15.0
     }
 
     /**
