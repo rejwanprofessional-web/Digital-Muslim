@@ -208,8 +208,12 @@ internal object WaqtHudRenderer {
             color = mainColor
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            letterSpacing = 0.08f
-            textSize = size * if (prayerText.length >= 7) 0.085f else 0.098f
+            letterSpacing = if (prayerText.length >= 9) 0.05f else 0.08f
+            textSize = size * when {
+                prayerText.length >= 9 -> 0.068f
+                prayerText.length >= 7 -> 0.085f
+                else -> 0.098f
+            }
         }
 
         val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

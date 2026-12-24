@@ -174,7 +174,7 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 PrayerTimeEngine.invalidateCache()
             }
             val liveState = PrayerTimeEngine.computeLiveState(nowMs, settings)
-            val state = liveState?.let { WaqtHudPrayerCalculator.fromLiveState(it, bangla) }
+            val state = liveState?.let { WaqtHudPrayerCalculator.fromLiveState(it, bangla, nowMs) }
 
             val locationName = resolveLocationName(context, lat, lon, bangla, forceWeatherRefresh, allowNetwork)
             val weather = resolveWeather(context, lat, lon, forceWeatherRefresh, allowNetwork)

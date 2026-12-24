@@ -170,4 +170,38 @@ class PrayerTimeEngineSyncTest {
         assertNotEquals(sIst.timeZoneId, sUtc.timeZoneId)
         assertNotEquals(sIst.entryByKey("dhuhr")!!.displayTime12h, sUtc.entryByKey("dhuhr")!!.displayTime12h)
     }
+
+    @Test
+    fun fajrEndsAtSunriseAndZawalWaqtTurnsRedWithLabel() {
+        val baseNow = at(ist, 2026, 12, 24, 12, 0)
+        val day = PrayerTimeEngine.computeLiveState(baseNow, kolkataSettings, ist)!!.todaySchedule
+        val fajrMs = day.entryByKey("fajr")!!.timestampMs!!
+        val sunriseMs = day.entryByKey("sunrise")!!.timestampMs!!
+        val dhuhrMs = day.entryByKey("dhuhr")!!.timestampMs!!
+
+        // During Fajr: slot end time MUST be Sunrise (not Dhuhr)
+        val duringFajrLive = PrayerTimeEngine.computeLiveState(fajrMs + 10 * 60_000L, kolkataSettings, ist)!!
+        val duringFajrWidget = WaqtHudPrayerCalculator.fromLiveState(duringFajrLive, bangla = false, nowMs = fajrMs + 10 * 60_000L)!!
+        val fajrSlot = duringFajrWidget.slots.first { it.id == "fajr" }
+        assertEquals(sunriseMs, fajrSlot.endEpochMs)
+        assertEquals(day.entryByKey("sunrise")!!.displayTimeShort, fajrSlot.nextTimeText)
+        assertEquals("FAJR", duringFajrWidget.activeEnglishName)
+        assertFalse(duringFajrWidget.isZawal)
+
+        // During Zawal Waqt (3 minutes before Dhuhr)
+        val zawalTime = dhuhrMs - 3 * 60_000L
+        val zawalLive = PrayerTimeEngine.computeLiveState(zawalTime, kolkataSettings, ist)!!
+        val zawalWidget = WaqtHudPrayerCalculator.fromLiveState(zawalLive, bangla = false, nowMs = zawalTime)!!
+        assertTrue(zawalWidget.isZawal)
+        assertTrue(zawalWidget.isEmergency)
+        assertEquals("ZAWAL WAQT", zawalWidget.activeEnglishName)
+        assertEquals("03m", zawalWidget.remainingText)
+
+        // Right when Dhuhr begins: back to normal cyan DHUHR
+        val dhuhrLive = PrayerTimeEngine.computeLiveState(dhuhrMs, kolkataSettings, ist)!!
+        val dhuhrWidget = WaqtHudPrayerCalculator.fromLiveState(dhuhrLive, bangla = false, nowMs = dhuhrMs)!!
+        assertFalse(dhuhrWidget.isZawal)
+        assertFalse(dhuhrWidget.isEmergency)
+        assertEquals("DHUHR", dhuhrWidget.activeEnglishName)
+    }
 }
