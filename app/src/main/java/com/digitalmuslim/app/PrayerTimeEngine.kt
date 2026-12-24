@@ -1,0 +1,560 @@
+package com.digitalmuslim.app
+
+import android.content.Context
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tan
+
+/**
+ * Supported prayer calculation conventions.
+ *
+ * Defaults to [KARACHI] (18° Fajr / 18° Isha), the standard convention used
+ * across West Bengal, India, Bangladesh, and South Asia.
+ */
+internal enum class PrayerCalculationMethod(
+    val id: String,
+    val fajrAngle: Double,
+    val ishaAngle: Double,
+    val labelEn: String,
+    val labelBn: String
+) {
+    KARACHI(
+        id = "KARACHI",
+        fajrAngle = 18.0,
+        ishaAngle = 18.0,
+        labelEn = "India / Karachi (18° / 18°)",
+        labelBn = "ভারত / করাচি (১৮° / ১৮°)"
+    ),
+    MWL(
+        id = "MWL",
+        fajrAngle = 18.0,
+        ishaAngle = 17.0,
+        labelEn = "Muslim World League (18° / 17°)",
+        labelBn = "মুসলিম ওয়ার্ল্ড লীগ (১৮° / ১৭°)"
+    ),
+    EGYPT(
+        id = "EGYPT",
+        fajrAngle = 19.5,
+        ishaAngle = 17.5,
+        labelEn = "Egyptian (19.5° / 17.5°)",
+        labelBn = "মিশরীয় (১৯.৫° / ১৭.৫°)"
+    ),
+    ISNA(
+        id = "ISNA",
+        fajrAngle = 15.0,
+        ishaAngle = 15.0,
+        labelEn = "ISNA (15° / 15°)",
+        labelBn = "ISNA (১৫° / ১৫°)"
+    ),
+    CUSTOM(
+        id = "CUSTOM",
+        fajrAngle = 18.0,
+        ishaAngle = 18.0,
+        labelEn = "Custom Angles",
+        labelBn = "কাস্টম কোণ"
+    );
+
+    companion object {
+        fun fromId(id: String?): PrayerCalculationMethod =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: KARACHI
+    }
+}
+
+/**
+ * Centralized prayer calculation settings shared by the main app, timetable,
+ * dashboard, notifications, and home screen widget.
+ */
+internal data class PrayerCalculationSettings(
+    val latitude: Double = DEFAULT_LATITUDE,
+    val longitude: Double = DEFAULT_LONGITUDE,
+    val methodId: String = PrayerCalculationMethod.KARACHI.id,
+    val fajrAngle: Double = 18.0,
+    val ishaAngle: Double = 18.0,
+    val hanafi: Boolean = true,
+    val highLatitudeRule: String = "ANGLE_BASED",
+    val dhuhrSafetyMinutes: Int = 2,
+    val offsetsMinutes: Map<String, Int> = emptyMap()
+) {
+    val method: PrayerCalculationMethod
+        get() = PrayerCalculationMethod.fromId(methodId)
+
+    val asrFactor: Double
+        get() = if (hanafi) 2.0 else 1.0
+
+    val resolvedFajrAngle: Double
+        get() = if (method == PrayerCalculationMethod.CUSTOM) fajrAngle.coerceIn(10.0, 25.0) else method.fajrAngle
+
+    val resolvedIshaAngle: Double
+        get() = if (method == PrayerCalculationMethod.CUSTOM) ishaAngle.coerceIn(10.0, 25.0) else method.ishaAngle
+
+    fun offsetFor(prayerKey: String): Int =
+        if (prayerKey == "sunrise") 0 else (offsetsMinutes[prayerKey] ?: 0).coerceIn(-60, 60)
+
+    fun signature(): String {
+        val offsetsSig = OBLIGATORY_KEYS.joinToString(",") { "${offsetFor(it)}" }
+        return String.format(
+            Locale.US,
+            "%.4f,%.4f|%s|%.2f,%.2f|%b|%s|%d|%s",
+            latitude, longitude, method.id, resolvedFajrAngle, resolvedIshaAngle,
+            hanafi, highLatitudeRule, dhuhrSafetyMinutes.coerceIn(0, 15), offsetsSig
+        )
+    }
+
+    companion object {
+        const val PREFS_NAME = "prayer_location"
+        const val DEFAULT_LATITUDE = 22.19
+        const val DEFAULT_LONGITUDE = 88.42
+        val OBLIGATORY_KEYS = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+    }
+}
+
+/**
+ * A single calculated prayer/reference entry with exact epoch timestamp and formatted displays.
+ */
+internal data class PrayerScheduleEntry(
+    val key: String,             // "fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"
+    val rawName: String,         // "Fajr", "Sunrise", "Dhuhr", "Asr (Hanafi)" / "Asr (Standard)", "Maghrib", "Isha"
+    val labelEn: String,         // "Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"
+    val labelBn: String,         // Bengali label
+    val displayTime12h: String,  // e.g. "04:52 AM"
+    val displayTimeShort: String,// e.g. "04:52"
+    val timestampMs: Long?,      // Exact epoch millis in target TimeZone
+    val isObligatory: Boolean    // false for Sunrise
+)
+
+/**
+ * Complete daily prayer schedule (5 obligatory prayers + Sunrise reference).
+ */
+internal data class DailyPrayerSchedule(
+    val dateKey: String,         // "YYYY-MM-DD"
+    val timeZoneId: String,
+    val settingsSignature: String,
+    val entries: List<PrayerScheduleEntry>,
+    val settings: PrayerCalculationSettings
+) {
+    val obligatoryEntries: List<PrayerScheduleEntry>
+        get() = entries.filter { it.isObligatory && it.timestampMs != null }
+
+    fun entryByKey(key: String): PrayerScheduleEntry? = entries.firstOrNull { it.key == key }
+}
+
+/**
+ * Authoritative live prayer state combining yesterday/today/tomorrow schedules
+ * so overnight Isha -> next-day Fajr transitions are always exact.
+ */
+internal data class LivePrayerState(
+    val todaySchedule: DailyPrayerSchedule,
+    val yesterdayIshaMs: Long?,
+    val tomorrowFajrEntry: PrayerScheduleEntry?,
+    val currentKey: String,
+    val nextEntry: PrayerScheduleEntry,
+    val intervalStartMs: Long,
+    val intervalEndMs: Long,
+    val progress: Float,
+    val remainingMs: Long,
+    val isEmergency: Boolean
+)
+
+/**
+ * SINGLE SOURCE OF TRUTH for all Digital Muslim prayer time calculations.
+ *
+ * Used identically by:
+ *  - PrayerTimesScreen
+ *  - DashboardScreen / WorshipDashboardScreen / ToolsHubScreen (via PrayerScheduleHelper)
+ *  - PrayerNotificationScheduler
+ *  - Waqt HUD Home Screen Widget
+ *
+ * Completely offline, deterministic, timezone-aware, and DST-safe.
+ */
+internal object PrayerTimeEngine {
+    const val EMERGENCY_THRESHOLD_MS: Long = 5L * 60L * 1000L
+
+    private val EN_LABELS = mapOf(
+        "fajr" to "Fajr",
+        "sunrise" to "Sunrise",
+        "dhuhr" to "Dhuhr",
+        "asr" to "Asr",
+        "maghrib" to "Maghrib",
+        "isha" to "Isha"
+    )
+
+    private val BN_LABELS = mapOf(
+        "fajr" to "ফজর",
+        "sunrise" to "সূর্যোদয়",
+        "dhuhr" to "যোহর",
+        "asr" to "আসর",
+        "maghrib" to "মাগরিব",
+        "isha" to "ইশা"
+    )
+
+    // Small thread-safe in-memory cache keyed by "YYYY-MM-DD|tzId|settingsSignature"
+    private val cacheLock = Any()
+    private val dayCache = LinkedHashMap<String, DailyPrayerSchedule>(12, 0.75f, true)
+    private const val MAX_CACHE_ENTRIES = 16
+
+    /**
+     * Clears the cached daily schedules (call on settings, location, date, or timezone change).
+     */
+    fun invalidateCache() {
+        synchronized(cacheLock) {
+            dayCache.clear()
+        }
+    }
+
+    /**
+     * Reads shared prayer calculation settings from SharedPreferences("prayer_location").
+     */
+    fun loadSettings(context: Context): PrayerCalculationSettings {
+        val prefs = context.getSharedPreferences(PrayerCalculationSettings.PREFS_NAME, Context.MODE_PRIVATE)
+        val lat = prefs.getString("lat", PrayerCalculationSettings.DEFAULT_LATITUDE.toString())
+            ?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: PrayerCalculationSettings.DEFAULT_LATITUDE
+        val lon = prefs.getString("lon", PrayerCalculationSettings.DEFAULT_LONGITUDE.toString())
+            ?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: PrayerCalculationSettings.DEFAULT_LONGITUDE
+        val method = PrayerCalculationMethod.fromId(prefs.getString("method", PrayerCalculationMethod.KARACHI.id))
+        val customFajr = prefs.getFloat("custom_fajr_angle", method.fajrAngle.toFloat()).toDouble().coerceIn(10.0, 25.0)
+        val customIsha = prefs.getFloat("custom_isha_angle", method.ishaAngle.toFloat()).toDouble().coerceIn(10.0, 25.0)
+        val hanafi = prefs.getBoolean("hanafi", true)
+        val highLatRule = prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED"
+        val dhuhrSafety = prefs.getInt("dhuhr_safety_minutes", 2).coerceIn(0, 15)
+        val offsets = PrayerCalculationSettings.OBLIGATORY_KEYS.associateWith { key ->
+            prefs.getInt("offset_$key", 0).coerceIn(-60, 60)
+        }
+        return PrayerCalculationSettings(
+            latitude = lat,
+            longitude = lon,
+            methodId = method.id,
+            fajrAngle = if (method == PrayerCalculationMethod.CUSTOM) customFajr else method.fajrAngle,
+            ishaAngle = if (method == PrayerCalculationMethod.CUSTOM) customIsha else method.ishaAngle,
+            hanafi = hanafi,
+            highLatitudeRule = highLatRule,
+            dhuhrSafetyMinutes = dhuhrSafety,
+            offsetsMinutes = offsets
+        )
+    }
+
+    /**
+     * Validates and persists settings centrally, invalidates caches, updates
+     * DmLocationManager, reschedules prayer notifications, and refreshes Waqt HUD.
+     */
+    fun saveSettings(context: Context, settings: PrayerCalculationSettings) {
+        val safeLat = settings.latitude.coerceIn(-90.0, 90.0)
+        val safeLon = settings.longitude.coerceIn(-180.0, 180.0)
+        val safeMethod = PrayerCalculationMethod.fromId(settings.methodId)
+        val safeFajr = settings.fajrAngle.coerceIn(10.0, 25.0)
+        val safeIsha = settings.ishaAngle.coerceIn(10.0, 25.0)
+        val safeSafety = settings.dhuhrSafetyMinutes.coerceIn(0, 15)
+
+        val editor = context.getSharedPreferences(PrayerCalculationSettings.PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString("lat", safeLat.toString())
+            .putString("lon", safeLon.toString())
+            .putString("method", safeMethod.id)
+            .putFloat("custom_fajr_angle", safeFajr.toFloat())
+            .putFloat("custom_isha_angle", safeIsha.toFloat())
+            .putBoolean("hanafi", settings.hanafi)
+            .putString("high_latitude_rule", settings.highLatitudeRule)
+            .putInt("dhuhr_safety_minutes", safeSafety)
+        PrayerCalculationSettings.OBLIGATORY_KEYS.forEach { key ->
+            editor.putInt("offset_$key", settings.offsetFor(key))
+        }
+        editor.apply()
+
+        invalidateCache()
+        DmLocationManager.update(context, safeLat, safeLon)
+        PrayerNotificationScheduler.scheduleNext(context)
+        WaqtHudWidgetProvider.requestRefresh(context)
+    }
+
+    /**
+     * Convenience entry point using persisted app settings and device timezone.
+     */
+    fun getLiveState(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): LivePrayerState? {
+        val settings = loadSettings(context)
+        return computeLiveState(nowMs, settings, timeZone)
+    }
+
+    /**
+     * Returns the single authoritative [DailyPrayerSchedule] for [dayCal], cached by date + tz + settings.
+     */
+    fun computeDaySchedule(
+        dayCal: Calendar,
+        settings: PrayerCalculationSettings,
+        timeZone: TimeZone = dayCal.timeZone ?: TimeZone.getDefault()
+    ): DailyPrayerSchedule {
+        val dateKey = String.format(
+            Locale.US, "%04d-%02d-%02d",
+            dayCal.get(Calendar.YEAR),
+            dayCal.get(Calendar.MONTH) + 1,
+            dayCal.get(Calendar.DAY_OF_MONTH)
+        )
+        val sig = settings.signature()
+        val cacheKey = "$dateKey|${timeZone.id}|$sig"
+
+        synchronized(cacheLock) {
+            dayCache[cacheKey]?.let { return it }
+        }
+
+        val rawPairs = calculateRawPairs(
+            date = dayCal.time,
+            latitude = settings.latitude,
+            longitude = settings.longitude,
+            fajrAngle = settings.resolvedFajrAngle,
+            ishaAngle = settings.resolvedIshaAngle,
+            asrFactor = settings.asrFactor,
+            highLatitudeRule = settings.highLatitudeRule,
+            dhuhrSafetyMinutes = settings.dhuhrSafetyMinutes,
+            timeZone = timeZone
+        )
+
+        val parser12h = SimpleDateFormat("hh:mm a", Locale.US).apply { this.timeZone = timeZone }
+        val shortFmt = SimpleDateFormat("hh:mm", Locale.US).apply { this.timeZone = timeZone }
+
+        val entries = rawPairs.map { (rawName, rawValue) ->
+            val key = keyFromRawName(rawName)
+            val isObligatory = (key != "sunrise")
+            val adjusted12h = if (isObligatory) adjustFormattedTime(rawValue, settings.offsetFor(key)) else rawValue
+
+            val epochMs: Long? = if (adjusted12h == "N/A") {
+                null
+            } else {
+                val parsed = runCatching { parser12h.parse(adjusted12h) }.getOrNull()
+                if (parsed == null) null else {
+                    val pCal = Calendar.getInstance(timeZone).apply { time = parsed }
+                    Calendar.getInstance(timeZone).apply {
+                        set(Calendar.YEAR, dayCal.get(Calendar.YEAR))
+                        set(Calendar.MONTH, dayCal.get(Calendar.MONTH))
+                        set(Calendar.DAY_OF_MONTH, dayCal.get(Calendar.DAY_OF_MONTH))
+                        set(Calendar.HOUR_OF_DAY, pCal.get(Calendar.HOUR_OF_DAY))
+                        set(Calendar.MINUTE, pCal.get(Calendar.MINUTE))
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                }
+            }
+
+            val shortDisplay = if (epochMs != null) shortFmt.format(Date(epochMs)) else adjusted12h.substringBefore(" ")
+
+            PrayerScheduleEntry(
+                key = key,
+                rawName = rawName,
+                labelEn = EN_LABELS[key] ?: rawName,
+                labelBn = BN_LABELS[key] ?: rawName,
+                displayTime12h = adjusted12h,
+                displayTimeShort = shortDisplay,
+                timestampMs = epochMs,
+                isObligatory = isObligatory
+            )
+        }
+
+        val schedule = DailyPrayerSchedule(
+            dateKey = dateKey,
+            timeZoneId = timeZone.id,
+            settingsSignature = sig,
+            entries = entries,
+            settings = settings
+        )
+
+        synchronized(cacheLock) {
+            dayCache[cacheKey] = schedule
+            if (dayCache.size > MAX_CACHE_ENTRIES) {
+                val oldestKey = dayCache.entries.firstOrNull()?.key
+                if (oldestKey != null) dayCache.remove(oldestKey)
+            }
+        }
+        return schedule
+    }
+
+    /**
+     * Computes the full live prayer state across yesterday -> today -> tomorrow boundaries.
+     */
+    fun computeLiveState(
+        nowMs: Long,
+        settings: PrayerCalculationSettings,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): LivePrayerState? {
+        val todayCal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMs
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val yesterdayCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+        val tomorrowCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+
+        val yesterday = computeDaySchedule(yesterdayCal, settings, timeZone)
+        val today = computeDaySchedule(todayCal, settings, timeZone)
+        val tomorrow = computeDaySchedule(tomorrowCal, settings, timeZone)
+
+        val fajr = today.entryByKey("fajr") ?: return null
+        val dhuhr = today.entryByKey("dhuhr") ?: return null
+        val asr = today.entryByKey("asr") ?: return null
+        val maghrib = today.entryByKey("maghrib") ?: return null
+        val isha = today.entryByKey("isha") ?: return null
+
+        val fajrMs = fajr.timestampMs ?: return null
+        val dhuhrMs = dhuhr.timestampMs ?: return null
+        val asrMs = asr.timestampMs ?: return null
+        val maghribMs = maghrib.timestampMs ?: return null
+        val ishaMs = isha.timestampMs ?: return null
+
+        val tomorrowFajr = tomorrow.entryByKey("fajr")
+        val tomorrowFajrMs = tomorrowFajr?.timestampMs ?: (fajrMs + 86_400_000L)
+        val yesterdayIshaMs = yesterday.entryByKey("isha")?.timestampMs ?: (ishaMs - 86_400_000L)
+
+        val (currentKey, nextEntry, intervalStart, intervalEnd) = when {
+            nowMs < fajrMs -> Quad("isha", fajr, yesterdayIshaMs, fajrMs)
+            nowMs < dhuhrMs -> Quad("fajr", dhuhr, fajrMs, dhuhrMs)
+            nowMs < asrMs -> Quad("dhuhr", asr, dhuhrMs, asrMs)
+            nowMs < maghribMs -> Quad("asr", maghrib, asrMs, maghribMs)
+            nowMs < ishaMs -> Quad("maghrib", isha, maghribMs, ishaMs)
+            else -> Quad("isha", tomorrowFajr ?: fajr.copy(timestampMs = tomorrowFajrMs), ishaMs, tomorrowFajrMs)
+        }
+
+        val durationMs = (intervalEnd - intervalStart).coerceAtLeast(1L)
+        val elapsedMs = (nowMs - intervalStart).coerceIn(0L, durationMs)
+        val remainingMs = (intervalEnd - nowMs).coerceAtLeast(0L)
+        val progress = (elapsedMs.toDouble() / durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+        val isEmergency = remainingMs in 1L..EMERGENCY_THRESHOLD_MS
+
+        return LivePrayerState(
+            todaySchedule = today,
+            yesterdayIshaMs = yesterdayIshaMs,
+            tomorrowFajrEntry = tomorrowFajr,
+            currentKey = currentKey,
+            nextEntry = nextEntry,
+            intervalStartMs = intervalStart,
+            intervalEndMs = intervalEnd,
+            progress = progress,
+            remainingMs = remainingMs,
+            isEmergency = isEmergency
+        )
+    }
+
+    /**
+     * Core offline astronomical prayer-time calculator (single implementation).
+     */
+    fun calculateRawPairs(
+        date: Date,
+        latitude: Double,
+        longitude: Double,
+        fajrAngle: Double = 18.0,
+        ishaAngle: Double = 18.0,
+        asrFactor: Double = 2.0,
+        highLatitudeRule: String = "ANGLE_BASED",
+        dhuhrSafetyMinutes: Int = 2,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): List<Pair<String, String>> {
+        val cal = Calendar.getInstance(timeZone).apply { time = date }
+        val day = cal.get(Calendar.DAY_OF_YEAR)
+        val gamma = 2.0 * PI / 365.0 * (day - 1)
+        val eqTime = 229.18 * (
+            0.000075 +
+                0.001868 * cos(gamma) -
+                0.032077 * sin(gamma) -
+                0.014615 * cos(2 * gamma) -
+                0.040849 * sin(2 * gamma)
+            )
+        val decl =
+            0.006918 -
+                0.399912 * cos(gamma) +
+                0.070257 * sin(gamma) -
+                0.006758 * cos(2 * gamma) +
+                0.000907 * sin(2 * gamma) -
+                0.002697 * cos(3 * gamma) +
+                0.00148 * sin(3 * gamma)
+        val lat = Math.toRadians(latitude.coerceIn(-89.9, 89.9))
+        val tz = (cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)) / 3_600_000.0
+        val noon = 12.0 + tz - longitude / 15.0 - eqTime / 60.0
+
+        fun hourAngle(altitude: Double): Double {
+            val a = Math.toRadians(altitude)
+            val denominator = cos(lat) * cos(decl)
+            if (abs(denominator) < 1e-9) return Double.NaN
+            val c = (sin(a) - sin(lat) * sin(decl)) / denominator
+            if (c !in -1.0..1.0) return Double.NaN
+            return Math.toDegrees(acos(c)) / 15.0
+        }
+
+        fun formatClock(hours: Double): String {
+            if (!hours.isFinite()) return "N/A"
+            val mins = ((hours * 60.0).roundToInt() % 1440 + 1440) % 1440
+            val h = mins / 60
+            val m = mins % 60
+            val ampm = if (h < 12) "AM" else "PM"
+            val h12 = if (h % 12 == 0) 12 else h % 12
+            return String.format(Locale.US, "%02d:%02d %s", h12, m, ampm)
+        }
+
+        val sunriseAngle = hourAngle(-0.833)
+        val sunrise = noon - sunriseAngle
+        val sunset = noon + sunriseAngle
+        val nightLength = if (sunrise.isFinite() && sunset.isFinite()) 24.0 - (sunset - sunrise) else Double.NaN
+
+        fun nightPortion(angle: Double): Double = when (highLatitudeRule) {
+            "MIDDLE_OF_NIGHT" -> 0.5
+            "ONE_SEVENTH" -> 1.0 / 7.0
+            else -> angle / 60.0
+        }
+
+        val fajrAngleTime = hourAngle(-fajrAngle)
+        val ishaAngleTime = hourAngle(-ishaAngle)
+        val fajr = when {
+            fajrAngleTime.isFinite() -> noon - fajrAngleTime
+            nightLength.isFinite() -> sunrise - nightLength * nightPortion(fajrAngle)
+            else -> Double.NaN
+        }
+        val isha = when {
+            ishaAngleTime.isFinite() -> noon + ishaAngleTime
+            nightLength.isFinite() -> sunset + nightLength * nightPortion(ishaAngle)
+            else -> Double.NaN
+        }
+        val shadowAltitude = Math.toDegrees(atan(1.0 / (asrFactor + tan(abs(lat - decl)))))
+        val asr = noon + hourAngle(shadowAltitude)
+        val dhuhr = noon + dhuhrSafetyMinutes.coerceIn(0, 15) / 60.0
+
+        return listOf(
+            "Fajr" to formatClock(fajr),
+            "Sunrise" to formatClock(sunrise),
+            "Dhuhr" to formatClock(dhuhr),
+            (if (asrFactor >= 2.0) "Asr (Hanafi)" else "Asr (Standard)") to formatClock(asr),
+            "Maghrib" to formatClock(sunset),
+            "Isha" to formatClock(isha)
+        )
+    }
+
+    /**
+     * Adjusts a formatted "hh:mm AM/PM" time string by [offsetMinutes], wrapping cleanly across midnight.
+     */
+    fun adjustFormattedTime(value: String, offsetMinutes: Int): String {
+        if (value == "N/A" || offsetMinutes == 0) return value
+        val format = SimpleDateFormat("hh:mm a", Locale.US)
+        val parsed = runCatching { format.parse(value) }.getOrNull() ?: return value
+        return format.format(Date(parsed.time + offsetMinutes * 60_000L))
+    }
+
+    private fun keyFromRawName(rawName: String): String = when {
+        rawName == "Fajr" -> "fajr"
+        rawName == "Sunrise" -> "sunrise"
+        rawName == "Dhuhr" -> "dhuhr"
+        rawName.startsWith("Asr") -> "asr"
+        rawName == "Maghrib" -> "maghrib"
+        rawName == "Isha" -> "isha"
+        else -> rawName.lowercase(Locale.US)
+    }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+}

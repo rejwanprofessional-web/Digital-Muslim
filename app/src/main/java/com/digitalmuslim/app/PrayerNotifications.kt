@@ -30,41 +30,10 @@ object PrayerNotificationScheduler {
     fun scheduleNext(context: Context) {
         val prefs = context.getSharedPreferences("prayer_notifications", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enabled", false)) return
-        val location = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
-        val lat = (location.getString("lat", "22.19") ?: "22.19").toDoubleOrNull() ?: 22.19
-        val lon = (location.getString("lon", "88.42") ?: "88.42").toDoubleOrNull() ?: 88.42
-        val method = location.getString("method", "MWL") ?: "MWL"
-        val hanafi = location.getBoolean("hanafi", true)
-        val highLatitudeRule = location.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED"
-        val angles = when (method) {
-            "ISNA" -> 15.0 to 15.0
-            "EGYPT" -> 19.5 to 17.5
-            "KARACHI" -> 18.0 to 18.0
-            else -> 18.0 to 17.0
-        }
-        val now = System.currentTimeMillis()
-        val prayers = setOf("Fajr", "Dhuhr", "Asr (Hanafi)", "Asr (Standard)", "Maghrib", "Isha")
-        var next: Pair<String, Long>? = null
-        for (offset in 0..1) {
-            val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
-            val values = calculatePrayerTimes(day.time, lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0, highLatitudeRule)
-            for ((name, rawValue) in values) {
-                if (name !in prayers || rawValue == "N/A") continue
-                val key = when { name == "Fajr" -> "fajr"; name == "Dhuhr" -> "dhuhr"; name.startsWith("Asr") -> "asr"; name == "Maghrib" -> "maghrib"; name == "Isha" -> "isha"; else -> "" }
-                val value = adjustPrayerTime(rawValue, location.getInt("offset_$key", 0))
-                val parsed = SimpleDateFormat("hh:mm a", Locale.US).parse(value) ?: continue
-                val at = Calendar.getInstance().apply {
-                    time = day.time
-                    set(Calendar.HOUR_OF_DAY, parsed.hours)
-                    set(Calendar.MINUTE, parsed.minutes)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-                if (at > now && (next == null || at < next!!.second)) next = (if (name.startsWith("Asr")) "Asr" else name) to at
-            }
-            if (next != null) break
-        }
-        val selected = next ?: return
+        val live = PrayerTimeEngine.getLiveState(context) ?: return
+        val nextAt = live.nextEntry.timestampMs ?: return
+        val nextName = live.nextEntry.labelEn
+        val selected = nextName to nextAt
         val intent = Intent(context, PrayerAlarmReceiver::class.java)
             .setAction(PRAYER_ALARM_ACTION)
             .putExtra("prayer_name", selected.first)

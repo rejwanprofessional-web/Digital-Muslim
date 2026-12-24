@@ -37,6 +37,13 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
         val action = intent.action ?: return
         Log.d(TAG, "onReceive action=$action")
         if (action in HANDLED_ACTIONS) {
+            if (action == ACTION_REFRESH ||
+                action == Intent.ACTION_TIME_CHANGED ||
+                action == Intent.ACTION_TIMEZONE_CHANGED ||
+                action == Intent.ACTION_DATE_CHANGED
+            ) {
+                PrayerTimeEngine.invalidateCache()
+            }
             val forceWeather = (action == ACTION_REFRESH)
             val pendingResult = goAsync()
             Thread {
@@ -155,35 +162,19 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             if (appWidgetIds.isEmpty()) return
 
             val nowMs = System.currentTimeMillis()
-            val locPrefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
+            val settings = PrayerTimeEngine.loadSettings(context)
             val appPrefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
 
-            val lat = locPrefs.getString("lat", "22.19")?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: 22.19
-            val lon = locPrefs.getString("lon", "88.42")?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: 88.42
-            val method = locPrefs.getString("method", "MWL") ?: "MWL"
-            val hanafi = locPrefs.getBoolean("hanafi", true)
-            val highLatRule = locPrefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED"
+            val lat = settings.latitude
+            val lon = settings.longitude
             val hijriOffset = HijriDateHelper.getOffsetDays(context)
             val bangla = (appPrefs.getString("language", "en") ?: "en") == "bn"
 
-            val offsets = mapOf(
-                "fajr" to locPrefs.getInt("offset_fajr", 0),
-                "dhuhr" to locPrefs.getInt("offset_dhuhr", 0),
-                "asr" to locPrefs.getInt("offset_asr", 0),
-                "maghrib" to locPrefs.getInt("offset_maghrib", 0),
-                "isha" to locPrefs.getInt("offset_isha", 0)
-            )
-
-            val state = WaqtHudPrayerCalculator.compute(
-                nowMs = nowMs,
-                latitude = lat,
-                longitude = lon,
-                method = method,
-                hanafi = hanafi,
-                highLatitudeRule = highLatRule,
-                offsetsMinutes = offsets,
-                bangla = bangla
-            )
+            if (forceWeatherRefresh) {
+                PrayerTimeEngine.invalidateCache()
+            }
+            val liveState = PrayerTimeEngine.computeLiveState(nowMs, settings)
+            val state = liveState?.let { WaqtHudPrayerCalculator.fromLiveState(it, bangla) }
 
             val locationName = resolveLocationName(context, lat, lon, bangla, forceWeatherRefresh, allowNetwork)
             val weather = resolveWeather(context, lat, lon, forceWeatherRefresh, allowNetwork)

@@ -1,8 +1,5 @@
 package com.digitalmuslim.app
 
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.ceil
@@ -47,32 +44,13 @@ internal data class WaqtHudIntervalState(
 )
 
 /**
- * Prayer calculation adapter for Waqt HUD.
+ * Presentation adapter converting [PrayerTimeEngine]'s authoritative [LivePrayerState]
+ * into Waqt HUD widget slots and adaptive sizing parameters.
  *
- * Delegates all astronomical computation to the main app's existing
- * [calculatePrayerTimes] and [adjustPrayerTime] functions so widget timings
- * always match the main Digital Muslim application.
+ * Performs NO independent prayer calculation.
  */
 internal object WaqtHudPrayerCalculator {
-    const val EMERGENCY_THRESHOLD_MS: Long = 5L * 60L * 1000L
-
-    private val ORDER = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
-
-    private val EN_NAMES = mapOf(
-        "fajr" to "Fajr",
-        "dhuhr" to "Dhuhr",
-        "asr" to "Asr",
-        "maghrib" to "Maghrib",
-        "isha" to "Isha"
-    )
-
-    private val BN_NAMES = mapOf(
-        "fajr" to "ফজর",
-        "dhuhr" to "যোহর",
-        "asr" to "আসর",
-        "maghrib" to "মাগরিব",
-        "isha" to "ইশা"
-    )
+    const val EMERGENCY_THRESHOLD_MS: Long = PrayerTimeEngine.EMERGENCY_THRESHOLD_MS
 
     /**
      * Classifies widget bounds (dp) into COMPACT, MEDIUM, or LARGE mode.
@@ -127,172 +105,86 @@ internal object WaqtHudPrayerCalculator {
     }
 
     /**
-     * Computes angle pair for a calculation method, matching PrayerNotifications / FeatureScreens.
+     * Builds the widget state directly from the single centralized [PrayerTimeEngine].
      */
-    fun methodAngles(method: String): Pair<Double, Double> = when (method) {
-        "ISNA" -> 15.0 to 15.0
-        "EGYPT" -> 19.5 to 17.5
-        "KARACHI" -> 18.0 to 18.0
-        else -> 18.0 to 17.0
+    fun fromLiveState(state: LivePrayerState, bangla: Boolean): WaqtHudIntervalState? {
+        val today = state.todaySchedule
+        val fajr = today.entryByKey("fajr") ?: return null
+        val dhuhr = today.entryByKey("dhuhr") ?: return null
+        val asr = today.entryByKey("asr") ?: return null
+        val maghrib = today.entryByKey("maghrib") ?: return null
+        val isha = today.entryByKey("isha") ?: return null
+
+        val fajrMs = fajr.timestampMs ?: return null
+        val dhuhrMs = dhuhr.timestampMs ?: return null
+        val asrMs = asr.timestampMs ?: return null
+        val maghribMs = maghrib.timestampMs ?: return null
+        val ishaMs = isha.timestampMs ?: return null
+        val tomorrowFajr = state.tomorrowFajrEntry
+        val tomorrowFajrMs = tomorrowFajr?.timestampMs ?: (fajrMs + 86_400_000L)
+
+        fun buildSlot(
+            entry: PrayerScheduleEntry,
+            startMs: Long,
+            endMs: Long,
+            nextShort: String
+        ): WaqtHudPrayerSlot = WaqtHudPrayerSlot(
+            id = entry.key,
+            englishName = entry.labelEn,
+            displayName = if (bangla) entry.labelBn else entry.labelEn,
+            startTimeText = localizeDigits(entry.displayTimeShort, bangla),
+            nextTimeText = localizeDigits(nextShort, bangla),
+            startEpochMs = startMs,
+            endEpochMs = endMs,
+            isActive = (state.currentKey == entry.key)
+        )
+
+        val slots = listOf(
+            buildSlot(fajr, fajrMs, dhuhrMs, dhuhr.displayTimeShort),
+            buildSlot(dhuhr, dhuhrMs, asrMs, asr.displayTimeShort),
+            buildSlot(asr, asrMs, maghribMs, maghrib.displayTimeShort),
+            buildSlot(maghrib, maghribMs, ishaMs, isha.displayTimeShort),
+            buildSlot(isha, ishaMs, tomorrowFajrMs, tomorrowFajr?.displayTimeShort ?: fajr.displayTimeShort)
+        )
+
+        val activeEntry = today.entryByKey(state.currentKey) ?: fajr
+        return WaqtHudIntervalState(
+            activeId = activeEntry.key,
+            activeEnglishName = activeEntry.labelEn.uppercase(Locale.US),
+            activeDisplayName = if (bangla) activeEntry.labelBn else activeEntry.labelEn,
+            progress = state.progress,
+            remainingMs = state.remainingMs,
+            remainingText = formatRemaining(state.remainingMs),
+            isEmergency = state.isEmergency,
+            intervalStartMs = state.intervalStartMs,
+            intervalEndMs = state.intervalEndMs,
+            slots = slots
+        )
     }
 
     /**
-     * Computes the full Waqt HUD state for [nowMs] using the app's existing prayer engine.
+     * Convenience wrapper delegating to [PrayerTimeEngine.computeLiveState].
      */
     fun compute(
         nowMs: Long,
         latitude: Double,
         longitude: Double,
-        method: String = "MWL",
+        method: String = PrayerCalculationMethod.KARACHI.id,
         hanafi: Boolean = true,
         highLatitudeRule: String = "ANGLE_BASED",
         offsetsMinutes: Map<String, Int> = emptyMap(),
         bangla: Boolean = false,
         timeZone: TimeZone = TimeZone.getDefault()
     ): WaqtHudIntervalState? {
-        val (fajrAngle, ishaAngle) = methodAngles(method)
-        val asrFactor = if (hanafi) 2.0 else 1.0
-
-        val todayCal = Calendar.getInstance(timeZone).apply {
-            timeInMillis = nowMs
-            set(Calendar.HOUR_OF_DAY, 12)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val yesterdayCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-        val tomorrowCal = (todayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
-
-        val yesterdayMap = dayPrayerEpochMap(
-            yesterdayCal, latitude, longitude, fajrAngle, ishaAngle, asrFactor, highLatitudeRule, offsetsMinutes, timeZone
-        )
-        val todayMap = dayPrayerEpochMap(
-            todayCal, latitude, longitude, fajrAngle, ishaAngle, asrFactor, highLatitudeRule, offsetsMinutes, timeZone
-        )
-        val tomorrowMap = dayPrayerEpochMap(
-            tomorrowCal, latitude, longitude, fajrAngle, ishaAngle, asrFactor, highLatitudeRule, offsetsMinutes, timeZone
-        )
-
-        val todayFajr = todayMap["fajr"] ?: return null
-        val todayDhuhr = todayMap["dhuhr"] ?: return null
-        val todayAsr = todayMap["asr"] ?: return null
-        val todayMaghrib = todayMap["maghrib"] ?: return null
-        val todayIsha = todayMap["isha"] ?: return null
-        val tomorrowFajr = tomorrowMap["fajr"] ?: (todayFajr + 86_400_000L)
-        val yesterdayIsha = yesterdayMap["isha"] ?: (todayIsha - 86_400_000L)
-
-        // Determine active interval handling overnight Isha -> next-day Fajr cleanly
-        val (activeId, intervalStart, intervalEnd) = when {
-            nowMs < todayFajr -> Triple("isha", yesterdayIsha, todayFajr)
-            nowMs < todayDhuhr -> Triple("fajr", todayFajr, todayDhuhr)
-            nowMs < todayAsr -> Triple("dhuhr", todayDhuhr, todayAsr)
-            nowMs < todayMaghrib -> Triple("asr", todayAsr, todayMaghrib)
-            nowMs < todayIsha -> Triple("maghrib", todayMaghrib, todayIsha)
-            else -> Triple("isha", todayIsha, tomorrowFajr)
-        }
-
-        val durationMs = (intervalEnd - intervalStart).coerceAtLeast(1L)
-        val elapsedMs = (nowMs - intervalStart).coerceIn(0L, durationMs)
-        val remainingMs = (intervalEnd - nowMs).coerceAtLeast(0L)
-        val progress = (elapsedMs.toDouble() / durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
-        val isEmergency = remainingMs in 1L..EMERGENCY_THRESHOLD_MS
-
-        val timeFormatter = SimpleDateFormat("hh:mm", Locale.US).apply { this.timeZone = timeZone }
-
-        val slots = listOf(
-            buildSlot("fajr", todayFajr, todayDhuhr, activeId == "fajr", timeFormatter, bangla),
-            buildSlot("dhuhr", todayDhuhr, todayAsr, activeId == "dhuhr", timeFormatter, bangla),
-            buildSlot("asr", todayAsr, todayMaghrib, activeId == "asr", timeFormatter, bangla),
-            buildSlot("maghrib", todayMaghrib, todayIsha, activeId == "maghrib", timeFormatter, bangla),
-            buildSlot("isha", todayIsha, tomorrowFajr, activeId == "isha", timeFormatter, bangla)
-        )
-
-        val enName = EN_NAMES[activeId] ?: activeId
-        val dispName = if (bangla) (BN_NAMES[activeId] ?: enName) else enName
-
-        return WaqtHudIntervalState(
-            activeId = activeId,
-            activeEnglishName = enName.uppercase(Locale.US),
-            activeDisplayName = dispName,
-            progress = progress,
-            remainingMs = remainingMs,
-            remainingText = formatRemaining(remainingMs),
-            isEmergency = isEmergency,
-            intervalStartMs = intervalStart,
-            intervalEndMs = intervalEnd,
-            slots = slots
-        )
-    }
-
-    private fun buildSlot(
-        id: String,
-        startMs: Long,
-        endMs: Long,
-        isActive: Boolean,
-        formatter: SimpleDateFormat,
-        bangla: Boolean
-    ): WaqtHudPrayerSlot {
-        val enName = EN_NAMES[id] ?: id
-        val display = if (bangla) (BN_NAMES[id] ?: enName) else enName
-        return WaqtHudPrayerSlot(
-            id = id,
-            englishName = enName,
-            displayName = display,
-            startTimeText = localizeDigits(formatter.format(Date(startMs)), bangla),
-            nextTimeText = localizeDigits(formatter.format(Date(endMs)), bangla),
-            startEpochMs = startMs,
-            endEpochMs = endMs,
-            isActive = isActive
-        )
-    }
-
-    private fun dayPrayerEpochMap(
-        dayCal: Calendar,
-        latitude: Double,
-        longitude: Double,
-        fajrAngle: Double,
-        ishaAngle: Double,
-        asrFactor: Double,
-        highLatitudeRule: String,
-        offsetsMinutes: Map<String, Int>,
-        timeZone: TimeZone
-    ): Map<String, Long> {
-        val rawList = calculatePrayerTimes(
-            date = dayCal.time,
+        val settings = PrayerCalculationSettings(
             latitude = latitude,
             longitude = longitude,
-            fajrAngle = fajrAngle,
-            ishaAngle = ishaAngle,
-            asrFactor = asrFactor,
-            highLatitudeRule = highLatitudeRule
+            methodId = method,
+            hanafi = hanafi,
+            highLatitudeRule = highLatitudeRule,
+            offsetsMinutes = offsetsMinutes
         )
-        val parser = SimpleDateFormat("hh:mm a", Locale.US).apply { this.timeZone = timeZone }
-        val result = LinkedHashMap<String, Long>(5)
-        for ((rawName, rawTime) in rawList) {
-            if (rawTime == "N/A") continue
-            val key = when {
-                rawName == "Fajr" -> "fajr"
-                rawName == "Dhuhr" -> "dhuhr"
-                rawName.startsWith("Asr") -> "asr"
-                rawName == "Maghrib" -> "maghrib"
-                rawName == "Isha" -> "isha"
-                else -> continue
-            }
-            if (key !in ORDER) continue
-            val adjusted = adjustPrayerTime(rawTime, offsetsMinutes[key] ?: 0)
-            val parsed = parser.parse(adjusted) ?: continue
-            val pCal = Calendar.getInstance(timeZone).apply { time = parsed }
-            val epoch = Calendar.getInstance(timeZone).apply {
-                set(Calendar.YEAR, dayCal.get(Calendar.YEAR))
-                set(Calendar.MONTH, dayCal.get(Calendar.MONTH))
-                set(Calendar.DAY_OF_MONTH, dayCal.get(Calendar.DAY_OF_MONTH))
-                set(Calendar.HOUR_OF_DAY, pCal.get(Calendar.HOUR_OF_DAY))
-                set(Calendar.MINUTE, pCal.get(Calendar.MINUTE))
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-            result[key] = epoch
-        }
-        return result
+        val live = PrayerTimeEngine.computeLiveState(nowMs, settings, timeZone) ?: return null
+        return fromLiveState(live, bangla)
     }
 }

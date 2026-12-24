@@ -97,6 +97,8 @@ internal object DmLocationManager {
             .putString("lon", longitude.toString())
             .apply()
         current = DmLocation(latitude, longitude)
+        PrayerTimeEngine.invalidateCache()
+        PrayerNotificationScheduler.scheduleNext(context)
         WaqtHudWidgetProvider.requestRefresh(context)
     }
 }
@@ -686,8 +688,8 @@ private fun PrayerSolarArcCard(
 @Composable
 fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE) }
     val bn = LocalDmLanguage.current == "bn"
+    val initialSettings = remember { PrayerTimeEngine.loadSettings(context) }
     var latText by remember { mutableStateOf(DmLocationManager.current.latitude.toString()) }
     var lonText by remember { mutableStateOf(DmLocationManager.current.longitude.toString()) }
     val sharedLocation = DmLocationManager.current
@@ -695,29 +697,46 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         latText = sharedLocation.latitude.toString()
         lonText = sharedLocation.longitude.toString()
     }
-    var method by remember { mutableStateOf(prefs.getString("method", "MWL") ?: "MWL") }
-    var hanafi by remember { mutableStateOf(prefs.getBoolean("hanafi", true)) }
-    var highLatitudeRule by remember { mutableStateOf(prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED") }
+    var method by remember { mutableStateOf(initialSettings.methodId) }
+    var customFajrText by remember { mutableStateOf(initialSettings.fajrAngle.toString()) }
+    var customIshaText by remember { mutableStateOf(initialSettings.ishaAngle.toString()) }
+    var hanafi by remember { mutableStateOf(initialSettings.hanafi) }
+    var highLatitudeRule by remember { mutableStateOf(initialSettings.highLatitudeRule) }
+    var dhuhrSafetyText by remember { mutableStateOf(initialSettings.dhuhrSafetyMinutes.toString()) }
     var highLatitudeExpanded by remember { mutableStateOf(false) }
-    val offsetKeys = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")
-    var offsets by remember { mutableStateOf(offsetKeys.associateWith { prefs.getInt("offset_$it", 0).toString() }) }
+    val offsetKeys = PrayerCalculationSettings.OBLIGATORY_KEYS
+    var offsets by remember { mutableStateOf(offsetKeys.associateWith { initialSettings.offsetFor(it).toString() }) }
     var methodExpanded by remember { mutableStateOf(false) }
-    val lat = latText.toDoubleOrNull()?.takeIf { it in -89.0..89.0 } ?: DEFAULT_LAT
-    val lon = lonText.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: DEFAULT_LON
-    val angles = when (method) {
-        "ISNA" -> 15.0 to 15.0
-        "EGYPT" -> 19.5 to 17.5
-        "KARACHI" -> 18.0 to 18.0
-        else -> 18.0 to 17.0
+
+    val lat = latText.toDoubleOrNull()?.takeIf { it in -89.9..89.9 } ?: sharedLocation.latitude
+    val lon = lonText.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: sharedLocation.longitude
+    val selectedMethod = PrayerCalculationMethod.fromId(method)
+    val customFajr = customFajrText.toDoubleOrNull()?.coerceIn(10.0, 25.0) ?: selectedMethod.fajrAngle
+    val customIsha = customIshaText.toDoubleOrNull()?.coerceIn(10.0, 25.0) ?: selectedMethod.ishaAngle
+    val dhuhrSafety = dhuhrSafetyText.toIntOrNull()?.coerceIn(0, 15) ?: 2
+    val parsedOffsets = offsetKeys.associateWith { offsets[it]?.toIntOrNull()?.coerceIn(-60, 60) ?: 0 }
+
+    val activeSettings = remember(lat, lon, method, customFajr, customIsha, hanafi, highLatitudeRule, dhuhrSafety, parsedOffsets) {
+        PrayerCalculationSettings(
+            latitude = lat,
+            longitude = lon,
+            methodId = selectedMethod.id,
+            fajrAngle = customFajr,
+            ishaAngle = customIsha,
+            hanafi = hanafi,
+            highLatitudeRule = highLatitudeRule,
+            dhuhrSafetyMinutes = dhuhrSafety,
+            offsetsMinutes = parsedOffsets
+        )
     }
-    val times = remember(lat, lon, method, hanafi, highLatitudeRule) {
-        calculatePrayerTimes(Date(), lat, lon, angles.first, angles.second, if (hanafi) 2.0 else 1.0, highLatitudeRule)
+
+    val liveState = remember(activeSettings) {
+        PrayerTimeEngine.computeLiveState(System.currentTimeMillis(), activeSettings)
     }
-    val adjustedTimes = times.map { (name, value) ->
-        val key = when { name == "Fajr" -> "fajr"; name == "Dhuhr" -> "dhuhr"; name.startsWith("Asr") -> "asr"; name == "Maghrib" -> "maghrib"; name == "Isha" -> "isha"; else -> "" }
-        name to adjustPrayerTime(value, offsets[key]?.toIntOrNull() ?: 0)
-    }
+    val adjustedTimes = liveState?.todaySchedule?.entries?.map { it.rawName to it.displayTime12h }
+        ?: emptyList()
     val activeWindow = remember(adjustedTimes) { computeActivePrayerWindow(adjustedTimes) }
+
     Column(
         modifier
             .fillMaxSize()
@@ -776,25 +795,40 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         Text(tx("Calculation method", "গণনা-পদ্ধতি"), fontWeight = FontWeight.Bold)
         Box {
             OutlinedButton(onClick = { methodExpanded = true }) {
-                Text(when (method) {
-                    "ISNA" -> "ISNA (15°)"
-                    "EGYPT" -> tx("Egyptian (19.5° / 17.5°)", "মিশরীয় (১৯.৫° / ১৭.৫°)")
-                    "KARACHI" -> "Karachi (18° / 18°)"
-                    else -> tx("Muslim World League (18° / 17°)", "মুসলিম ওয়ার্ল্ড লীগ (১৮° / ১৭°)")
-                })
+                Text(if (bn) selectedMethod.labelBn else selectedMethod.labelEn)
             }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
-                listOf("MWL", "KARACHI", "EGYPT", "ISNA").forEach { option ->
+                PrayerCalculationMethod.entries.forEach { option ->
                     DropdownMenuItem(
-                        text = { Text(when (option) {
-                            "ISNA" -> "ISNA (15°)"
-                            "EGYPT" -> "Egyptian (19.5° / 17.5°)"
-                            "KARACHI" -> "Karachi (18° / 18°)"
-                            else -> "Muslim World League (18° / 17°)"
-                        }) },
-                        onClick = { method = option; methodExpanded = false }
+                        text = { Text(if (bn) option.labelBn else option.labelEn) },
+                        onClick = {
+                            method = option.id
+                            if (option != PrayerCalculationMethod.CUSTOM) {
+                                customFajrText = option.fajrAngle.toString()
+                                customIshaText = option.ishaAngle.toString()
+                            }
+                            methodExpanded = false
+                        }
                     )
                 }
+            }
+        }
+        if (selectedMethod == PrayerCalculationMethod.CUSTOM) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = customFajrText,
+                    onValueChange = { customFajrText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text(tx("Fajr angle (°)", "ফজর কোণ (°)")) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = customIshaText,
+                    onValueChange = { customIshaText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text(tx("Isha angle (°)", "ইশা কোণ (°)")) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
         Text(tx("Asr calculation", "আসরের হিসাব"), fontWeight = FontWeight.Bold)
@@ -803,7 +837,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
             Text(tx("Hanafi", "হানাফি"))
             Spacer(Modifier.width(16.dp))
             RadioButton(selected = !hanafi, onClick = { hanafi = false })
-            Text(tx("Standard", "সাধারণ"))
+            Text(tx("Shafi / Standard", "শাফেয়ি / সাধারণ"))
         }
         Text(tx("High-latitude rule", "উচ্চ অক্ষাংশের নিয়ম"), fontWeight = FontWeight.Bold)
         Box {
@@ -827,9 +861,16 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+        Text(tx("Dhuhr safety offset", "যোহর নিরাপত্তা মিনিট"), fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = dhuhrSafetyText,
+            onValueChange = { dhuhrSafetyText = it.filter { ch -> ch.isDigit() } },
+            label = { Text(tx("Minutes after solar noon (0–15)", "সৌর মধ্যাহ্নের পর মিনিট (০–১৫)")) },
+            singleLine = true
+        )
         Text(tx("Manual minute adjustments", "মিনিট অনুযায়ী সময় সংশোধন"), fontWeight = FontWeight.Bold)
         Text(tx("Use positive or negative minutes to match your trusted local timetable.", "স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মেলাতে ধনাত্মক বা ঋণাত্মক মিনিট লিখুন।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        listOf("fajr", "dhuhr", "asr", "maghrib", "isha").forEach { key ->
+        offsetKeys.forEach { key ->
             OutlinedTextField(
                 value = offsets[key] ?: "0",
                 onValueChange = { value -> offsets = offsets.toMutableMap().apply { put(key, value.filterIndexed { i, ch -> ch.isDigit() || (i == 0 && ch == '-') }) } },
@@ -847,77 +888,34 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         OutlinedTextField(latText, { latText = it }, label = { Text(tx("Latitude", "অক্ষাংশ")) }, singleLine = true)
         OutlinedTextField(lonText, { lonText = it }, label = { Text(tx("Longitude", "দ্রাঘিমাংশ")) }, singleLine = true)
         Button(onClick = {
-            prefs.edit().putString("lat", latText).putString("lon", lonText)
-                .putString("method", method).putBoolean("hanafi", hanafi).putString("high_latitude_rule", highLatitudeRule)
-                .also { editor -> offsetKeys.forEach { key -> editor.putInt("offset_$key", offsets[key]?.toIntOrNull() ?: 0) } }
-                .apply()
-            DmLocationManager.update(context, lat, lon)
-            PrayerNotificationScheduler.scheduleNext(context)
+            PrayerTimeEngine.saveSettings(context, activeSettings)
         }) { Text(tx("Save settings", "সেটিংস সংরক্ষণ করুন")) }
-        Text(tx("Default location: Jaynagar area, West Bengal. These are calculated estimates, not an official mosque timetable. Elevation correction is not yet implemented; high-latitude fallback and manual minute adjustments are available. Verify timings against a trusted local timetable before relying on them for salah.", "ডিফল্ট অবস্থান: পশ্চিমবঙ্গের জয়নগর এলাকা। এগুলি গণনাভিত্তিক আনুমানিক সময়, সরকারি বা স্থানীয় মসজিদের সময়সূচি নয়। উচ্চ অক্ষাংশের বিকল্প নিয়ম ও ম্যানুয়াল মিনিট সংশোধন ব্যবহার করা যায়; উচ্চতার সংশোধন এখনও নেই। নামাজের জন্য স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মিলিয়ে নিন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(tx("Default preset: India / Karachi (18° / 18°, Hanafi Asr) for West Bengal & South Asia. These are calculated estimates—verify against a trusted local mosque timetable and use manual adjustments if needed.", "ডিফল্ট পদ্ধতি: পশ্চিমবঙ্গ ও দক্ষিণ এশিয়ার জন্য ভারত / করাচি (১৮° / ১৮°, হানাফি আসর)। এগুলি গণনাভিত্তিক আনুমানিক সময়—প্রয়োজনে স্থানীয় মসজিদের সময়সূচির সঙ্গে মিলিয়ে ম্যানুয়াল সংশোধন ব্যবহার করুন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
 }
 
-internal fun adjustPrayerTime(value: String, offsetMinutes: Int): String {
-    if (value == "N/A" || offsetMinutes == 0) return value
-    val format = SimpleDateFormat("hh:mm a", Locale.US)
-    val parsed = format.parse(value) ?: return value
-    return format.format(Date(parsed.time + offsetMinutes * 60_000L))
-}
+internal fun adjustPrayerTime(value: String, offsetMinutes: Int): String =
+    PrayerTimeEngine.adjustFormattedTime(value, offsetMinutes)
 
 internal fun calculatePrayerTimes(
     date: Date,
     latitude: Double,
     longitude: Double,
     fajrAngle: Double = 18.0,
-    ishaAngle: Double = 17.0,
+    ishaAngle: Double = 18.0,
     asrFactor: Double = 2.0,
-    highLatitudeRule: String = "ANGLE_BASED"
-): List<Pair<String, String>> {
-    val cal = Calendar.getInstance().apply { time = date }
-    val day = cal.get(Calendar.DAY_OF_YEAR)
-    val gamma = 2.0 * PI / 365.0 * (day - 1)
-    val eqTime = 229.18 * (0.000075 + 0.001868*cos(gamma) - 0.032077*sin(gamma) - 0.014615*cos(2*gamma) - 0.040849*sin(2*gamma))
-    val decl = 0.006918 - 0.399912*cos(gamma) + 0.070257*sin(gamma) - 0.006758*cos(2*gamma) + 0.000907*sin(2*gamma) - 0.002697*cos(3*gamma) + 0.00148*sin(3*gamma)
-    val lat = Math.toRadians(latitude)
-    val tz = cal.get(Calendar.ZONE_OFFSET) / 3600000.0 + cal.get(Calendar.DST_OFFSET) / 3600000.0
-    val noon = 12.0 + tz - longitude/15.0 - eqTime/60.0
-    fun hourAngle(altitude: Double): Double {
-        val a = Math.toRadians(altitude)
-        val denominator = cos(lat) * cos(decl)
-        if (abs(denominator) < 1e-9) return Double.NaN
-        val c = (sin(a) - sin(lat)*sin(decl)) / denominator
-        if (c !in -1.0..1.0) return Double.NaN
-        return Math.toDegrees(acos(c)) / 15.0
-    }
-    fun clock(hours: Double): String {
-        if (!hours.isFinite()) return "N/A"
-        val mins = ((hours * 60.0).roundToInt() % 1440 + 1440) % 1440
-        val h = mins / 60
-        val m = mins % 60
-        val ampm = if (h < 12) "AM" else "PM"
-        val h12 = if (h % 12 == 0) 12 else h % 12
-        return String.format(Locale.US, "%02d:%02d %s", h12, m, ampm)
-    }
-    val sunriseAngle = hourAngle(-0.833)
-    val sunrise = noon - sunriseAngle
-    val sunset = noon + sunriseAngle
-    val nightLength = if (sunrise.isFinite() && sunset.isFinite()) 24.0 - (sunset - sunrise) else Double.NaN
-    fun nightPortion(angle: Double): Double = when (highLatitudeRule) {
-        "MIDDLE_OF_NIGHT" -> 0.5
-        "ONE_SEVENTH" -> 1.0 / 7.0
-        else -> angle / 60.0
-    }
-    val fajrAngleTime = hourAngle(-fajrAngle)
-    val ishaAngleTime = hourAngle(-ishaAngle)
-    val fajr = if (fajrAngleTime.isFinite()) noon - fajrAngleTime else if (nightLength.isFinite()) sunrise - nightLength * nightPortion(fajrAngle) else Double.NaN
-    val isha = if (ishaAngleTime.isFinite()) noon + ishaAngleTime else if (nightLength.isFinite()) sunset + nightLength * nightPortion(ishaAngle) else Double.NaN
-    val shadowAltitude = Math.toDegrees(atan(1.0 / (asrFactor + tan(abs(lat - decl)))))
-    val asr = noon + hourAngle(shadowAltitude)
-    return listOf("Fajr" to clock(fajr), "Sunrise" to clock(sunrise), "Dhuhr" to clock(noon + 2.0/60.0),
-        (if (asrFactor == 2.0) "Asr (Hanafi)" else "Asr (Standard)") to clock(asr),
-        "Maghrib" to clock(sunset), "Isha" to clock(isha))
-}
+    highLatitudeRule: String = "ANGLE_BASED",
+    dhuhrSafetyMinutes: Int = 2
+): List<Pair<String, String>> = PrayerTimeEngine.calculateRawPairs(
+    date = date,
+    latitude = latitude,
+    longitude = longitude,
+    fajrAngle = fajrAngle,
+    ishaAngle = ishaAngle,
+    asrFactor = asrFactor,
+    highLatitudeRule = highLatitudeRule,
+    dhuhrSafetyMinutes = dhuhrSafetyMinutes
+)
 
 @Composable
 fun QiblaScreen(modifier: Modifier = Modifier) {

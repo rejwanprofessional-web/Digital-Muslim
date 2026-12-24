@@ -491,116 +491,52 @@ internal data class PrayerDaySchedule(
 )
 
 internal object PrayerScheduleHelper {
-    private val timeFormat = SimpleDateFormat("hh:mm a", Locale.US)
-
     fun loadSchedule(context: Context, nowMs: Long = System.currentTimeMillis()): PrayerDaySchedule {
-        val prefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
-        val location = DmLocationManager.current
-        val method = prefs.getString("method", "MWL") ?: "MWL"
-        val hanafi = prefs.getBoolean("hanafi", true)
-        val rule = prefs.getString("high_latitude_rule", "ANGLE_BASED") ?: "ANGLE_BASED"
-        val angles = when (method) {
-            "ISNA" -> 15.0 to 15.0
-            "EGYPT" -> 19.5 to 17.5
-            "KARACHI" -> 18.0 to 18.0
-            else -> 18.0 to 17.0
-        }
-        val dayCal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val rawTimes = calculatePrayerTimes(
-            date = dayCal.time,
-            latitude = location.latitude,
-            longitude = location.longitude,
-            fajrAngle = angles.first,
-            ishaAngle = angles.second,
-            asrFactor = if (hanafi) 2.0 else 1.0,
-            highLatitudeRule = rule
-        )
-        val solar = SolarCalculationHelper.calculate(nowMs, location.latitude, location.longitude)
+        val settings = PrayerTimeEngine.loadSettings(context)
+        val liveState = PrayerTimeEngine.computeLiveState(nowMs, settings)
+        val solar = SolarCalculationHelper.calculate(nowMs, settings.latitude, settings.longitude)
 
-        fun toMillisOnDay(baseCal: Calendar, formatted: String): Long? {
-            if (formatted == "N/A") return null
-            val parsed = runCatching { synchronized(timeFormat) { timeFormat.parse(formatted) } }.getOrNull() ?: return null
-            val parsedCal = Calendar.getInstance().apply { time = parsed }
-            return (baseCal.clone() as Calendar).apply {
-                set(Calendar.HOUR_OF_DAY, parsedCal.get(Calendar.HOUR_OF_DAY))
-                set(Calendar.MINUTE, parsedCal.get(Calendar.MINUTE))
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
+        if (liveState == null) {
+            return PrayerDaySchedule(
+                entries = emptyList(),
+                currentKey = "isha",
+                nextEntry = null,
+                sunriseMs = solar.sunriseMs,
+                sunsetMs = solar.sunsetMs,
+                solarTimes = solar,
+                method = settings.method.id,
+                hanafi = settings.hanafi
+            )
         }
 
-        val entries = rawTimes.map { (name, raw) ->
-            val key = when {
-                name == "Fajr" -> "fajr"
-                name == "Sunrise" -> "sunrise"
-                name == "Dhuhr" -> "dhuhr"
-                name.startsWith("Asr") -> "asr"
-                name == "Maghrib" -> "maghrib"
-                name == "Isha" -> "isha"
-                else -> name.lowercase(Locale.US)
-            }
-            val offset = if (key == "sunrise") 0 else prefs.getInt("offset_$key", 0)
-            val adjusted = adjustPrayerTime(raw, offset)
-            val labelEn = when {
-                name.startsWith("Asr") -> "Asr"
-                else -> name
-            }
-            val labelBn = when (key) {
-                "fajr" -> "ফজর"
-                "sunrise" -> "সূর্যোদয়"
-                "dhuhr" -> "যোহর"
-                "asr" -> "আসর"
-                "maghrib" -> "মাগরিব"
-                "isha" -> "ইশা"
-                else -> name
-            }
+        val entries = liveState.todaySchedule.entries.map { entry ->
             PrayerDayEntry(
-                key = key,
-                rawName = name,
-                labelEn = labelEn,
-                labelBn = labelBn,
-                displayTime = adjusted,
-                timestampMs = toMillisOnDay(dayCal, adjusted)
+                key = entry.key,
+                rawName = entry.rawName,
+                labelEn = entry.labelEn,
+                labelBn = entry.labelBn,
+                displayTime = entry.displayTime12h,
+                timestampMs = entry.timestampMs
             )
         }
-
-        val obligatory = entries.filter { it.key != "sunrise" && it.timestampMs != null }
-        val current = obligatory.lastOrNull { (it.timestampMs ?: Long.MAX_VALUE) <= nowMs }
-        var next = obligatory.firstOrNull { (it.timestampMs ?: Long.MIN_VALUE) > nowMs }
-
-        if (next == null) {
-            // After Isha: next obligatory prayer is tomorrow's Fajr
-            val tomorrowCal = (dayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
-            val tomorrowRaw = calculatePrayerTimes(
-                date = tomorrowCal.time,
-                latitude = location.latitude,
-                longitude = location.longitude,
-                fajrAngle = angles.first,
-                ishaAngle = angles.second,
-                asrFactor = if (hanafi) 2.0 else 1.0,
-                highLatitudeRule = rule
-            )
-            val fajrRaw = tomorrowRaw.firstOrNull { it.first == "Fajr" }?.second ?: "N/A"
-            val fajrAdjusted = adjustPrayerTime(fajrRaw, prefs.getInt("offset_fajr", 0))
-            next = PrayerDayEntry(
-                key = "fajr",
-                rawName = "Fajr",
-                labelEn = "Fajr",
-                labelBn = "ফজর",
-                displayTime = fajrAdjusted,
-                timestampMs = toMillisOnDay(tomorrowCal, fajrAdjusted)
-            )
-        }
+        val next = PrayerDayEntry(
+            key = liveState.nextEntry.key,
+            rawName = liveState.nextEntry.rawName,
+            labelEn = liveState.nextEntry.labelEn,
+            labelBn = liveState.nextEntry.labelBn,
+            displayTime = liveState.nextEntry.displayTime12h,
+            timestampMs = liveState.nextEntry.timestampMs
+        )
 
         return PrayerDaySchedule(
             entries = entries,
-            currentKey = current?.key ?: "isha",
+            currentKey = liveState.currentKey,
             nextEntry = next,
             sunriseMs = solar.sunriseMs,
             sunsetMs = solar.sunsetMs,
             solarTimes = solar,
-            method = method,
-            hanafi = hanafi
+            method = settings.method.id,
+            hanafi = settings.hanafi
         )
     }
 
