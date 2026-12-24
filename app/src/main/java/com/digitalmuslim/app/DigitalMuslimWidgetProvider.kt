@@ -32,7 +32,7 @@ import kotlin.math.sin
 
 private const val TAG = "DigitalMuslimWidget"
 private const val WIDGET_TICK = "com.digitalmuslim.app.WIDGET_TICK"
-internal const val WIDGET_EMERGENCY_WINDOW_MS = 10 * 60_000L
+internal const val WIDGET_EMERGENCY_WINDOW_MS = 5 * 60_000L
 
 internal data class WidgetPrayerEvent(
     val name: String,

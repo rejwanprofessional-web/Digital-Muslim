@@ -59,17 +59,17 @@ class WidgetIntervalTest {
     }
 
     @Test
-    fun emergencyIndicatorActivatesOnlyDuringFinalTenMinutes() {
+    fun emergencyIndicatorActivatesOnlyDuringFinalFiveMinutes() {
         val events = sampleEvents()
         val dhuhrStart = events[1].startMs
 
-        // 10m 01s before Dhuhr -> NOT emergency
-        val beforeWindow = WidgetPrayerIntervalHelper.computeIntervalState(events, dhuhrStart - 10 * 60_000L - 1_000L)
+        // 5m 01s before Dhuhr -> NOT emergency
+        val beforeWindow = WidgetPrayerIntervalHelper.computeIntervalState(events, dhuhrStart - 5 * 60_000L - 1_000L)
         assertNotNull(beforeWindow)
         assertFalse(beforeWindow!!.isEmergency)
 
-        // Exactly 10m 00s before Dhuhr -> EMERGENCY
-        val atWindowStart = WidgetPrayerIntervalHelper.computeIntervalState(events, dhuhrStart - 10 * 60_000L)
+        // Exactly 5m 00s before Dhuhr -> EMERGENCY
+        val atWindowStart = WidgetPrayerIntervalHelper.computeIntervalState(events, dhuhrStart - 5 * 60_000L)
         assertNotNull(atWindowStart)
         assertTrue(atWindowStart!!.isEmergency)
 
