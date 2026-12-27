@@ -59,7 +59,7 @@ internal enum class TafsirLanguage(
         editionSlug = "bn-tafseer-ibn-e-kaseer",
         editionTitle = "Tafsir Ibn Kathir (তাফসীর ইবনে কাসীর)",
         attribution = "Hafiz Ibn Kathir · Tawheed Publication (Bengali Edition)",
-        sourceRef = "QUL Resource #31 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Tawheed Publication)",
         isRtl = false
     ),
     ENGLISH(
@@ -68,7 +68,7 @@ internal enum class TafsirLanguage(
         editionSlug = "en-tafisr-ibn-kathir",
         editionTitle = "Tafsir Ibn Kathir (Abridged)",
         attribution = "Hafiz Ibn Kathir · Darussalam Abridged English Edition",
-        sourceRef = "QUL Resource #35 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Darussalam Abridged)",
         isRtl = false
     ),
     URDU(
@@ -77,7 +77,7 @@ internal enum class TafsirLanguage(
         editionSlug = "tafseer-ibn-e-kaseer-urdu",
         editionTitle = "تفسیر ابنِ کثیر (اردو)",
         attribution = "Hafiz Ibn Kathir · Verified Urdu Translation (Tafsir al-Qur'an al-Azim)",
-        sourceRef = "QUL Resource #30 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Urdu Edition)",
         isRtl = true
     );
 
@@ -832,6 +832,29 @@ internal fun TafsirIbnKathirDialog(
                                     textAlign = if (selectedEdition.isRtl) TextAlign.Right else TextAlign.Start,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            HorizontalDivider(color = surfaceBorder, thickness = 0.7.dp)
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { if (currentAyah > 1) currentAyah-- },
+                                    enabled = currentAyah > 1,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(tx3("‹ Previous Ayah", "‹ আগের আয়াত", "‹ پچھلی آیت"), fontSize = 12.sp, maxLines = 1)
+                                }
+                                Button(
+                                    onClick = { if (currentAyah < surahTotalAyahs) currentAyah++ },
+                                    enabled = currentAyah < surahTotalAyahs,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(tx3("Next Ayah ›", "পরের আয়াত ›", "اگلی آیت ›"), fontSize = 12.sp, maxLines = 1)
+                                }
                             }
                         }
 

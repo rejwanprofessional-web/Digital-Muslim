@@ -20,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -295,10 +296,16 @@ private fun DigitalMuslimApp() {
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }
-                                IconButton(onClick = { navigateTo("Appearance") }) {
+                                IconButton(onClick = {
+                                    if (selected == "Settings") {
+                                        if (navigationStack.size > 1) navigationStack.removeAt(navigationStack.lastIndex)
+                                    } else {
+                                        navigateTo("Settings")
+                                    }
+                                }) {
                                     Icon(
-                                        Icons.Outlined.Palette,
-                                        contentDescription = tx3("Appearance", "থিম ও ডিজাইন", "ظاہری انداز"),
+                                        Icons.Outlined.Settings,
+                                        contentDescription = tx3("Settings", "সেটিংস", "ترتیبات"),
                                         tint = DmColors.primary
                                     )
                                 }
@@ -357,6 +364,16 @@ private fun DigitalMuslimApp() {
                 ) { screen ->
                     saveableStateHolder.SaveableStateProvider(screen) {
                     when (screen) {
+                        "Settings" -> SettingsHubScreen(
+                            modifier = Modifier.padding(padding),
+                            currentLanguage = language,
+                            currentThemeLabel = palette.name,
+                            onOpenLanguage = { showLanguageDialog = true },
+                            onNavigate = { navigateTo(it) },
+                            onBack = {
+                                if (navigationStack.size > 1) navigationStack.removeAt(navigationStack.lastIndex)
+                            }
+                        )
                         "Support" -> SupportScreen(Modifier.padding(padding))
                         "Quran" -> QuranScreen(Modifier.padding(padding))
                         "Appearance" -> AppearanceScreen(
@@ -575,11 +592,15 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         DmScreenHeader(
-            title = tx3("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন", "Digital Muslim کی معاونت کریں"),
+            title = tx3(
+                "Help Us Make Digital Muslim Better",
+                "ডিজিটাল মুসলিমকে আরও উন্নত করতে আপনার সহযোগিতা প্রয়োজন",
+                "ڈیجیٹل مسلم کو مزید بہتر بنانے میں ہمارا ساتھ دیں"
+            ),
             subtitle = tx3(
-                "If you find this project useful, consider supporting its development. Your contribution helps us improve and expand Digital Muslim.",
-                "অ্যাপটি আপনার উপকারে এলে এর উন্নয়নে স্বেচ্ছায় সহায়তা করতে পারেন। আপনার সহযোগিতা Digital Muslim-কে আরও উন্নত করতে সাহায্য করবে।",
-                "اگر یہ ایپ آپ کے لیے مفید ہو تو اس کی ترقی میں رضا کارانہ تعاون کر سکتے ہیں۔"
+                "Digital Muslim is more than a prayer application. Our vision is to build a reliable, accessible and beneficial Islamic digital platform. Your suggestions, volunteer contributions, translation reviews, Islamic research and financial support can help us improve and expand this initiative. Join us in building something beneficial for the Muslim community.",
+                "ডিজিটাল মুসলিম শুধু একটি নামাজের অ্যাপ নয়। আমাদের লক্ষ্য হলো একটি নির্ভরযোগ্য, সুন্দর ও উপকারী ইসলামিক ডিজিটাল প্ল্যাটফর্ম তৈরি করা। এই উদ্যোগকে আরও এগিয়ে নিতে আপনার পরামর্শ, স্বেচ্ছাসেবী সহযোগিতা, অনুবাদ যাচাই, ইসলামিক গবেষণা কিংবা আর্থিক সহায়তা গুরুত্বপূর্ণ ভূমিকা রাখতে পারে। আসুন, সম্মিলিত প্রচেষ্টায় এই উদ্যোগকে আরও উন্নত ও মানুষের উপকারে নিয়োজিত করি।",
+                "ڈیجیٹل مسلم صرف نماز کے اوقات کی ایک ایپ نہیں ہے۔ ہمارا مقصد ایک قابلِ اعتماد، مفید اور خوبصورت اسلامی ڈیجیٹل پلیٹ فارم بنانا ہے۔ آپ کی تجاویز، رضاکارانہ خدمات، تراجم کی جانچ، اسلامی تحقیق اور مالی تعاون اس کام کو مزید بہتر بنانے میں اہم کردار ادا کر سکتے ہیں۔ آئیے، مل کر اس مفید کوشش کو آگے بڑھائیں۔"
             )
         )
         DmCard(
@@ -804,6 +825,44 @@ private fun ModulePlaceholder(title: String, modifier: Modifier = Modifier) {
     }
 }
 
+internal enum class PrayerStatus(val storageValue: String) {
+    NONE(""),
+    ON_TIME("on_time"),
+    QADA("qada"),
+    MISSED("missed"),
+    EXCUSED("excused");
+
+    companion object {
+        fun fromPrefs(prefs: android.content.SharedPreferences, dateKey: String, prayer: String): PrayerStatus {
+            val saved = prefs.getString("${dateKey}_${prayer}_status", null)
+            if (!saved.isNullOrBlank()) {
+                entries.firstOrNull { it.storageValue == saved }?.let { return it }
+            }
+            val legacyOnTime = prefs.getBoolean("${dateKey}_$prayer", false)
+            val legacyQada = prefs.getBoolean("${dateKey}_${prayer}_qaza", false)
+            return when {
+                legacyOnTime -> ON_TIME
+                legacyQada -> QADA
+                else -> NONE
+            }
+        }
+
+        fun save(
+            prefs: android.content.SharedPreferences,
+            dateKey: String,
+            prayer: String,
+            status: PrayerStatus
+        ) {
+            prefs.edit().apply {
+                if (status == NONE) remove("${dateKey}_${prayer}_status")
+                else putString("${dateKey}_${prayer}_status", status.storageValue)
+                putBoolean("${dateKey}_$prayer", status == ON_TIME)
+                putBoolean("${dateKey}_${prayer}_qaza", status == QADA)
+            }.apply()
+        }
+    }
+}
+
 @Composable
 private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -811,7 +870,8 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     val prefs = remember { context.getSharedPreferences("prayer_tracker", android.content.Context.MODE_PRIVATE) }
     val prayers = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
     var selectedDate by remember { mutableStateOf(java.util.Calendar.getInstance()) }
-    val dateKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(selectedDate.time)
+    val fmt = remember { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US) }
+    val dateKey = fmt.format(selectedDate.time)
     val dateLocale = when (lang) {
         "bn" -> java.util.Locale("bn", "IN")
         "ur" -> java.util.Locale("ur", "PK")
@@ -820,11 +880,8 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     val dateLabel = java.text.SimpleDateFormat("EEE, dd MMM yyyy", dateLocale).format(selectedDate.time)
     val today = java.util.Calendar.getInstance()
     val isTodayOrPast = !selectedDate.after(today)
-    var checked by remember(dateKey) {
-        mutableStateOf(prayers.associateWith { prefs.getBoolean("${dateKey}_$it", false) })
-    }
-    var qaza by remember(dateKey) {
-        mutableStateOf(prayers.associateWith { prefs.getBoolean("${dateKey}_${it}_qaza", false) })
+    var statuses by remember(dateKey) {
+        mutableStateOf(prayers.associateWith { PrayerStatus.fromPrefs(prefs, dateKey, it) })
     }
     var note by remember(dateKey) {
         mutableStateOf(prefs.getString("${dateKey}_note", "") ?: "")
@@ -834,24 +891,50 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
         set(java.util.Calendar.DAY_OF_MONTH, 1)
     }
     val monthDays = monthCalendar.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
-    val currentMonth = today.get(java.util.Calendar.MONTH) == selectedDate.get(java.util.Calendar.MONTH) &&
+    val isCurrentMonth = today.get(java.util.Calendar.MONTH) == selectedDate.get(java.util.Calendar.MONTH) &&
         today.get(java.util.Calendar.YEAR) == selectedDate.get(java.util.Calendar.YEAR)
-    val daysToCount = if (currentMonth) today.get(java.util.Calendar.DAY_OF_MONTH) else if (
-        selectedDate.before(today) && selectedDate.get(java.util.Calendar.MONTH) == today.get(java.util.Calendar.MONTH) &&
-        selectedDate.get(java.util.Calendar.YEAR) == today.get(java.util.Calendar.YEAR)
-    ) today.get(java.util.Calendar.DAY_OF_MONTH) else monthDays
-    var monthCompleted = 0
-    var monthQaza = 0
-    for (day in 1..daysToCount) {
-        val dayCalendar = (monthCalendar.clone() as java.util.Calendar).apply {
-            set(java.util.Calendar.DAY_OF_MONTH, day)
+    val daysToCount = if (isCurrentMonth) today.get(java.util.Calendar.DAY_OF_MONTH) else monthDays
+
+    val monthlyStats = remember(dateKey, statuses) {
+        var onTime = 0; var qada = 0; var missed = 0; var excused = 0
+        for (day in 1..daysToCount) {
+            val cal = (monthCalendar.clone() as java.util.Calendar).apply { set(java.util.Calendar.DAY_OF_MONTH, day) }
+            val key = fmt.format(cal.time)
+            prayers.forEach { p ->
+                when (PrayerStatus.fromPrefs(prefs, key, p)) {
+                    PrayerStatus.ON_TIME -> onTime++
+                    PrayerStatus.QADA -> qada++
+                    PrayerStatus.MISSED -> missed++
+                    PrayerStatus.EXCUSED -> excused++
+                    PrayerStatus.NONE -> Unit
+                }
+            }
         }
-        val key = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(dayCalendar.time)
-        prayers.forEach { prayer ->
-            if (prefs.getBoolean("${key}_$prayer", false)) monthCompleted++
-            if (prefs.getBoolean("${key}_${prayer}_qaza", false)) monthQaza++
-        }
+        intArrayOf(onTime, qada, missed, excused)
     }
+
+    val weeklyStats = remember(dateKey, statuses) {
+        var onTime = 0; var qada = 0; var missed = 0; var excused = 0
+        for (offset in 0..6) {
+            val cal = (selectedDate.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_MONTH, -offset) }
+            val key = fmt.format(cal.time)
+            prayers.forEach { p ->
+                when (PrayerStatus.fromPrefs(prefs, key, p)) {
+                    PrayerStatus.ON_TIME -> onTime++
+                    PrayerStatus.QADA -> qada++
+                    PrayerStatus.MISSED -> missed++
+                    PrayerStatus.EXCUSED -> excused++
+                    PrayerStatus.NONE -> Unit
+                }
+            }
+        }
+        intArrayOf(onTime, qada, missed, excused)
+    }
+
+    val todayOnTime = statuses.values.count { it == PrayerStatus.ON_TIME }
+    val todayQada = statuses.values.count { it == PrayerStatus.QADA }
+    val todayMissed = statuses.values.count { it == PrayerStatus.MISSED }
+    val todayExcused = statuses.values.count { it == PrayerStatus.EXCUSED }
 
     Column(
         modifier
@@ -863,9 +946,9 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
         DmScreenHeader(
             title = tx3("Prayer Tracker", "নামাজের হিসাব", "نماز ٹریکر"),
             subtitle = tx3(
-                "Your prayer records are saved locally on this device.",
-                "আপনার নামাজের হিসাব এই ডিভাইসেই সংরক্ষিত থাকে।",
-                "آپ کی نمازوں کا ریکارڈ اسی ڈیوائس پر محفوظ رہتا ہے۔"
+                "One clear status per prayer. All records stay private on this device.",
+                "প্রতিটি নামাজের জন্য একটিই সঠিক অবস্থা নির্বাচন করুন। তথ্য আপনার ডিভাইসেই সংরক্ষিত থাকে।",
+                "ہر نماز کی ایک واضح حالت منتخب کریں۔ تمام ریکارڈ آپ کی ڈیوائس پر محفوظ رہتے ہیں۔"
             )
         )
         DmCard(modifier = Modifier.fillMaxWidth()) {
@@ -878,10 +961,20 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                     selectedDate = (selectedDate.clone() as java.util.Calendar).apply {
                         add(java.util.Calendar.DAY_OF_MONTH, -1)
                     }
-                }) { Text(tx3("‹ Previous", "‹ আগের দিন", "‹ پچھلا دن")) }
-                Text(dateLabel, color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }) { Text(tx3("‹ Prev", "‹ আগের দিন", "‹ پچھلا دن")) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(dateLabel, color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    if (dateKey != fmt.format(today.time)) {
+                        Text(
+                            tx3("Tap for Today", "আজকের দিনে যান", "آج پر جائیں"),
+                            fontSize = 10.sp,
+                            color = DmColors.primary,
+                            modifier = Modifier.clickable { selectedDate = java.util.Calendar.getInstance() }
+                        )
+                    }
+                }
                 TextButton(
-                    enabled = !selectedDate.after(today),
+                    enabled = dateKey < fmt.format(today.time),
                     onClick = {
                         selectedDate = (selectedDate.clone() as java.util.Calendar).apply {
                             add(java.util.Calendar.DAY_OF_MONTH, 1)
@@ -890,58 +983,126 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                 ) { Text(tx3("Next ›", "পরের দিন ›", "اگلا دن ›")) }
             }
         }
-        prayers.forEach { prayer ->
-            val pKey = prayer.lowercase(java.util.Locale.US)
-            val pBn = when (pKey) { "fajr" -> "ফজর"; "dhuhr" -> "যোহর"; "asr" -> "আসর"; "maghrib" -> "মাগরিব"; "isha" -> "ইশা"; else -> prayer }
-            DmCard(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(prayerLabelForLanguage(pKey, prayer, pBn, lang), modifier = Modifier.weight(1f), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
-                        Text(tx3("Prayed", "আদায় হয়েছে", "ادا کی"), color = DmColors.textMuted, fontSize = 12.sp)
-                        Checkbox(
-                            checked = checked[prayer] == true,
-                            enabled = isTodayOrPast,
-                            onCheckedChange = { value ->
-                                checked = checked.toMutableMap().apply { put(prayer, value) }
-                                prefs.edit().putBoolean("${dateKey}_${prayer}", value).apply()
-                            }
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tx3("Qaza completed", "কাযা আদায় হয়েছে", "قضا ادا ہوئی"), modifier = Modifier.weight(1f), color = DmColors.textMuted, fontSize = 12.sp)
-                        Checkbox(
-                            checked = qaza[prayer] == true,
-                            enabled = isTodayOrPast,
-                            onCheckedChange = { value ->
-                                qaza = qaza.toMutableMap().apply { put(prayer, value) }
-                                prefs.edit().putBoolean("${dateKey}_${prayer}_qaza", value).apply()
-                            }
-                        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                Triple(tx3("On Time", "সময়মতো", "بر وقت"), todayOnTime, DmBrandColors.Success),
+                Triple(tx3("Qada", "কাযা", "قضا"), todayQada, Color(0xFFD97706)),
+                Triple(tx3("Missed", "বাকি", "چھوٹی"), todayMissed, Color(0xFFDC2626)),
+                Triple(tx3("Excused", "ওজর", "معذور"), todayExcused, DmColors.primary)
+            ).forEach { (label, value, color) ->
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = color.copy(alpha = 0.10f),
+                    border = androidx.compose.foundation.BorderStroke(0.6.dp, color.copy(alpha = 0.25f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("$value", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = color)
+                        Text(label, fontSize = 9.5.sp, color = DmColors.textSecondary, maxLines = 1)
                     }
                 }
             }
         }
-        Text(
-            tx3(
-                "Today selected: ${checked.values.count { it }} / 5 prayed  •  ${qaza.values.count { it }} qaza completed",
-                "আজকের হিসাব: ৫টির মধ্যে ${checked.values.count { it }} ওয়াক্ত আদায়  •  ${qaza.values.count { it }} ওয়াক্ত কাযা আদায়",
-                "منتخب دن: 5 میں سے ${checked.values.count { it }} ادا  •  ${qaza.values.count { it }} قضا ادا"
-            ),
-            color = DmColors.primary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp
-        )
+        prayers.forEach { prayer ->
+            val pKey = prayer.lowercase(java.util.Locale.US)
+            val pBn = when (pKey) { "fajr" -> "ফজর"; "dhuhr" -> "যোহর"; "asr" -> "আসর"; "maghrib" -> "মাগরিব"; "isha" -> "ইশা"; else -> prayer }
+            val current = statuses[prayer] ?: PrayerStatus.NONE
+            DmCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            prayerLabelForLanguage(pKey, prayer, pBn, lang),
+                            color = DmColors.primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        val badge = when (current) {
+                            PrayerStatus.ON_TIME -> tx3("On Time", "সময়মতো আদায়", "بر وقت ادا") to DmBrandColors.Success
+                            PrayerStatus.QADA -> tx3("Qada", "কাযা আদায়", "قضا ادا") to Color(0xFFD97706)
+                            PrayerStatus.MISSED -> tx3("Missed", "আদায় হয়নি", "ادا نہیں ہوئی") to Color(0xFFDC2626)
+                            PrayerStatus.EXCUSED -> tx3("Excused", "ওজর", "معذور") to DmColors.primary
+                            PrayerStatus.NONE -> tx3("Not set", "অচিহ্নিত", "غیر متعین") to DmColors.textMuted
+                        }
+                        Text(badge.first, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = badge.second)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            Triple(PrayerStatus.ON_TIME, tx3("On Time", "সময়মতো", "بر وقت"), DmBrandColors.Success),
+                            Triple(PrayerStatus.QADA, tx3("Qada", "কাযা", "قضا"), Color(0xFFD97706)),
+                            Triple(PrayerStatus.MISSED, tx3("Missed", "বাকি", "چھوٹی"), Color(0xFFDC2626)),
+                            Triple(PrayerStatus.EXCUSED, tx3("Excused", "ওজর", "معذور"), DmColors.primary)
+                        ).forEach { (status, label, color) ->
+                            val selectedStatus = (current == status)
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clickable(enabled = isTodayOrPast) {
+                                        val next = if (selectedStatus) PrayerStatus.NONE else status
+                                        statuses = statuses.toMutableMap().apply { put(prayer, next) }
+                                        PrayerStatus.save(prefs, dateKey, prayer, next)
+                                    },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selectedStatus) color else DmColors.background,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    width = if (selectedStatus) 1.dp else 0.7.dp,
+                                    color = if (selectedStatus) color else DmColors.borderColor
+                                )
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (selectedStatus) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selectedStatus) Color.White else DmColors.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         DmCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(tx3("Monthly progress", "মাসিক অগ্রগতি", "ماہانہ کارکردگی"), color = DmColors.primary, fontWeight = FontWeight.Bold)
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tx3("7-Day Overview", "গত ৭ দিনের সারসংক্ষেপ", "گزشتہ 7 دن کا خلاصہ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                 Text(
                     tx3(
-                        "$monthCompleted prayers marked as prayed • $monthQaza qaza marked completed",
-                        "$monthCompleted ওয়াক্ত আদায় • $monthQaza ওয়াক্ত কাযা আদায় চিহ্নিত",
-                        "$monthCompleted نمازیں ادا • $monthQaza قضا مکمل"
+                        "On Time: ${weeklyStats[0]}  •  Qada: ${weeklyStats[1]}  •  Missed: ${weeklyStats[2]}  •  Excused: ${weeklyStats[3]}",
+                        "সময়মতো: ${weeklyStats[0]}  •  কাযা: ${weeklyStats[1]}  •  বাকি: ${weeklyStats[2]}  •  ওজর: ${weeklyStats[3]}",
+                        "بر وقت: ${weeklyStats[0]}  •  قضا: ${weeklyStats[1]}  •  چھوٹی: ${weeklyStats[2]}  •  معذور: ${weeklyStats[3]}"
                     ),
                     color = DmColors.textSecondary,
-                    fontSize = 12.sp
+                    fontSize = 11.5.sp
+                )
+                HorizontalDivider(color = DmColors.borderColor, thickness = 0.6.dp)
+                Text(tx3("Monthly progress", "মাসিক অগ্রগতি", "ماہانہ کارکردگی"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                val trackedTotal = (daysToCount * 5).coerceAtLeast(1)
+                LinearProgressIndicator(
+                    progress = { (monthlyStats[0].toFloat() / trackedTotal).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    color = DmBrandColors.Success,
+                    trackColor = DmColors.primary.copy(alpha = 0.12f)
+                )
+                Text(
+                    tx3(
+                        "On Time: ${monthlyStats[0]}  •  Qada: ${monthlyStats[1]}  •  Missed: ${monthlyStats[2]}  •  Excused: ${monthlyStats[3]}",
+                        "সময়মতো: ${monthlyStats[0]}  •  কাযা: ${monthlyStats[1]}  •  বাকি: ${monthlyStats[2]}  •  ওজর: ${monthlyStats[3]}",
+                        "بر وقت: ${monthlyStats[0]}  •  قضا: ${monthlyStats[1]}  •  چھوٹی: ${monthlyStats[2]}  •  معذور: ${monthlyStats[3]}"
+                    ),
+                    color = DmColors.textSecondary,
+                    fontSize = 11.5.sp
                 )
                 Text(
                     tx3(
@@ -950,7 +1111,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                         "یہ اس ایپ میں محفوظ ریکارڈ پر مبنی ذاتی ٹریکر ہے، شرعی فتویٰ نہیں۔"
                     ),
                     color = DmColors.textMuted,
-                    fontSize = 11.sp
+                    fontSize = 10.5.sp
                 )
             }
         }
@@ -969,16 +1130,10 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
         TextButton(
             enabled = isTodayOrPast,
             onClick = {
-                checked = prayers.associateWith { false }
-                qaza = prayers.associateWith { false }
-                prefs.edit().apply {
-                    prayers.forEach {
-                        remove("${dateKey}_$it")
-                        remove("${dateKey}_${it}_qaza")
-                    }
-                }.apply()
+                statuses = prayers.associateWith { PrayerStatus.NONE }
+                prayers.forEach { PrayerStatus.save(prefs, dateKey, it, PrayerStatus.NONE) }
             }
-        ) { Text(tx3("Reset this date's prayer records", "এই দিনের নামাজের হিসাব মুছুন", "اس دن کا ریکارڈ صاف کریں")) }
+        ) { Text(tx3("Reset this date's prayer records", "এই দিনের নামাজের হিসাব মুছুন", "اس تاریخ کا نماز ریکارڈ صاف کریں")) }
     }
 }
 @Composable
