@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,13 +17,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -161,7 +167,18 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var arabicSize by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("font_size", 30f)) }
     var wordSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("word_spacing", 0f)) }
     var lineSpacing by rememberSaveable { mutableFloatStateOf(readerPrefs.getFloat("line_spacing", 1.95f)) }
+    var tajweedEnabled by rememberSaveable { mutableStateOf(readerPrefs.getBoolean("tajweed_enabled", false)) }
+    var showTajweedLegend by rememberSaveable { mutableStateOf(readerPrefs.getBoolean("show_tajweed_legend", true)) }
     var showReaderSettings by rememberSaveable { mutableStateOf(false) }
+    var showLandingTranslation by rememberSaveable { mutableStateOf(false) }
+    var landingTranslationSurah by rememberSaveable { mutableIntStateOf(1) }
+    var landingTafsirTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    val tajweedMap by produceState<Map<String, String>>(initialValue = emptyMap(), tajweedEnabled, context) {
+        if (tajweedEnabled) {
+            value = withContext(Dispatchers.IO) { TajweedDataStore.getRawMap(context) }
+        }
+    }
 
     BackHandler(enabled = page != "home") {
         page = if (page == "reader") readerReturnPage else "home"
@@ -212,6 +229,16 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             wordSpacing = wordSpacing, lineSpacing = lineSpacing,
             onWordSpacing = { wordSpacing = it; readerPrefs.edit().putFloat("word_spacing", it).apply() },
             onLineSpacing = { lineSpacing = it; readerPrefs.edit().putFloat("line_spacing", it).apply() },
+            tajweedEnabled = tajweedEnabled,
+            onTajweedEnabled = {
+                tajweedEnabled = it
+                readerPrefs.edit().putBoolean("tajweed_enabled", it).apply()
+            },
+            showTajweedLegend = showTajweedLegend,
+            onShowTajweedLegend = {
+                showTajweedLegend = it
+                readerPrefs.edit().putBoolean("show_tajweed_legend", it).apply()
+            },
             onDismiss = { showReaderSettings = false }
         )
     }
@@ -231,6 +258,15 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             QuranReaderScreen(
                 modifier, readerTitle, mode, selectedVerses, data.surahs, readingTheme, quranScript, arabicFont,
                 arabicSize, wordSpacing, lineSpacing,
+                tajweedEnabled = tajweedEnabled,
+                showTajweedLegend = showTajweedLegend,
+                tajweedMap = tajweedMap,
+                onToggleTajweedLegend = {
+                    val next = !showTajweedLegend
+                    showTajweedLegend = next
+                    readerPrefs.edit().putBoolean("show_tajweed_legend", next).apply()
+                },
+                allVerses = data.verses,
                 onSettings = { showReaderSettings = true }, onBack = { page = "home" },
                 navigationSurah = navigationSurah,
                 navigationJuz = navigationJuz,
@@ -275,6 +311,11 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             )
         }
         else -> QuranLandingScreen(modifier, mode,
+            tajweedEnabled = tajweedEnabled,
+            onTajweedMode = { enabled ->
+                tajweedEnabled = enabled
+                readerPrefs.edit().putBoolean("tajweed_enabled", enabled).apply()
+            },
             onMode = { mode = it; page = "surahs" },
             onSurahs = { page = "surahs" }, onJuz = { page = "juz" },
             onQuickSurah = { openSurah(it, null) },
@@ -282,14 +323,84 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 val index = data.verses.indexOfFirst { it.surah == 2 && it.ayah == 255 }
                 readerReturnPage = page
                 readerStart = index; readerEnd = index; readerTitle = "Ayat al-Kursi"; page = "reader"
+            },
+            onOpenTranslation = {
+                landingTranslationSurah = 1
+                showLandingTranslation = true
             })
+    }
+    if (showLandingTranslation) {
+        val landingFont = if (quranScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak))
+            else FontFamily(Font(R.font.amiri_regular))
+        val landingVerseMap = remember(data.verses) { data.verses.associateBy { "${it.surah}:${it.ayah}" } }
+        val landingSurahMap = remember(data.surahs) { data.surahs.associateBy { it.index } }
+        val bgCol = if (readingTheme == "Night") DmBrandColors.DarkBackground else DmColors.background
+        val txtCol = if (readingTheme == "Night") DmBrandColors.DarkMainText else DmColors.textPrimary
+        val accCol = if (readingTheme == "Night") Color(0xFF8FB4EE) else DmColors.primary
+        QuranTranslationDialog(
+            initialSurah = landingTranslationSurah,
+            surahList = data.surahs.map { it.index to it.transliteration },
+            getSurahArabicName = { landingSurahMap[it]?.arabicName.orEmpty() },
+            getSurahTotalAyahs = { landingSurahMap[it]?.verses ?: 0 },
+            getAyahArabic = { s, a ->
+                val v = landingVerseMap["$s:$a"]
+                if (v == null) "" else if (quranScript == "IndoPak") v.indopakText
+                else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
+                else v.text
+            },
+            arabicFontFamily = landingFont,
+            readingBg = bgCol,
+            readingText = txtCol,
+            readingAccent = accCol,
+            onOpenTafsir = { s, a -> landingTafsirTarget = s to a },
+            onPreviousSurah = { landingTranslationSurah = it },
+            onNextSurah = { landingTranslationSurah = it },
+            onDismiss = { showLandingTranslation = false }
+        )
+    }
+    landingTafsirTarget?.let { (s, a) ->
+        val sMeta = data.surahs.firstOrNull { it.index == s }
+        if (sMeta != null) {
+            val landingFont = if (quranScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak))
+                else FontFamily(Font(R.font.amiri_regular))
+            val landingVerseMap = remember(data.verses) { data.verses.associateBy { "${it.surah}:${it.ayah}" } }
+            val bgCol = if (readingTheme == "Night") DmBrandColors.DarkBackground else DmColors.background
+            val txtCol = if (readingTheme == "Night") DmBrandColors.DarkMainText else DmColors.textPrimary
+            val accCol = if (readingTheme == "Night") Color(0xFF8FB4EE) else DmColors.primary
+            TafsirIbnKathirDialog(
+                surahNumber = s,
+                surahArabicName = sMeta.arabicName,
+                surahTransliteration = sMeta.transliteration,
+                surahTotalAyahs = sMeta.verses,
+                initialAyah = a,
+                getAyahArabic = { ayahNum ->
+                    val v = landingVerseMap["$s:$ayahNum"]
+                    if (v == null) "" else if (quranScript == "IndoPak") v.indopakText
+                    else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
+                    else v.text
+                },
+                arabicFontFamily = landingFont,
+                readingBg = bgCol,
+                readingText = txtCol,
+                readingAccent = accCol,
+                onDismiss = { landingTafsirTarget = null }
+            )
+        }
     }
 }
 
 @Composable
 private fun QuranLandingScreen(
-    modifier: Modifier, mode: String, onMode: (String) -> Unit, onSurahs: () -> Unit,
-    onJuz: () -> Unit, onQuickSurah: (Int) -> Unit, onAyatKursi: () -> Unit
+    modifier: Modifier,
+    mode: String,
+    tajweedEnabled: Boolean,
+    onTajweedMode: (Boolean) -> Unit,
+    onMode: (String) -> Unit,
+    onSurahs: () -> Unit,
+    onJuz: () -> Unit,
+    onQuickSurah: (Int) -> Unit,
+    onAyatKursi: () -> Unit,
+    onOpenTranslation: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
     val quick = listOf(
@@ -351,7 +462,11 @@ private fun QuranLandingScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    "IndoPak Quran · Offline · 114 Surahs · 30 Juz",
+                                    tx3(
+                                        "IndoPak Default · Tajweed · Tafsir Ibn Kathir",
+                                        "ইন্দোপাক ডিফল্ট · তাজবীদ · তাফসীর ইবনে কাসীর",
+                                        "انڈوپاک · تجوید · تفسیر ابنِ کثیر"
+                                    ),
                                     fontSize = 11.5.sp,
                                     color = DmColors.textMuted
                                 )
@@ -365,11 +480,138 @@ private fun QuranLandingScreen(
             DmManuscriptDivider()
         }
         item {
-            DmSectionHeader(title = "Choose your reading mode")
+            DmSectionHeader(title = tx3("Quran Display Style", "কুরআন পাঠের ধরন", "قرآن پڑھنے کا انداز"))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    onClick = { onTajweedMode(false) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (!tajweedEnabled) DmColors.primarySoft else DmColors.surface,
+                    border = BorderStroke(
+                        if (!tajweedEnabled) 1.5.dp else 1.dp,
+                        if (!tajweedEnabled) DmColors.primary else DmColors.borderColor
+                    )
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.MenuBook,
+                                contentDescription = null,
+                                tint = if (!tajweedEnabled) DmColors.primary else DmColors.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                tx3("Standard Quran", "সাধারণ কুরআন", "عام قرآن"),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = if (!tajweedEnabled) DmColors.primary else DmColors.textPrimary
+                            )
+                        }
+                        Text(
+                            tx3("IndoPak script (Default)", "ইন্দোপাক লিপি (ডিফল্ট)", "انڈوپاک رسم الخط"),
+                            fontSize = 10.5.sp,
+                            color = DmColors.textMuted
+                        )
+                    }
+                }
+                Surface(
+                    onClick = { onTajweedMode(true) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (tajweedEnabled) DmColors.primarySoft else DmColors.surface,
+                    border = BorderStroke(
+                        if (tajweedEnabled) 1.5.dp else 1.dp,
+                        if (tajweedEnabled) DmColors.primary else DmColors.borderColor
+                    )
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Palette,
+                                contentDescription = null,
+                                tint = if (tajweedEnabled) DmColors.primary else DmColors.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                tx3("Tajweed Color", "তাজবীদ কালার", "تجوید رنگین"),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = if (tajweedEnabled) DmColors.primary else DmColors.textPrimary
+                            )
+                        }
+                        Text(
+                            tx3("Verified Uthmani Tajweed", "যাচাইকৃত উসমানী তাজবীদ", "تصدیق شدہ عثمانی تجوید"),
+                            fontSize = 10.5.sp,
+                            color = DmColors.textMuted
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            DmCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = DmColors.accent.copy(alpha = 0.36f),
+                onClick = onOpenTranslation
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    DmIconBadge(
+                        icon = Icons.Outlined.Translate,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        containerColor = DmColors.primarySoft,
+                        tint = DmColors.primary
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            tx3("Arabic + Translation", "আরবি + অনুবাদ", "عربی + ترجمہ"),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.5.sp,
+                            color = DmColors.textPrimary
+                        )
+                        Text(
+                            tx3(
+                                "Bengali · English · Urdu · Verified translators · Offline cache",
+                                "বাংলা · English · اردو · যাচাইকৃত অনুবাদক · অফলাইন ক্যাশ",
+                                "اردو · বাংলা · English · مستند تراجم · آف لائن کیش"
+                            ),
+                            fontSize = 11.sp,
+                            color = DmColors.textMuted
+                        )
+                    }
+                    DmStatusPill(
+                        text = tx3("Read", "পড়ুন", "پڑھیں"),
+                        containerColor = DmColors.primarySoft,
+                        contentColor = DmColors.primary
+                    )
+                }
+            }
+        }
+        item {
+            DmSectionHeader(title = tx3("Choose your reading mode", "পড়ার মোড নির্বাচন করুন", "پڑھنے کا طریقہ منتخب کریں"))
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ReadingModeCard("Nazra Quran", "Continuous reading", Icons.Outlined.MenuBook, Modifier.weight(1f)) { onMode("Nazra") }
-                ReadingModeCard("Hifz Quran", "Verse-focused reading", Icons.Outlined.Book, Modifier.weight(1f)) { onMode("Hifz") }
+                ReadingModeCard(tx3("Nazra Quran", "নাজেরা কুরআন", "ناظرہ قرآن"), tx3("Continuous reading", "ধারাবাহিক পড়া", "مسلسل تلاوت"), Icons.Outlined.MenuBook, Modifier.weight(1f)) { onMode("Nazra") }
+                ReadingModeCard(tx3("Hifz Quran", "হিফজ কুরআন", "حفظ قرآن"), tx3("Verse-focused reading", "আয়াত-ভিত্তিক পড়া", "آیت پر مرکوز"), Icons.Outlined.Book, Modifier.weight(1f)) { onMode("Hifz") }
             }
         }
         item {
@@ -644,13 +886,48 @@ private fun QuranReaderSettingsDialog(
     onScript: (String) -> Unit, onFont: (String) -> Unit, onFontSize: (Float) -> Unit,
     wordSpacing: Float, lineSpacing: Float,
     onWordSpacing: (Float) -> Unit, onLineSpacing: (Float) -> Unit,
+    tajweedEnabled: Boolean, onTajweedEnabled: (Boolean) -> Unit,
+    showTajweedLegend: Boolean, onShowTajweedLegend: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Reading appearance") },
+        title = { Text(tx3("Reading appearance", "পড়ার সেটিংস", "تلاوت کی ترتیبات")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(tx3("Display style", "প্রদর্শন ধরন", "قرآن کا انداز"), fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !tajweedEnabled,
+                        onClick = { onTajweedEnabled(false) },
+                        label = { Text(tx3("Standard", "সাধারণ", "عام"), fontSize = 11.5.sp) }
+                    )
+                    FilterChip(
+                        selected = tajweedEnabled,
+                        onClick = { onTajweedEnabled(true) },
+                        label = { Text(tx3("Tajweed Color", "তাজবীদ কালার", "تجوید رنگین"), fontSize = 11.5.sp) }
+                    )
+                }
+                if (tajweedEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(tx3("Show Tajweed legend", "তাজবীদ লিজেন্ড দেখান", "تجوید رہنمائی دکھائیں"), fontSize = 12.sp)
+                        Switch(checked = showTajweedLegend, onCheckedChange = onShowTajweedLegend)
+                    }
+                    Text(
+                        tx3(
+                            "Uses verified Uthmani Tajweed annotations (CC BY 4.0). IndoPak stays default in Standard mode.",
+                            "যাচাইকৃত উসমানী তাজবীদ টীকা ব্যবহৃত হচ্ছে। সাধারণ মোডে ইন্দোপাক ডিফল্ট থাকে।",
+                            "تصدیق شدہ عثمانی تجوید نشانات استعمال ہو رہے ہیں۔ عام موڈ میں انڈوپاک ہی رہتا ہے۔"
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                HorizontalDivider()
                 Text("Page theme", fontWeight = FontWeight.SemiBold)
                 listOf("Paper", "White", "Sepia", "Green", "Night").chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -660,14 +937,16 @@ private fun QuranReaderSettingsDialog(
                     }
                 }
                 HorizontalDivider()
-                Text("Quran script", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("IndoPak", "Uthmani").forEach { option ->
-                        FilterChip(selected = script == option, onClick = { onScript(option) }, label = { Text(option) })
+                if (!tajweedEnabled) {
+                    Text("Quran script", fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("IndoPak", "Uthmani").forEach { option ->
+                            FilterChip(selected = script == option, onClick = { onScript(option) }, label = { Text(option) })
+                        }
                     }
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
-                if (script == "IndoPak") {
+                if (!tajweedEnabled && script == "IndoPak") {
                     Text("Compatible DigitalKhatt IndoPak font is applied automatically.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Text("Arabic font style", fontWeight = FontWeight.SemiBold)
@@ -706,6 +985,11 @@ private fun QuranReaderScreen(
     modifier: Modifier, title: String, mode: String, verses: List<QuranVerse>,
     surahs: List<QuranSurah>, readingTheme: String, quranScript: String, arabicFont: String, arabicSize: Float,
     wordSpacing: Float, lineSpacing: Float,
+    tajweedEnabled: Boolean,
+    showTajweedLegend: Boolean,
+    tajweedMap: Map<String, String>,
+    onToggleTajweedLegend: () -> Unit,
+    allVerses: List<QuranVerse>,
     onSettings: () -> Unit, onBack: () -> Unit,
     navigationSurah: QuranSurah?, navigationJuz: Int?, progressAyah: Int, progressTotal: Int,
     savedScrollIndex: Int, savedScrollOffset: Int,
@@ -720,7 +1004,9 @@ private fun QuranReaderScreen(
         "White" -> Triple(DmBrandColors.CardSurface, DmBrandColors.PrimaryText, DmBrandColors.PrimaryBlue)
         else -> Triple(DmBrandColors.MainBackground, DmBrandColors.PrimaryText, DmBrandColors.PrimaryBlue)
     }
-    val arabicFamily = if (quranScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak)) else when (arabicFont) {
+    val isDarkReading = readingTheme == "Night"
+    val effectiveScript = if (tajweedEnabled) "Uthmani" else quranScript
+    val arabicFamily = if (effectiveScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak)) else when (arabicFont) {
         "Amiri" -> FontFamily(Font(R.font.amiri_regular))
         "Scheherazade" -> FontFamily(Font(R.font.scheherazade_new_regular))
         "System Sans" -> FontFamily.SansSerif
@@ -728,6 +1014,7 @@ private fun QuranReaderScreen(
         else -> FontFamily(Font(R.font.amiri_regular))
     }
     val surahByIndex = remember(surahs) { surahs.associateBy { it.index } }
+    val verseByKey = remember(allVerses) { allVerses.associateBy { "${it.surah}:${it.ayah}" } }
     val groups = remember(verses) {
         verses.groupBy { it.surah }.flatMap { (surahNumber, surahAyahs) ->
             surahAyahs.chunked(12).mapIndexed { index, chunk -> QuranReaderChunk(surahNumber, chunk, index == 0) }
@@ -737,6 +1024,10 @@ private fun QuranReaderScreen(
     var isNavigating by remember { mutableStateOf(false) }
     var showResetProgressDialog by remember { mutableStateOf(false) }
     var resetProgressSignal by remember { mutableIntStateOf(0) }
+    var tafsirTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var translationSurah by remember { mutableStateOf<Int?>(null) }
+    var showTajweedLegendDialog by remember { mutableStateOf(false) }
+
     LaunchedEffect(title, verses.firstOrNull()?.surah, verses.firstOrNull()?.ayah, savedScrollIndex, savedScrollOffset) {
         isNavigating = true
         val hasSavedPosition = navigationSurah != null || navigationJuz != null
@@ -780,14 +1071,114 @@ private fun QuranReaderScreen(
     LaunchedEffect(resetProgressSignal) {
         if (resetProgressSignal > 0) listState.scrollToItem(0)
     }
+
+    // Tafsir Ibn Kathir Full-Screen Reader Dialog
+    tafsirTarget?.let { (tSurah, tAyah) ->
+        val sMeta = surahByIndex[tSurah]
+        if (sMeta != null) {
+            TafsirIbnKathirDialog(
+                surahNumber = tSurah,
+                surahArabicName = sMeta.arabicName,
+                surahTransliteration = sMeta.transliteration,
+                surahTotalAyahs = sMeta.verses,
+                initialAyah = tAyah,
+                getAyahArabic = { ayahNum ->
+                    val v = verseByKey["$tSurah:$ayahNum"]
+                    if (v == null) "" else if (effectiveScript == "IndoPak") v.indopakText
+                    else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
+                    else v.text
+                },
+                arabicFontFamily = arabicFamily,
+                readingBg = palette.first,
+                readingText = palette.second,
+                readingAccent = palette.third,
+                onDismiss = { tafsirTarget = null }
+            )
+        }
+    }
+
+    translationSurah?.let { tSurah ->
+        QuranTranslationDialog(
+            initialSurah = tSurah,
+            surahList = surahs.map { it.index to it.transliteration },
+            getSurahArabicName = { surahByIndex[it]?.arabicName.orEmpty() },
+            getSurahTotalAyahs = { surahByIndex[it]?.verses ?: 0 },
+            getAyahArabic = { s, a ->
+                val v = verseByKey["$s:$a"]
+                if (v == null) "" else if (effectiveScript == "IndoPak") v.indopakText
+                else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
+                else v.text
+            },
+            arabicFontFamily = arabicFamily,
+            readingBg = palette.first,
+            readingText = palette.second,
+            readingAccent = palette.third,
+            onOpenTafsir = { s, a -> tafsirTarget = s to a },
+            onPreviousSurah = { translationSurah = it },
+            onNextSurah = { translationSurah = it },
+            onDismiss = { translationSurah = null }
+        )
+    }
+
+    if (showTajweedLegendDialog) {
+        TajweedLegendDialog(
+            isDark = isDarkReading,
+            onDismiss = { showTajweedLegendDialog = false }
+        )
+    }
+
     Column(modifier.fillMaxSize().background(palette.first)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = palette.second) }
             Column(Modifier.weight(1f)) {
                 Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = palette.second)
-                Text("$mode Quran · Arabic only", fontSize = 11.sp, color = palette.second.copy(alpha = .68f))
+                Text(
+                    if (tajweedEnabled) "$mode · Tajweed Color (Uthmani)" else "$mode Quran · $effectiveScript",
+                    fontSize = 11.sp,
+                    color = palette.second.copy(alpha = .68f)
+                )
+            }
+            if (tajweedEnabled) {
+                IconButton(onClick = { showTajweedLegendDialog = true }) {
+                    Icon(Icons.Outlined.Info, contentDescription = "Tajweed legend", tint = palette.third)
+                }
+            }
+            IconButton(
+                onClick = {
+                    val s = navigationSurah?.index ?: verses.firstOrNull()?.surah
+                    if (s != null) translationSurah = s
+                }
+            ) {
+                Icon(
+                    Icons.Outlined.Translate,
+                    contentDescription = tx3("Translation", "অনুবাদ", "ترجمہ"),
+                    tint = palette.third
+                )
+            }
+            TextButton(
+                onClick = {
+                    val firstVerse = verses.firstOrNull()
+                    if (firstVerse != null) {
+                        val initialAyah = if (navigationSurah != null && progressAyah in 1..navigationSurah.verses) progressAyah else firstVerse.ayah
+                        tafsirTarget = firstVerse.surah to initialAyah
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+            ) {
+                Icon(Icons.Outlined.AutoStories, contentDescription = null, tint = palette.third, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(tx3("Tafsir", "তাফসীর", "تفسیر"), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = palette.third)
             }
             IconButton(onClick = onSettings) { Icon(Icons.Outlined.Tune, contentDescription = "Reading settings", tint = palette.third) }
+        }
+        if (tajweedEnabled && showTajweedLegend) {
+            TajweedLegendStrip(
+                isDark = isDarkReading,
+                bgColor = palette.second.copy(alpha = 0.05f),
+                textColor = palette.second,
+                borderColor = palette.third.copy(alpha = 0.2f),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
+            )
         }
         if (navigationSurah != null || navigationJuz != null) {
             val progressUnit = if (navigationSurah != null) "Surah" else "Juz"
@@ -799,7 +1190,12 @@ private fun QuranReaderScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$progressUnit progress", color = palette.second.copy(alpha = .75f), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        "$progressUnit progress · ${tx3("Tap any Ayah for Tafsir", "তাফসীরের জন্য আয়াতে ট্যাপ করুন", "تفسیر کے لیے آیت پر ٹیپ کریں")}",
+                        color = palette.second.copy(alpha = .72f),
+                        fontSize = 10.5.sp,
+                        modifier = Modifier.weight(1f)
+                    )
                     Text("${(progressFraction * 100).toInt()}%", color = palette.third, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     TextButton(
                         onClick = { showResetProgressDialog = true },
@@ -829,13 +1225,24 @@ private fun QuranReaderScreen(
                 val surahNumber = chunk.surah
                 val ayahs = chunk.ayahs
                 val surah = surahByIndex[surahNumber]
-                val continuousText = remember(ayahs, quranScript, arabicSize, palette.third) {
+                val continuousText = remember(ayahs, effectiveScript, arabicSize, palette.third, tajweedEnabled, tajweedMap, isDarkReading) {
                     buildAnnotatedString {
                         ayahs.forEach { verse ->
-                            val text = if (quranScript == "IndoPak") verse.indopakText
+                            val startOffset = length
+                            val plainFallback = if (effectiveScript == "IndoPak") verse.indopakText
                                 else if (verse.ayah == 1 && verse.surah != 1 && verse.surah != 9)
                                     verse.text.removePrefix(QURAN_BASMALA).trimStart() else verse.text
-                            append(text)
+                            if (tajweedEnabled) {
+                                val tagged = tajweedMap["${verse.surah}:${verse.ayah}"]
+                                TajweedDataStore.appendVerse(
+                                    builder = this,
+                                    rawTagged = tagged,
+                                    fallbackText = plainFallback,
+                                    isDark = isDarkReading
+                                )
+                            } else {
+                                append(plainFallback)
+                            }
                             append(" ")
                             withStyle(
                                 SpanStyle(
@@ -847,9 +1254,19 @@ private fun QuranReaderScreen(
                                 append('\u06DD')
                                 append(arabicIndic(verse.ayah))
                             }
+                            val endOffset = length
+                            addStringAnnotation(
+                                tag = "ayah_tap",
+                                annotation = "${verse.surah}:${verse.ayah}",
+                                start = startOffset,
+                                end = endOffset
+                            )
                             append(" ")
                         }
                     }
+                }
+                var textLayoutResult by remember(continuousText) {
+                    mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null)
                 }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (surah != null) {
@@ -863,29 +1280,53 @@ private fun QuranReaderScreen(
                         )
                         if (chunk.showHeader) Text(surah.transliteration, color = palette.second.copy(alpha = .65f), fontSize = 11.sp)
                         if (chunk.showHeader && ayahs.firstOrNull()?.ayah == 1 &&
-                            ((quranScript == "IndoPak" && surahNumber != 9) ||
-                             (quranScript == "Uthmani" && surahNumber != 1 && surahNumber != 9))) {
+                            ((effectiveScript == "IndoPak" && surahNumber != 9) ||
+                             (effectiveScript == "Uthmani" && surahNumber != 1 && surahNumber != 9))) {
                             Spacer(Modifier.height(9.dp))
-                            val basmala = if (quranScript == "IndoPak") INDOPAK_BASMALA else QURAN_BASMALA
-                            Text(
-                                basmala,
-                                fontSize = (arabicSize * .88f).sp,
-                                lineHeight = (arabicSize * 1.55f).sp,
-                                textAlign = TextAlign.Center,
-                                fontFamily = arabicFamily,
-                                color = palette.second
-                            )
+                            val basmala = if (effectiveScript == "IndoPak") INDOPAK_BASMALA else QURAN_BASMALA
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    basmala,
+                                    fontSize = (arabicSize * .88f).sp,
+                                    lineHeight = (arabicSize * 1.55f).sp,
+                                    textAlign = TextAlign.Center,
+                                    fontFamily = arabicFamily,
+                                    color = palette.second
+                                )
+                            }
                         }
                     }
-                    Text(
-                        text = continuousText,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        fontSize = arabicSize.sp,
-                        lineHeight = (arabicSize * lineSpacing).sp,
-                        textAlign = TextAlign.Justify,
-                        fontFamily = arabicFamily,
-                        color = palette.second,
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = continuousText,
+                            onTextLayout = { textLayoutResult = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .pointerInput(continuousText) {
+                                    detectTapGestures { pos ->
+                                        val layout = textLayoutResult ?: return@detectTapGestures
+                                        val offset = layout.getOffsetForPosition(pos)
+                                        val hit = continuousText.getStringAnnotations(
+                                            tag = "ayah_tap",
+                                            start = offset,
+                                            end = offset
+                                        ).firstOrNull()?.item
+                                        if (hit != null) {
+                                            val parts = hit.split(":")
+                                            val s = parts.getOrNull(0)?.toIntOrNull()
+                                            val a = parts.getOrNull(1)?.toIntOrNull()
+                                            if (s != null && a != null) tafsirTarget = s to a
+                                        }
+                                    }
+                                },
+                            fontSize = arabicSize.sp,
+                            lineHeight = (arabicSize * lineSpacing).sp,
+                            textAlign = TextAlign.Justify,
+                            fontFamily = arabicFamily,
+                            color = palette.second,
+                        )
+                    }
                 }
             }
             if (navigationSurah != null) {
@@ -927,7 +1368,11 @@ private fun QuranReaderScreen(
             }
             item(key = "quran_attribution", contentType = "footer") {
                 Text(
-                    if (quranScript == "IndoPak") "DigitalKhatt IndoPak · Offline Quran Text" else "Tanzil Project · Uthmani Quran Text",
+                    when {
+                        tajweedEnabled -> "Tajweed annotations: Quran.com / AlQuran Cloud (CC BY 4.0) · Uthmani Script"
+                        effectiveScript == "IndoPak" -> "DigitalKhatt IndoPak · Offline Quran Text"
+                        else -> "Tanzil Project · Uthmani Quran Text"
+                    },
                     Modifier.fillMaxWidth().padding(top = 12.dp),
                     textAlign = TextAlign.Center,
                     fontSize = 10.sp,

@@ -1295,6 +1295,11 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
 
 @Composable
 fun HijriCalendarScreen(modifier: Modifier = Modifier) {
+    EnhancedHijriCalendarScreen(modifier)
+}
+
+@Composable
+private fun LegacyHijriCalendarUnused(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val bn = LocalDmLanguage.current == "bn"
     var offsetDays by remember { mutableIntStateOf(HijriDateHelper.getOffsetDays(context)) }

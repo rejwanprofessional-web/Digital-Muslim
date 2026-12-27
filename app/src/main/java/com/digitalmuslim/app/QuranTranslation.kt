@@ -1,0 +1,912 @@
+package com.digitalmuslim.app
+
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+internal data class TranslationEdition(
+    val id: String,
+    val langCode: String,
+    val nativeLang: String,
+    val translatorName: String,
+    val shortLabel: String,
+    val isRtl: Boolean
+)
+
+internal val DmTranslationEditions = listOf(
+    TranslationEdition("bn.bengali", "bn", "বাংলা", "Muhiuddin Khan (মুহিউদ্দীন খান)", "Muhiuddin Khan", false),
+    TranslationEdition("bn.hoque", "bn", "বাংলা", "Zohurul Hoque (জহুরুল হক)", "Zohurul Hoque", false),
+    TranslationEdition("en.sahih", "en", "English", "Saheeh International", "Saheeh Int.", false),
+    TranslationEdition("en.pickthall", "en", "English", "Mohammed Marmaduke Pickthall", "Pickthall", false),
+    TranslationEdition("en.yusufali", "en", "English", "Abdullah Yusuf Ali", "Yusuf Ali", false),
+    TranslationEdition("ur.jalandhry", "ur", "اردو", "Fateh Muhammad Jalandhry (فتح محمد جالندھری)", "Jalandhry", true),
+    TranslationEdition("ur.junagarhi", "ur", "اردو", "Muhammad Junagarhi (محمد جوناگڑھی)", "Junagarhi", true)
+)
+
+internal fun defaultTranslationForLanguage(langCode: String): TranslationEdition =
+    when (langCode) {
+        "bn" -> DmTranslationEditions.first { it.id == "bn.bengali" }
+        "ur" -> DmTranslationEditions.first { it.id == "ur.jalandhry" }
+        else -> DmTranslationEditions.first { it.id == "en.sahih" }
+    }
+
+internal sealed class TranslationLoadState {
+    data object Loading : TranslationLoadState()
+    data class Success(val ayahs: Map<Int, String>, val fromCache: Boolean) : TranslationLoadState()
+    data class Error(val message: String) : TranslationLoadState()
+}
+
+internal object QuranTranslationRepository {
+    private val memoryCache = mutableMapOf<String, Map<Int, String>>()
+
+    private fun surahUrl(editionId: String, surah: Int): String =
+        "https://api.alquran.cloud/v1/surah/$surah/$editionId"
+
+    private fun cacheDir(context: Context, editionId: String): File =
+        File(context.filesDir, "translation_cache/$editionId").apply { mkdirs() }
+
+    private fun cacheFile(context: Context, editionId: String, surah: Int): File =
+        File(cacheDir(context, editionId), "$surah.json")
+
+    fun isSurahCached(context: Context, editionId: String, surah: Int): Boolean {
+        val f = cacheFile(context, editionId, surah)
+        return f.exists() && f.length() > 16L
+    }
+
+    fun cachedSurahCount(context: Context, editionId: String): Int {
+        val dir = File(context.filesDir, "translation_cache/$editionId")
+        if (!dir.exists()) return 0
+        return dir.listFiles()?.count { it.name.endsWith(".json") && it.length() > 16L } ?: 0
+    }
+
+    fun clearCache(context: Context, editionId: String) {
+        val dir = File(context.filesDir, "translation_cache/$editionId")
+        if (dir.exists()) dir.deleteRecursively()
+        synchronized(memoryCache) {
+            memoryCache.keys.removeAll { it.startsWith("$editionId:") }
+        }
+    }
+
+    /** Strictly verifies surah number matches expectedSurah and numberInSurah > 0. */
+    internal fun parseSurahResponse(raw: String, expectedSurah: Int): Map<Int, String> {
+        val root = JSONObject(raw)
+        val data = root.getJSONObject("data")
+        val actualSurah = data.optInt("number", -1)
+        require(actualSurah == expectedSurah) { "Surah mismatch: expected $expectedSurah, got $actualSurah" }
+        val ayahsArr = data.getJSONArray("ayahs")
+        val map = linkedMapOf<Int, String>()
+        for (i in 0 until ayahsArr.length()) {
+            val obj = ayahsArr.optJSONObject(i) ?: continue
+            val ayahNum = obj.optInt("numberInSurah", -1)
+            val text = obj.optString("text", "").trim()
+            if (ayahNum > 0 && text.isNotBlank()) {
+                map[ayahNum] = text
+            }
+        }
+        return map
+    }
+
+    private fun downloadRaw(urlStr: String): String {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12_000
+            readTimeout = 20_000
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun loadSurah(
+        context: Context,
+        edition: TranslationEdition,
+        surah: Int
+    ): TranslationLoadState = withContext(Dispatchers.IO) {
+        if (surah !in 1..114) return@withContext TranslationLoadState.Error("Invalid Surah number.")
+        val memKey = "${edition.id}:$surah"
+        synchronized(memoryCache) { memoryCache[memKey] }?.let { cached ->
+            return@withContext TranslationLoadState.Success(cached, fromCache = true)
+        }
+        val file = cacheFile(context, edition.id, surah)
+        if (file.exists() && file.length() > 16L) {
+            val parsed = runCatching { parseSurahResponse(file.readText(Charsets.UTF_8), surah) }.getOrNull()
+            if (parsed != null && parsed.isNotEmpty()) {
+                synchronized(memoryCache) { memoryCache[memKey] = parsed }
+                return@withContext TranslationLoadState.Success(parsed, fromCache = true)
+            }
+        }
+        val raw = runCatching { downloadRaw(surahUrl(edition.id, surah)) }.getOrElse { err ->
+            return@withContext TranslationLoadState.Error(
+                err.message ?: "Unable to fetch translation. Check your internet connection."
+            )
+        }
+        val parsed = runCatching { parseSurahResponse(raw, surah) }.getOrElse { err ->
+            return@withContext TranslationLoadState.Error("Translation parsing error: ${err.message}")
+        }
+        if (parsed.isEmpty()) {
+            return@withContext TranslationLoadState.Error("No verified translation text returned for Surah $surah.")
+        }
+        runCatching { file.writeText(raw, Charsets.UTF_8) }
+        synchronized(memoryCache) { memoryCache[memKey] = parsed }
+        TranslationLoadState.Success(parsed, fromCache = false)
+    }
+
+    suspend fun downloadSurahForOffline(
+        context: Context,
+        edition: TranslationEdition,
+        surah: Int
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = cacheFile(context, edition.id, surah)
+            if (file.exists() && file.length() > 16L) return@runCatching
+            val raw = downloadRaw(surahUrl(edition.id, surah))
+            val parsed = parseSurahResponse(raw, surah)
+            require(parsed.isNotEmpty()) { "Empty translation response for Surah $surah" }
+            file.writeText(raw, Charsets.UTF_8)
+            synchronized(memoryCache) { memoryCache["${edition.id}:$surah"] = parsed }
+        }
+    }
+}
+
+@Composable
+internal fun QuranTranslationDialog(
+    initialSurah: Int,
+    surahList: List<Pair<Int, String>>, // (index, transliteration)
+    getSurahArabicName: (Int) -> String,
+    getSurahTotalAyahs: (Int) -> Int,
+    getAyahArabic: (Int, Int) -> String,
+    arabicFontFamily: FontFamily,
+    readingBg: Color,
+    readingText: Color,
+    readingAccent: Color,
+    onOpenTafsir: (Int, Int) -> Unit,
+    onPreviousSurah: (Int) -> Unit,
+    onNextSurah: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val appLang = LocalDmLanguage.current
+    val prefs = remember { context.getSharedPreferences("translation_prefs", Context.MODE_PRIVATE) }
+    val scope = rememberCoroutineScope()
+
+    var currentSurah by remember(initialSurah) { mutableIntStateOf(initialSurah.coerceIn(1, 114)) }
+    var selectedEdition by remember {
+        val savedId = prefs.getString("edition_id", null)
+        mutableStateOf(
+            DmTranslationEditions.firstOrNull { it.id == savedId }
+                ?: defaultTranslationForLanguage(appLang)
+        )
+    }
+    // Default is Arabic + Translation as requested; user can switch to Translation Only with one tap
+    var showArabic by remember { mutableStateOf(prefs.getBoolean("show_arabic", true)) }
+    var textSizeSp by remember { mutableFloatStateOf(prefs.getFloat("text_size", 16f).coerceIn(13f, 26f)) }
+    var arabicSizeSp by remember { mutableFloatStateOf(prefs.getFloat("arabic_size", 24f).coerceIn(18f, 38f)) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showOfflinePanel by remember { mutableStateOf(false) }
+    var showDownloadAllConfirm by remember { mutableStateOf(false) }
+    var showSurahPicker by remember { mutableStateOf(false) }
+
+    var state by remember { mutableStateOf<TranslationLoadState>(TranslationLoadState.Loading) }
+    var retryTick by remember { mutableIntStateOf(0) }
+    var surahCached by remember { mutableStateOf(false) }
+    var cachedCount by remember { mutableIntStateOf(0) }
+    var savingSurah by remember { mutableStateOf(false) }
+    var offlineMsg by remember { mutableStateOf("") }
+    var bulkJob by remember { mutableStateOf<Job?>(null) }
+    var bulkProgress by remember { mutableIntStateOf(0) }
+
+    val surahName = remember(currentSurah, surahList) {
+        surahList.firstOrNull { it.first == currentSurah }?.second ?: "Surah $currentSurah"
+    }
+    val surahArabic = remember(currentSurah) { getSurahArabicName(currentSurah) }
+    val totalAyahs = remember(currentSurah) { getSurahTotalAyahs(currentSurah) }
+
+    if (showSurahPicker) {
+        AlertDialog(
+            onDismissRequest = { showSurahPicker = false },
+            title = { Text(tx3("Jump to Surah", "সূরা নির্বাচন করুন", "سورت منتخب کریں")) },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(surahList, key = { it.first }) { (num, name) ->
+                        val active = num == currentSurah
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) DmColors.primarySoft else Color.Transparent)
+                                .clickable {
+                                    currentSurah = num
+                                    showSurahPicker = false
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = num.toString(),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DmColors.primary,
+                                modifier = Modifier.width(26.dp)
+                            )
+                            Text(
+                                text = name,
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                color = DmColors.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = getSurahArabicName(num),
+                                fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                                fontSize = 16.sp,
+                                color = DmColors.primary
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSurahPicker = false }) {
+                    Text(tx3("Close", "বন্ধ করুন", "بند کریں"))
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(selectedEdition, currentSurah, retryTick) {
+        state = TranslationLoadState.Loading
+        surahCached = QuranTranslationRepository.isSurahCached(context, selectedEdition.id, currentSurah)
+        cachedCount = QuranTranslationRepository.cachedSurahCount(context, selectedEdition.id)
+        state = QuranTranslationRepository.loadSurah(context, selectedEdition, currentSurah)
+        surahCached = QuranTranslationRepository.isSurahCached(context, selectedEdition.id, currentSurah)
+        cachedCount = QuranTranslationRepository.cachedSurahCount(context, selectedEdition.id)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { bulkJob?.cancel() }
+    }
+
+    val translationFont = when (selectedEdition.langCode) {
+        "bn" -> UrduKalpurushFont
+        "ur" -> UrduDisplayFont
+        else -> FontFamily.Default
+    }
+    val translationDir = if (selectedEdition.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val translationLineHeight = if (selectedEdition.langCode == "ur") (textSizeSp * 2.05f).sp else (textSizeSp * 1.6f).sp
+    val borderColor = readingText.copy(alpha = 0.14f)
+    val cardBg = readingText.copy(alpha = 0.05f)
+
+    if (showDownloadAllConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDownloadAllConfirm = false },
+            title = { Text(tx3("Download Full Translation?", "সম্পূর্ণ অনুবাদ ডাউনলোড করবেন?", "مکمل ترجمہ ڈاؤن لوڈ کریں؟")) },
+            text = {
+                Text(
+                    tx3(
+                        "Downloads all 114 Surahs of ${selectedEdition.translatorName} (${selectedEdition.nativeLang}) for offline reading (approx. 1.5–3 MB). You can cancel or clear cache anytime.",
+                        "অফলাইনে পড়ার জন্য ${selectedEdition.translatorName}-এর ১১৪টি সূরার অনুবাদ ডাউনলোড হবে (প্রায় ১.৫–৩ MB)। যেকোনো সময় বাতিল বা মুছে ফেলা যাবে।",
+                        "آف لائن مطالعے کے لیے ${selectedEdition.translatorName} کی تمام 114 سورتوں کا ترجمہ ڈاؤن لوڈ ہوگا (تقریباً 1.5–3 MB)۔"
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDownloadAllConfirm = false
+                    bulkJob?.cancel()
+                    bulkProgress = 0
+                    offlineMsg = ""
+                    val ed = selectedEdition
+                    bulkJob = scope.launch {
+                        var fails = 0
+                        try {
+                            for (s in 1..114) {
+                                if (!isActive) break
+                                val r = QuranTranslationRepository.downloadSurahForOffline(context, ed, s)
+                                if (r.isFailure) fails++
+                                bulkProgress = s
+                                cachedCount = QuranTranslationRepository.cachedSurahCount(context, ed.id)
+                            }
+                            offlineMsg = if (fails == 0) {
+                                "All 114 Surahs saved offline."
+                            } else {
+                                "Saved with $fails failed Surah(s). Tap again to retry."
+                            }
+                            surahCached = QuranTranslationRepository.isSurahCached(context, ed.id, currentSurah)
+                        } catch (_: CancellationException) {
+                            offlineMsg = "Paused at $bulkProgress / 114."
+                        } finally {
+                            bulkJob = null
+                        }
+                    }
+                }) { Text(tx3("Download", "ডাউনলোড", "ڈاؤن لوڈ")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDownloadAllConfirm = false }) {
+                    Text(tx3("Cancel", "বাতিল", "منسوخ"))
+                }
+            }
+        )
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = readingBg) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // ── Header Bar ───────────────────────────────────────────────
+                Surface(color = readingBg, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = onDismiss) {
+                                Icon(Icons.Outlined.Close, contentDescription = "Close", tint = readingText)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { showSurahPicker = true }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "$currentSurah. $surahName ▾",
+                                    fontFamily = FontFamily.Default,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = readingAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${selectedEdition.shortLabel} · ${selectedEdition.nativeLang} · $totalAyahs Ayahs",
+                                    fontFamily = FontFamily.Default,
+                                    fontSize = 11.sp,
+                                    color = readingText.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(onClick = { showSettings = !showSettings }) {
+                                Icon(
+                                    Icons.Outlined.Tune,
+                                    contentDescription = "Display settings",
+                                    tint = if (showSettings) readingAccent else readingText.copy(alpha = 0.78f)
+                                )
+                            }
+                            IconButton(onClick = { showOfflinePanel = !showOfflinePanel }) {
+                                Icon(
+                                    if (surahCached) Icons.Outlined.DownloadDone else Icons.Outlined.CloudDownload,
+                                    contentDescription = "Offline download",
+                                    tint = if (surahCached) DmBrandColors.Success else readingText.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+
+                        // Arabic + Translation / Translation Only toggle
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = showArabic,
+                                onClick = {
+                                    showArabic = true
+                                    prefs.edit().putBoolean("show_arabic", true).apply()
+                                },
+                                label = {
+                                    Text(
+                                        tx3("Arabic + Translation", "আরবি + অনুবাদ", "عربی + ترجمہ"),
+                                        fontSize = 11.5.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = !showArabic,
+                                onClick = {
+                                    showArabic = false
+                                    prefs.edit().putBoolean("show_arabic", false).apply()
+                                },
+                                label = {
+                                    Text(
+                                        tx3("Translation Only", "শুধু অনুবাদ", "صرف ترجمہ"),
+                                        fontSize = 11.5.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Language Switcher
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("bn" to "বাংলা", "en" to "English", "ur" to "اردو").forEach { (code, label) ->
+                                val active = selectedEdition.langCode == code
+                                FilterChip(
+                                    selected = active,
+                                    onClick = {
+                                        if (!active) {
+                                            val ed = defaultTranslationForLanguage(code)
+                                            selectedEdition = ed
+                                            prefs.edit().putString("edition_id", ed.id).apply()
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            fontFamily = when (code) {
+                                                "bn" -> UrduKalpurushFont
+                                                "ur" -> UrduDisplayFont
+                                                else -> FontFamily.Default
+                                            },
+                                            fontSize = if (code == "ur") 14.sp else 12.sp,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        // Translator Edition selector chips for active language
+                        val langEditions = remember(selectedEdition.langCode) {
+                            DmTranslationEditions.filter { it.langCode == selectedEdition.langCode }
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            items(langEditions) { ed ->
+                                val active = selectedEdition.id == ed.id
+                                AssistChip(
+                                    onClick = {
+                                        selectedEdition = ed
+                                        prefs.edit().putString("edition_id", ed.id).apply()
+                                    },
+                                    label = {
+                                        Text(
+                                            ed.shortLabel,
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (active) readingAccent else readingText.copy(alpha = 0.78f)
+                                        )
+                                    },
+                                    border = BorderStroke(
+                                        if (active) 1.2.dp else 0.7.dp,
+                                        if (active) readingAccent else borderColor
+                                    )
+                                )
+                            }
+                        }
+
+                        // Settings Panel (text sizes)
+                        AnimatedVisibility(visible = showSettings) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = cardBg,
+                                border = BorderStroke(0.8.dp, borderColor)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        "Translation size · ${textSizeSp.toInt()} sp",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = readingText
+                                    )
+                                    Slider(
+                                        value = textSizeSp,
+                                        onValueChange = {
+                                            textSizeSp = it
+                                            prefs.edit().putFloat("text_size", it).apply()
+                                        },
+                                        valueRange = 13f..26f,
+                                        steps = 12
+                                    )
+                                    if (showArabic) {
+                                        Text(
+                                            "Arabic size · ${arabicSizeSp.toInt()} sp",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = readingText
+                                        )
+                                        Slider(
+                                            value = arabicSizeSp,
+                                            onValueChange = {
+                                                arabicSizeSp = it
+                                                prefs.edit().putFloat("arabic_size", it).apply()
+                                            },
+                                            valueRange = 18f..38f,
+                                            steps = 10
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Offline Download Panel
+                        AnimatedVisibility(visible = showOfflinePanel) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = cardBg,
+                                border = BorderStroke(0.8.dp, borderColor)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            "Offline (${selectedEdition.shortLabel})",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = readingText
+                                        )
+                                        Text(
+                                            "$cachedCount / 114 Surahs",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = readingAccent
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (savingSurah) return@OutlinedButton
+                                                savingSurah = true
+                                                offlineMsg = ""
+                                                val ed = selectedEdition
+                                                scope.launch {
+                                                    val res = QuranTranslationRepository.downloadSurahForOffline(context, ed, currentSurah)
+                                                    savingSurah = false
+                                                    surahCached = QuranTranslationRepository.isSurahCached(context, ed.id, currentSurah)
+                                                    cachedCount = QuranTranslationRepository.cachedSurahCount(context, ed.id)
+                                                    offlineMsg = if (res.isSuccess) "Surah $currentSurah saved offline."
+                                                    else "Failed: ${res.exceptionOrNull()?.message}"
+                                                }
+                                            },
+                                            enabled = !surahCached && !savingSurah && bulkJob == null,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(if (surahCached) "Saved" else if (savingSurah) "Saving…" else "Save Surah", fontSize = 11.5.sp)
+                                        }
+                                        Button(
+                                            onClick = {
+                                                if (bulkJob != null) bulkJob?.cancel()
+                                                else showDownloadAllConfirm = true
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(if (bulkJob != null) "Cancel ($bulkProgress/114)" else "Download All", fontSize = 11.5.sp)
+                                        }
+                                    }
+                                    if (bulkJob != null) {
+                                        LinearProgressIndicator(
+                                            progress = { bulkProgress / 114f },
+                                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50))
+                                        )
+                                    }
+                                    if (offlineMsg.isNotBlank()) {
+                                        Text(offlineMsg, fontSize = 11.sp, color = readingText.copy(alpha = 0.78f))
+                                    }
+                                    if (cachedCount > 0 && bulkJob == null) {
+                                        TextButton(
+                                            onClick = {
+                                                QuranTranslationRepository.clearCache(context, selectedEdition.id)
+                                                surahCached = false
+                                                cachedCount = 0
+                                                offlineMsg = "Cache cleared for ${selectedEdition.shortLabel}."
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("Clear cached files", fontSize = 11.sp, color = DmBrandColors.Error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = borderColor, thickness = 0.8.dp)
+                    }
+                }
+
+                // ── Main Content ─────────────────────────────────────────────
+                when (val current = state) {
+                    is TranslationLoadState.Loading -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator(color = readingAccent, strokeWidth = 2.5.dp)
+                                Text(
+                                    tx3("Loading verified translation…", "অনুবাদ লোড হচ্ছে…", "ترجمہ لوڈ ہو رہا ہے…"),
+                                    fontSize = 13.sp,
+                                    color = readingText.copy(alpha = 0.72f)
+                                )
+                            }
+                        }
+                    }
+
+                    is TranslationLoadState.Error -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = cardBg,
+                                border = BorderStroke(0.8.dp, DmBrandColors.Error.copy(alpha = 0.35f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text("Translation unavailable", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = readingText)
+                                    Text(current.message, fontSize = 12.5.sp, color = readingText.copy(alpha = 0.78f), textAlign = TextAlign.Center)
+                                    OutlinedButton(onClick = { retryTick++ }) {
+                                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(tx3("Retry", "আবার চেষ্টা করুন", "دوبارہ کوشش کریں"))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    is TranslationLoadState.Success -> {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Surah Title & Attribution Header
+                            item(key = "surah_header") {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = readingAccent.copy(alpha = 0.08f),
+                                    border = BorderStroke(0.7.dp, readingAccent.copy(alpha = 0.25f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = surahArabic,
+                                                fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                                                fontSize = 26.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = readingAccent
+                                            )
+                                        }
+                                        Text(
+                                            text = "$surahName · $totalAyahs Ayahs",
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = readingText
+                                        )
+                                        Text(
+                                            text = "Translator: ${selectedEdition.translatorName}",
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 10.5.sp,
+                                            color = readingText.copy(alpha = 0.72f),
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = if (current.fromCache) {
+                                                "Source: AlQuran Cloud (${selectedEdition.id}) · Saved offline"
+                                            } else {
+                                                "Source: AlQuran Cloud (${selectedEdition.id})"
+                                            },
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 10.sp,
+                                            color = if (current.fromCache) DmBrandColors.Success else readingText.copy(alpha = 0.6f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Ayah-by-Ayah Cards (Arabic + Translation or Translation Only)
+                            items((1..totalAyahs).toList(), key = { "tr_${currentSurah}_$it" }) { ayahNum ->
+                                val trText = current.ayahs[ayahNum]
+                                val arText = if (showArabic) getAyahArabic(currentSurah, ayahNum) else ""
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = cardBg,
+                                    border = BorderStroke(0.7.dp, borderColor)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = readingAccent.copy(alpha = 0.14f)
+                                            ) {
+                                                Text(
+                                                    text = "$currentSurah:$ayahNum",
+                                                    fontFamily = FontFamily.Default,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = readingAccent,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = { onOpenTafsir(currentSurah, ayahNum) },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.AutoStories,
+                                                    contentDescription = null,
+                                                    tint = readingAccent,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    tx3("Tafsir", "তাফসীর", "تفسیر"),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = readingAccent
+                                                )
+                                            }
+                                        }
+                                        if (showArabic && arText.isNotBlank()) {
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                                Text(
+                                                    text = arText,
+                                                    fontFamily = arabicFontFamily,
+                                                    fontSize = arabicSizeSp.sp,
+                                                    lineHeight = (arabicSizeSp * 1.85f).sp,
+                                                    color = readingText,
+                                                    textAlign = TextAlign.Right,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                            HorizontalDivider(color = borderColor, thickness = 0.6.dp)
+                                        }
+                                        if (!trText.isNullOrBlank()) {
+                                            CompositionLocalProvider(LocalLayoutDirection provides translationDir) {
+                                                Text(
+                                                    text = trText,
+                                                    fontFamily = translationFont,
+                                                    fontSize = textSizeSp.sp,
+                                                    lineHeight = translationLineHeight,
+                                                    letterSpacing = 0.sp,
+                                                    color = readingText.copy(alpha = 0.92f),
+                                                    textAlign = if (selectedEdition.isRtl) TextAlign.Right else TextAlign.Start,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                "Translation unavailable for $currentSurah:$ayahNum in ${selectedEdition.shortLabel}.",
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 12.sp,
+                                                color = readingText.copy(alpha = 0.6f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Previous / Next Surah navigation
+                            item(key = "surah_nav") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (currentSurah > 1) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                currentSurah -= 1
+                                                onPreviousSurah(currentSurah)
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(tx3("‹ Prev Surah", "‹ আগের সূরা", "‹ پچھلی سورت"), fontSize = 12.sp)
+                                        }
+                                    }
+                                    if (currentSurah < 114) {
+                                        Button(
+                                            onClick = {
+                                                currentSurah += 1
+                                                onNextSurah(currentSurah)
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(tx3("Next Surah ›", "পরের সূরা ›", "اگلی سورت ›"), fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

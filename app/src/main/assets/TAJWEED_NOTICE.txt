@@ -1,0 +1,20 @@
+Quran Tajweed Color Annotations (Uthmani Script)
+Source: AlQuran Cloud API (https://api.alquran.cloud/v1/quran/quran-tajweed),
+derived from Quran.com quran-tajweed (https://github.com/quran/quran-tajweed).
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Notes:
+- Rule-level inline annotations cover 17 established Tajweed categories:
+  ghunnah (g), hamzat wasl (h), lam shamsiyyah (l), silent (s), qalqalah (q),
+  iqlab (i), ikhfa (f), ikhfa shafawi (c), idgham with ghunnah (a),
+  idgham without ghunnah (u), idgham shafawi (w), idgham mutajanisayn (d),
+  idgham mutaqaribayn (b), madd asli (n), madd arid lis-sukun (p),
+  madd lazim (m), and madd wajib/jaiz (o).
+- Normalization applied solely for font compatibility:
+  U+0672 (alef with wavy hamza above used as dagger alif) -> U+0670 (superscript alif),
+  U+200C (ZWNJ before pause marks) -> standard space.
+- Total verified verses included: 6,235 of 6,236.
+- Verse 32:3 contains a malformed upstream tag ([ٮٰ]) and is intentionally excluded
+  so the reader falls back to verified uncolored Tanzil Uthmani text.
+- Standard IndoPak Quran text remains unchanged as the default reading mode.

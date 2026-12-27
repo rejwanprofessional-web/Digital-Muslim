@@ -554,6 +554,11 @@ internal object PrayerScheduleHelper {
 }
 
 internal object HijriDateHelper {
+    val monthsAr = listOf(
+        "مُحَرَّم", "صَفَر", "رَبِيع الأَوَّل", "رَبِيع الثَّانِي",
+        "جُمَادَىٰ الأُولَىٰ", "جُمَادَىٰ الآخِرَة", "رَجَب", "شَعْبَان",
+        "رَمَضَان", "شَوَّال", "ذُو القَعْدَة", "ذُو الحِجَّة"
+    )
     val monthsEn = listOf(
         "Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani",
         "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban",
@@ -563,6 +568,11 @@ internal object HijriDateHelper {
         "মুহাররম", "সফর", "রবিউল আউয়াল", "রবিউস সানি",
         "জমাদিউল আউয়াল", "জমাদিউস সানি", "রজব", "শাবান",
         "রমজান", "শাওয়াল", "জিলকদ", "জিলহজ"
+    )
+    val monthsUr = listOf(
+        "محرم الحرام", "صفر المظفر", "ربیع الاول", "ربیع الثانی",
+        "جمادی الاول", "جمادی الثانی", "رجب المرجب", "شعبان المعظم",
+        "رمضان المبارک", "شوال المکرم", "ذو القعدہ", "ذو الحجہ"
     )
 
     fun getOffsetDays(context: Context): Int =
@@ -585,10 +595,17 @@ internal object HijriDateHelper {
         )
     }
 
-    fun formatToday(offsetDays: Int, bangla: Boolean): String {
+    fun formatToday(offsetDays: Int, bangla: Boolean): String =
+        formatToday(offsetDays, if (bangla) "bn" else "en")
+
+    fun formatToday(offsetDays: Int, language: String): String {
         val (year, month, day) = todayTriple(offsetDays)
-        val monthName = if (bangla) monthsBn[(month - 1).coerceIn(0, 11)] else monthsEn[(month - 1).coerceIn(0, 11)]
-        return if (bangla) "$day $monthName $year হি." else "$day $monthName $year AH"
+        val idx = (month - 1).coerceIn(0, 11)
+        return when (language) {
+            "bn" -> "$day ${monthsBn[idx]} $year হি."
+            "ur" -> "$day ${monthsUr[idx]} $year ھ"
+            else -> "$day ${monthsEn[idx]} $year AH"
+        }
     }
 }
 

@@ -189,27 +189,45 @@ private fun DigitalMuslimApp() {
         AppModule("Prayer Alerts", "", Icons.Outlined.NotificationsActive, "tools"),
         AppModule("Backup", "", Icons.Outlined.Backup, "tools")
     )
-    val appFont = if (language == "bn") KalpurushFont else FontFamily.Default
+    val appFont = when (language) {
+        "bn" -> KalpurushFont
+        "ur" -> UrduDisplayFont
+        else -> FontFamily.Default
+    }
+    var showLanguageDialog by remember { mutableStateOf(false) }
     val baseTypography = Typography()
+    val isUrduApp = language == "ur"
+    fun androidx.compose.ui.text.TextStyle.withAppFont(lineHeightBump: Float = 1.48f) =
+        if (isUrduApp) copy(
+            fontFamily = appFont,
+            letterSpacing = 0.sp,
+            lineHeight = if (fontSize.isSp) (fontSize.value * lineHeightBump).sp else lineHeight
+        ) else copy(fontFamily = appFont)
     val appTypography = baseTypography.copy(
-        displayLarge = baseTypography.displayLarge.copy(fontFamily = appFont),
-        displayMedium = baseTypography.displayMedium.copy(fontFamily = appFont),
-        displaySmall = baseTypography.displaySmall.copy(fontFamily = appFont),
-        headlineLarge = baseTypography.headlineLarge.copy(fontFamily = appFont),
-        headlineMedium = baseTypography.headlineMedium.copy(fontFamily = appFont),
-        headlineSmall = baseTypography.headlineSmall.copy(fontFamily = appFont),
-        titleLarge = baseTypography.titleLarge.copy(fontFamily = appFont),
-        titleMedium = baseTypography.titleMedium.copy(fontFamily = appFont),
-        titleSmall = baseTypography.titleSmall.copy(fontFamily = appFont),
-        bodyLarge = baseTypography.bodyLarge.copy(fontFamily = appFont),
-        bodyMedium = baseTypography.bodyMedium.copy(fontFamily = appFont),
-        bodySmall = baseTypography.bodySmall.copy(fontFamily = appFont),
-        labelLarge = baseTypography.labelLarge.copy(fontFamily = appFont),
-        labelMedium = baseTypography.labelMedium.copy(fontFamily = appFont),
-        labelSmall = baseTypography.labelSmall.copy(fontFamily = appFont)
+        displayLarge = baseTypography.displayLarge.withAppFont(),
+        displayMedium = baseTypography.displayMedium.withAppFont(),
+        displaySmall = baseTypography.displaySmall.withAppFont(),
+        headlineLarge = baseTypography.headlineLarge.withAppFont(),
+        headlineMedium = baseTypography.headlineMedium.withAppFont(),
+        headlineSmall = baseTypography.headlineSmall.withAppFont(),
+        titleLarge = baseTypography.titleLarge.withAppFont(),
+        titleMedium = baseTypography.titleMedium.withAppFont(),
+        titleSmall = baseTypography.titleSmall.withAppFont(),
+        bodyLarge = baseTypography.bodyLarge.withAppFont(1.62f),
+        bodyMedium = baseTypography.bodyMedium.withAppFont(1.62f),
+        bodySmall = baseTypography.bodySmall.withAppFont(1.58f),
+        labelLarge = baseTypography.labelLarge.withAppFont(1.42f),
+        labelMedium = baseTypography.labelMedium.withAppFont(1.42f),
+        labelSmall = baseTypography.labelSmall.withAppFont(1.40f)
     )
+    val layoutDirection = if (isUrduApp) androidx.compose.ui.unit.LayoutDirection.Rtl
+        else androidx.compose.ui.unit.LayoutDirection.Ltr
     MaterialTheme(colorScheme = palette.scheme(), typography = appTypography, shapes = DmShapes) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalDmPalette provides palette, LocalDmLanguage provides language) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalDmPalette provides palette,
+            LocalDmLanguage provides language,
+            androidx.compose.ui.platform.LocalLayoutDirection provides layoutDirection
+        ) {
             androidx.compose.runtime.SideEffect {
                 val activity = context.findComponentActivity()
                 val dark = palette.isDark
@@ -220,6 +238,17 @@ private fun DigitalMuslimApp() {
                     activity?.window?.decorView?.systemUiVisibility =
                         if (dark) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 }
+            }
+            if (showLanguageDialog) {
+                LanguageSelectorDialog(
+                    selectedCode = language,
+                    onSelect = { newLang ->
+                        language = newLang
+                        prefs.edit().putString("language", newLang).apply()
+                        WaqtHudWidgetProvider.requestRefresh(context)
+                    },
+                    onDismiss = { showLanguageDialog = false }
+                )
             }
             Scaffold(
                 containerColor = DmColors.background,
@@ -235,7 +264,7 @@ private fun DigitalMuslimApp() {
                                         fontSize = 19.sp
                                     )
                                     Text(
-                                        tx("A calmer companion for worship", "ইবাদতের প্রশান্ত সঙ্গী"),
+                                        tx3("A calmer companion for worship", "ইবাদতের প্রশান্ত সঙ্গী", "عبادت کا پُرسکون ساتھی"),
                                         fontSize = 11.sp,
                                         color = DmColors.textMuted
                                     )
@@ -243,29 +272,33 @@ private fun DigitalMuslimApp() {
                             },
                             actions = {
                                 Surface(
-                                    onClick = {
-                                        language = if (language == "bn") "en" else "bn"
-                                        prefs.edit().putString("language", language).apply()
-                                        WaqtHudWidgetProvider.requestRefresh(context)
-                                    },
+                                    onClick = { showLanguageDialog = true },
                                     shape = RoundedCornerShape(50),
                                     color = DmColors.primarySoft,
                                     border = androidx.compose.foundation.BorderStroke(1.dp, DmColors.borderColor),
                                     modifier = Modifier.padding(end = 6.dp)
                                 ) {
                                     Text(
-                                        if (language == "bn") "EN" else "বাংলা",
+                                        when (language) {
+                                            "bn" -> "বাংলা"
+                                            "ur" -> "اردو"
+                                            else -> "EN"
+                                        },
                                         color = DmColors.primary,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontFamily = if (language == "bn") KalpurushFont else FontFamily.Default,
-                                        fontSize = 12.sp,
+                                        fontFamily = when (language) {
+                                            "bn" -> KalpurushFont
+                                            "ur" -> UrduDisplayFont
+                                            else -> FontFamily.Default
+                                        },
+                                        fontSize = if (language == "ur") 14.sp else 12.sp,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }
                                 IconButton(onClick = { navigateTo("Appearance") }) {
                                     Icon(
                                         Icons.Outlined.Palette,
-                                        contentDescription = tx("Appearance", "থিম ও ডিজাইন"),
+                                        contentDescription = tx3("Appearance", "থিম ও ডিজাইন", "ظاہری انداز"),
                                         tint = DmColors.primary
                                     )
                                 }
@@ -280,11 +313,11 @@ private fun DigitalMuslimApp() {
                         HorizontalDivider(color = DmColors.borderColor, thickness = 0.7.dp)
                         NavigationBar(containerColor = DmColors.surface, tonalElevation = 0.dp) {
                             val tabs = listOf(
-                                Triple("Home", Icons.Outlined.Home, tx("Home", "হোম")),
-                                Triple("Worship", Icons.Outlined.AccountBalance, tx("Ibadat", "ইবাদত")),
-                                Triple("Quran", Icons.Outlined.MenuBook, tx("Quran", "কুরআন")),
-                                Triple("Tools", Icons.Outlined.GridView, tx("Tools", "টুলস")),
-                                Triple("Support", Icons.Outlined.FavoriteBorder, tx("Support", "সহায়তা"))
+                                Triple("Home", Icons.Outlined.Home, tx3("Home", "হোম", "ہوم")),
+                                Triple("Worship", Icons.Outlined.AccountBalance, tx3("Ibadat", "ইবাদত", "عبادت")),
+                                Triple("Quran", Icons.Outlined.MenuBook, tx3("Quran", "কুরআন", "قرآن")),
+                                Triple("Tools", Icons.Outlined.GridView, tx3("Tools", "টুলস", "ٹولز")),
+                                Triple("Support", Icons.Outlined.FavoriteBorder, tx3("Support", "সহায়তা", "مدد"))
                             )
                             tabs.forEach { (key, icon, label) ->
                                 NavigationBarItem(
@@ -380,17 +413,17 @@ private fun DigitalMuslimApp() {
             if (showExitConfirmation) {
                 AlertDialog(
                     onDismissRequest = { showExitConfirmation = false },
-                    title = { Text(tx("Exit Digital Muslim?", "Digital Muslim থেকে বের হবেন?")) },
-                    text = { Text(tx("Are you sure you want to close the app?", "আপনি কি নিশ্চিতভাবে অ্যাপটি বন্ধ করতে চান?")) },
+                    title = { Text(tx3("Exit Digital Muslim?", "Digital Muslim থেকে বের হবেন?", "Digital Muslim سے باہر نکلیں؟")) },
+                    text = { Text(tx3("Are you sure you want to close the app?", "আপনি কি নিশ্চিতভাবে অ্যাপটি বন্ধ করতে চান?", "کیا آپ واقعی ایپ بند کرنا چاہتے ہیں؟")) },
                     confirmButton = {
                         TextButton(onClick = {
                             showExitConfirmation = false
                             (context as? ComponentActivity)?.finish()
-                        }) { Text(tx("Exit", "বের হোন")) }
+                        }) { Text(tx3("Exit", "বের হোন", "باہر نکلیں")) }
                     },
                     dismissButton = {
                         TextButton(onClick = { showExitConfirmation = false }) {
-                            Text(tx("Cancel", "বাতিল"))
+                            Text(tx3("Cancel", "বাতিল", "منسوخ"))
                         }
                     }
                 )
