@@ -662,17 +662,17 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
     if (showReset) {
         AlertDialog(
             onDismissRequest = { showReset = false },
-            title = { Text(tx("Reset this dhikr?", "এই যিকিরের গণনা রিসেট করবেন?")) },
-            text = { Text(tx("Only this dhikr's saved count will be reset.", "শুধু এই যিকিরের সংরক্ষিত গণনা শূন্য হবে।")) },
+            title = { Text(tx3("Reset this dhikr?", "এই যিকিরের গণনা রিসেট করবেন?", "کیا اس ذکر کی گنتی ری سیٹ کریں؟")) },
+            text = { Text(tx3("Only this dhikr's saved count will be reset.", "শুধু এই যিকিরের সংরক্ষিত গণনা শূন্য হবে।", "صرف اس ذکر کی محفوظ شدہ گنتی صفر ہو جائے گی۔")) },
             confirmButton = {
                 TextButton(onClick = {
                     TasbihHaptics.tickThreshold(context, view, hapticsEnabled)
                     save(0)
                     showReset = false
-                }) { Text(tx("Reset", "রিসেট")) }
+                }) { Text(tx3("Reset", "রিসেট", "ری سیٹ")) }
             },
             dismissButton = {
-                TextButton(onClick = { showReset = false }) { Text(tx("Cancel", "বাতিল")) }
+                TextButton(onClick = { showReset = false }) { Text(tx3("Cancel", "বাতিল", "منسوخ")) }
             }
         )
     }

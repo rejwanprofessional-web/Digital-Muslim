@@ -374,12 +374,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 surahTotalAyahs = sMeta.verses,
                 initialAyah = a,
                 getAyahArabic = { ayahNum ->
-                    val v = landingVerseMap["$s:$ayahNum"]
-                    if (v == null) "" else if (quranScript == "IndoPak") v.indopakText
-                    else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
-                    else v.text
+                    landingVerseMap["$s:$ayahNum"]?.indopakText.orEmpty()
                 },
-                arabicFontFamily = landingFont,
+                arabicFontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
                 readingBg = bgCol,
                 readingText = txtCol,
                 readingAccent = accCol,
@@ -1083,12 +1080,9 @@ private fun QuranReaderScreen(
                 surahTotalAyahs = sMeta.verses,
                 initialAyah = tAyah,
                 getAyahArabic = { ayahNum ->
-                    val v = verseByKey["$tSurah:$ayahNum"]
-                    if (v == null) "" else if (effectiveScript == "IndoPak") v.indopakText
-                    else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
-                    else v.text
+                    verseByKey["$tSurah:$ayahNum"]?.indopakText.orEmpty()
                 },
-                arabicFontFamily = arabicFamily,
+                arabicFontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
                 readingBg = palette.first,
                 readingText = palette.second,
                 readingAccent = palette.third,

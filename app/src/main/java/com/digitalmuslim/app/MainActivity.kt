@@ -448,26 +448,27 @@ private fun AppearanceScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         DmScreenHeader(
-            title = tx("Appearance", "থিম ও ডিজাইন"),
-            subtitle = tx(
+            title = tx3("Appearance", "থিম ও ডিজাইন", "تھیم اور ڈیزائن"),
+            subtitle = tx3(
                 "Choose a visual style for Digital Muslim. Royal Blue & Silver is the default theme.",
-                "Digital Muslim-এর জন্য আপনার পছন্দের থিম নির্বাচন করুন।"
+                "Digital Muslim-এর জন্য আপনার পছন্দের থিম নির্বাচন করুন।",
+                "Digital Muslim کے لیے اپنا پسندیدہ تھیم منتخب کریں۔ رائل بلیو اور سلور ڈیفالٹ ہے۔"
             )
         )
         if (selectedTheme == THEME_ROYAL_BLUE_SILVER) {
             DmCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        tx("Appearance mode", "ডিসপ্লে মোড"),
+                        tx3("Appearance mode", "ডিসপ্লে মোড", "ڈسپلے موڈ"),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = DmColors.textPrimary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf(
-                            Triple(APPEARANCE_LIGHT, tx("Light", "লাইট"), Icons.Outlined.WbSunny),
-                            Triple(APPEARANCE_DARK, tx("Dark", "ডার্ক"), Icons.Outlined.DarkMode),
-                            Triple(APPEARANCE_SYSTEM, tx("System", "সিস্টেম"), Icons.Outlined.SettingsBrightness)
+                            Triple(APPEARANCE_LIGHT, tx3("Light", "লাইট", "لائٹ"), Icons.Outlined.WbSunny),
+                            Triple(APPEARANCE_DARK, tx3("Dark", "ডার্ক", "ڈارک"), Icons.Outlined.DarkMode),
+                            Triple(APPEARANCE_SYSTEM, tx3("System", "সিস্টেম", "سسٹم"), Icons.Outlined.SettingsBrightness)
                         ).forEach { (modeKey, label, icon) ->
                             val active = appearanceMode == modeKey
                             FilterChip(
@@ -509,7 +510,7 @@ private fun AppearanceScreen(
                             )
                             if (option.id == THEME_ROYAL_BLUE_SILVER) {
                                 Text(
-                                    tx("Default brand theme", "ডিফল্ট ব্র্যান্ড থিম"),
+                                    tx3("Default brand theme", "ডিফল্ট ব্র্যান্ড থিম", "ڈیفالٹ برانڈ تھیم"),
                                     color = displayOption.secondaryText,
                                     fontSize = 11.sp
                                 )
@@ -526,7 +527,7 @@ private fun AppearanceScreen(
                         }
                     }
                     Text(
-                        if (selected) tx("Currently selected", "বর্তমানে নির্বাচিত") else tx("Tap to apply", "প্রয়োগ করতে ট্যাপ করুন"),
+                        if (selected) tx3("Currently selected", "বর্তমানে নির্বাচিত", "فی الحال منتخب") else tx3("Tap to apply", "প্রয়োগ করতে ট্যাপ করুন", "لاگو کرنے کے لیے ٹیپ کریں"),
                         color = displayOption.secondaryText,
                         fontSize = 11.sp
                     )
@@ -546,8 +547,8 @@ private const val SUPPORT_UPI_URI = "upi://pay?pa=8101531164%40axisbank&pn=REZ&c
 private fun SupportScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val copiedMessage = tx("UPI ID copied", "UPI ID কপি হয়েছে")
-    val noUpiMessage = tx("No UPI app found", "কোনও UPI অ্যাপ পাওয়া যায়নি")
+    val copiedMessage = tx3("UPI ID copied", "UPI ID কপি হয়েছে", "UPI ID کاپی ہو گئی")
+    val noUpiMessage = tx3("No UPI app found", "কোনও UPI অ্যাপ পাওয়া যায়নি", "کوئی UPI ایپ نہیں ملی")
     val qrBitmap = remember {
         runCatching {
             val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(
@@ -574,10 +575,11 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         DmScreenHeader(
-            title = tx("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন"),
-            subtitle = tx(
+            title = tx3("Support Digital Muslim", "Digital Muslim-কে সহায়তা করুন", "Digital Muslim کی معاونت کریں"),
+            subtitle = tx3(
                 "If you find this project useful, consider supporting its development. Your contribution helps us improve and expand Digital Muslim.",
-                "অ্যাপটি আপনার উপকারে এলে এর উন্নয়নে স্বেচ্ছায় সহায়তা করতে পারেন। আপনার সহযোগিতা Digital Muslim-কে আরও উন্নত করতে সাহায্য করবে।"
+                "অ্যাপটি আপনার উপকারে এলে এর উন্নয়নে স্বেচ্ছায় সহায়তা করতে পারেন। আপনার সহযোগিতা Digital Muslim-কে আরও উন্নত করতে সাহায্য করবে।",
+                "اگر یہ ایپ آپ کے لیے مفید ہو تو اس کی ترقی میں رضا کارانہ تعاون کر سکتے ہیں۔"
             )
         )
         DmCard(
@@ -602,7 +604,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                         tint = DmColors.accent
                     )
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(tx("Creator", "নির্মাতা"), color = DmColors.textMuted, fontSize = 11.sp)
+                        Text(tx3("Creator", "নির্মাতা", "خالق / ڈویلپر"), color = DmColors.textMuted, fontSize = 11.sp)
                         Text(
                             "Mufti Rejwan Madini",
                             color = DmColors.primary,
@@ -611,14 +613,14 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                         )
                     }
                     DmStatusPill(
-                        text = tx("Voluntary", "স্বেচ্ছামূলক"),
+                        text = tx3("Voluntary", "স্বেচ্ছামূলক", "رضاکارانہ"),
                         containerColor = DmColors.primarySoft,
                         contentColor = DmColors.primary
                     )
                 }
                 HorizontalDivider(color = DmColors.borderColor)
                 Text(
-                    tx("Scan & Pay with any UPI app", "যেকোনো UPI অ্যাপ দিয়ে স্ক্যান করে পেমেন্ট করুন"),
+                    tx3("Scan & Pay with any UPI app", "যেকোনো UPI অ্যাপ দিয়ে স্ক্যান করে পেমেন্ট করুন", "کسی بھی UPI ایپ سے اسکین اور ادائیگی کریں"),
                     fontWeight = FontWeight.SemiBold,
                     color = DmColors.textPrimary,
                     fontSize = 14.sp
@@ -631,20 +633,20 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                     ) {
                         androidx.compose.foundation.Image(
                             bitmap = qrBitmap,
-                            contentDescription = tx("UPI payment QR code", "UPI পেমেন্ট QR কোড"),
+                            contentDescription = tx3("UPI payment QR code", "UPI পেমেন্ট QR কোড", "UPI ادائیگی QR کوڈ"),
                             modifier = Modifier.size(216.dp).padding(10.dp)
                         )
                     }
                 } else {
                     Text(
-                        tx("QR code could not be generated on this device.", "এই ডিভাইসে QR কোড তৈরি করা যায়নি।"),
+                        tx3("QR code could not be generated on this device.", "এই ডিভাইসে QR কোড তৈরি করা যায়নি।", "اس ڈیوائس پر QR کوڈ تیار نہیں ہو سکا۔"),
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 13.sp
                     )
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(SUPPORT_UPI_ID, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DmColors.primary)
-                    Text(tx("UPI name: REZ", "UPI নাম: REZ"), color = DmColors.textMuted, fontSize = 12.sp)
+                    Text(tx3("UPI name: REZ", "UPI নাম: REZ", "UPI نام: REZ"), color = DmColors.textMuted, fontSize = 12.sp)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
@@ -657,7 +659,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(tx("Copy UPI ID", "UPI ID কপি"), fontSize = 12.sp)
+                        Text(tx3("Copy UPI ID", "UPI ID কপি", "UPI ID کاپی کریں"), fontSize = 12.sp)
                     }
                     Button(
                         onClick = {
@@ -672,7 +674,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                     ) {
                         Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(tx("Pay now", "পেমেন্ট করুন"), fontSize = 12.sp)
+                        Text(tx3("Pay now", "পেমেন্ট করুন", "ابھی ادا کریں"), fontSize = 12.sp)
                     }
                 }
             }
@@ -682,21 +684,22 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                 Modifier.fillMaxWidth().padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val whatsappErrorMessage = tx("Unable to open WhatsApp", "WhatsApp খোলা যাচ্ছে না")
-                val emailErrorMessage = tx("No email app found", "কোনও ইমেল অ্যাপ পাওয়া যায়নি")
+                val whatsappErrorMessage = tx3("Unable to open WhatsApp", "WhatsApp খোলা যাচ্ছে না", "WhatsApp نہیں کھل سکا")
+                val emailErrorMessage = tx3("No email app found", "কোনও ইমেল অ্যাপ পাওয়া যায়নি", "کوئی ای میل ایپ نہیں ملی")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     DmIconBadge(icon = Icons.Outlined.SupportAgent, size = 38.dp, iconSize = 19.dp)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            tx("Developer Support", "ডেভেলপার সাপোর্ট"),
+                            tx3("Developer Support", "ডেভেলপার সাপোর্ট", "ڈویلپر سپورٹ"),
                             color = DmColors.primary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp
                         )
                         Text(
-                            tx(
+                            tx3(
                                 "Help, bug reports, or suggestions",
-                                "সাহায্য, সমস্যা জানানো বা পরামর্শ"
+                                "সাহায্য, সমস্যা জানানো বা পরামর্শ",
+                                "مدد، مسائل کی اطلاع یا تجاویز"
                             ),
                             color = DmColors.textMuted,
                             fontSize = 12.sp
@@ -704,13 +707,14 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 Text(
-                    tx(
+                    tx3(
                         "Need help, want to report a problem, or have a suggestion? Contact the developer directly.",
-                        "সাহায্য প্রয়োজন, কোনও সমস্যা জানাতে চান, অথবা পরামর্শ আছে? সরাসরি ডেভেলপারের সঙ্গে যোগাযোগ করুন।"
+                        "সাহায্য প্রয়োজন, কোনও সমস্যা জানাতে চান, অথবা পরামর্শ আছে? সরাসরি ডেভেলপারের সঙ্গে যোগাযোগ করুন।",
+                        "مدد درکار ہو، کوئی مسئلہ بتانا ہو یا تجویز دینی ہو تو براہِ راست ڈویلپر سے رابطہ کریں۔"
                     ),
                     color = DmColors.textSecondary,
                     fontSize = 13.sp,
-                    lineHeight = 19.sp
+                    lineHeight = if (LocalDmLanguage.current == "ur") 23.sp else 19.sp
                 )
                 OutlinedButton(
                     onClick = {
@@ -735,7 +739,7 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                        Text(tx("WhatsApp", "হোয়াটসঅ্যাপ"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                        Text(tx3("WhatsApp", "হোয়াটসঅ্যাপ", "واٹس ایپ"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
                         Text("+91 81015 31164", fontSize = 12.sp, color = DmColors.textMuted)
                     }
                     Icon(Icons.Default.OpenInNew, contentDescription = null, tint = DmColors.textMuted, modifier = Modifier.size(18.dp))
@@ -758,26 +762,26 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
                     Icon(Icons.Default.Email, contentDescription = null, tint = DmColors.primary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                        Text(tx("Email Developer", "ডেভেলপারকে ইমেল করুন"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                        Text(tx3("Email Developer", "ডেভেলপারকে ইমেল করুন", "ڈویلپر کو ای میل کریں"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
                         Text("rejwanprofessional@gmail.com", fontSize = 12.sp, color = DmColors.textMuted)
                     }
                     Icon(Icons.Default.OpenInNew, contentDescription = null, tint = DmColors.textMuted, modifier = Modifier.size(18.dp))
                 }
                 Text(
-                    tx("Developer: Mufti Rejwan Madini", "ডেভেলপার: মুফতি রেজওয়ান মাদানী"),
+                    tx3("Developer: Mufti Rejwan Madini", "ডেভেলপার: মুফতি রেজওয়ান মাদানী", "ڈویلپر: مفتی رضوان مدنی"),
                     color = DmColors.textMuted,
                     fontSize = 12.sp
                 )
             }
         }
         Text(
-            tx("Contributions are voluntary. The app is free to use.", "সহায়তা সম্পূর্ণ স্বেচ্ছামূলক। অ্যাপটি ব্যবহার করতে কোনও অর্থ দিতে হয় না."),
+            tx3("Contributions are voluntary. The app is free to use.", "সহায়তা সম্পূর্ণ স্বেচ্ছামূলক। অ্যাপটি ব্যবহার করতে কোনও অর্থ দিতে হয় না।", "تعاون مکمل طور پر رضاکارانہ ہے۔ ایپ مفت ہے۔"),
             color = DmColors.textMuted,
             fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth()
         )
         Text(
-            "Digital Muslim • 1.1.0",
+            "Digital Muslim • 1.2.7",
             color = DmColors.textMuted.copy(alpha = 0.7f),
             fontSize = 11.sp,
             modifier = Modifier.fillMaxWidth()
@@ -788,21 +792,32 @@ private fun SupportScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun ModulePlaceholder(title: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(moduleLabel(title, LocalDmLanguage.current == "bn"), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
-        Text(tx("This module is not available yet. It will be enabled after its content and calculations are verified.",
-            "এই সুবিধাটি এখনও প্রস্তুত নয়। প্রয়োজনীয় তথ্য ও হিসাব যাচাই করার পর এটি চালু করা হবে।"),
-            color = DmColors.onSurface.copy(alpha=.72f), fontSize = 14.sp, lineHeight = 21.sp)
+        Text(moduleLabelForLanguage(title, LocalDmLanguage.current), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
+        Text(
+            tx3(
+                "This module is not available yet. It will be enabled after its content and calculations are verified.",
+                "এই সুবিধাটি এখনও প্রস্তুত নয়। প্রয়োজনীয় তথ্য ও হিসাব যাচাই করার পর এটি চালু করা হবে।",
+                "یہ سہولت ابھی دستیاب نہیں ہے۔ مواد اور حساب کی تصدیق کے بعد اسے فعال کیا جائے گا۔"
+            ),
+            color = DmColors.onSurface.copy(alpha=.72f), fontSize = 14.sp, lineHeight = 21.sp
+        )
     }
 }
 
 @Composable
 private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val lang = LocalDmLanguage.current
     val prefs = remember { context.getSharedPreferences("prayer_tracker", android.content.Context.MODE_PRIVATE) }
     val prayers = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
     var selectedDate by remember { mutableStateOf(java.util.Calendar.getInstance()) }
     val dateKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(selectedDate.time)
-    val dateLabel = java.text.SimpleDateFormat("EEE, dd MMM yyyy", java.util.Locale.getDefault()).format(selectedDate.time)
+    val dateLocale = when (lang) {
+        "bn" -> java.util.Locale("bn", "IN")
+        "ur" -> java.util.Locale("ur", "PK")
+        else -> java.util.Locale.ENGLISH
+    }
+    val dateLabel = java.text.SimpleDateFormat("EEE, dd MMM yyyy", dateLocale).format(selectedDate.time)
     val today = java.util.Calendar.getInstance()
     val isTodayOrPast = !selectedDate.after(today)
     var checked by remember(dateKey) {
@@ -846,8 +861,12 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         DmScreenHeader(
-            title = tx("Prayer Tracker", "নামাজের হিসাব"),
-            subtitle = tx("Your prayer records are saved locally on this device.", "আপনার নামাজের হিসাব এই ডিভাইসেই সংরক্ষিত থাকে।")
+            title = tx3("Prayer Tracker", "নামাজের হিসাব", "نماز ٹریکر"),
+            subtitle = tx3(
+                "Your prayer records are saved locally on this device.",
+                "আপনার নামাজের হিসাব এই ডিভাইসেই সংরক্ষিত থাকে।",
+                "آپ کی نمازوں کا ریکارڈ اسی ڈیوائس پر محفوظ رہتا ہے۔"
+            )
         )
         DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -859,7 +878,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                     selectedDate = (selectedDate.clone() as java.util.Calendar).apply {
                         add(java.util.Calendar.DAY_OF_MONTH, -1)
                     }
-                }) { Text(tx("‹ Previous", "‹ আগের দিন")) }
+                }) { Text(tx3("‹ Previous", "‹ আগের দিন", "‹ پچھلا دن")) }
                 Text(dateLabel, color = DmColors.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 TextButton(
                     enabled = !selectedDate.after(today),
@@ -868,15 +887,17 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                             add(java.util.Calendar.DAY_OF_MONTH, 1)
                         }
                     }
-                ) { Text(tx("Next ›", "পরের দিন ›")) }
+                ) { Text(tx3("Next ›", "পরের দিন ›", "اگلا دن ›")) }
             }
         }
         prayers.forEach { prayer ->
+            val pKey = prayer.lowercase(java.util.Locale.US)
+            val pBn = when (pKey) { "fajr" -> "ফজর"; "dhuhr" -> "যোহর"; "asr" -> "আসর"; "maghrib" -> "মাগরিব"; "isha" -> "ইশা"; else -> prayer }
             DmCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(prayer, modifier = Modifier.weight(1f), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
-                        Text(tx("Prayed", "আদায় হয়েছে"), color = DmColors.textMuted, fontSize = 12.sp)
+                        Text(prayerLabelForLanguage(pKey, prayer, pBn, lang), modifier = Modifier.weight(1f), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
+                        Text(tx3("Prayed", "আদায় হয়েছে", "ادا کی"), color = DmColors.textMuted, fontSize = 12.sp)
                         Checkbox(
                             checked = checked[prayer] == true,
                             enabled = isTodayOrPast,
@@ -887,7 +908,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tx("Qaza completed", "কাযা আদায় হয়েছে"), modifier = Modifier.weight(1f), color = DmColors.textMuted, fontSize = 12.sp)
+                        Text(tx3("Qaza completed", "কাযা আদায় হয়েছে", "قضا ادا ہوئی"), modifier = Modifier.weight(1f), color = DmColors.textMuted, fontSize = 12.sp)
                         Checkbox(
                             checked = qaza[prayer] == true,
                             enabled = isTodayOrPast,
@@ -901,9 +922,10 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
             }
         }
         Text(
-            tx(
+            tx3(
                 "Today selected: ${checked.values.count { it }} / 5 prayed  •  ${qaza.values.count { it }} qaza completed",
-                "আজকের হিসাব: ৫টির মধ্যে ${checked.values.count { it }} ওয়াক্ত আদায়  •  ${qaza.values.count { it }} ওয়াক্ত কাযা আদায়"
+                "আজকের হিসাব: ৫টির মধ্যে ${checked.values.count { it }} ওয়াক্ত আদায়  •  ${qaza.values.count { it }} ওয়াক্ত কাযা আদায়",
+                "منتخب دن: 5 میں سے ${checked.values.count { it }} ادا  •  ${qaza.values.count { it }} قضا ادا"
             ),
             color = DmColors.primary,
             fontWeight = FontWeight.Bold,
@@ -911,23 +933,28 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
         )
         DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(tx("Monthly progress", "মাসিক অগ্রগতি"), color = DmColors.primary, fontWeight = FontWeight.Bold)
+                Text(tx3("Monthly progress", "মাসিক অগ্রগতি", "ماہانہ کارکردگی"), color = DmColors.primary, fontWeight = FontWeight.Bold)
                 Text(
-                    "$monthCompleted prayers marked as prayed • $monthQaza qaza marked completed",
+                    tx3(
+                        "$monthCompleted prayers marked as prayed • $monthQaza qaza marked completed",
+                        "$monthCompleted ওয়াক্ত আদায় • $monthQaza ওয়াক্ত কাযা আদায় চিহ্নিত",
+                        "$monthCompleted نمازیں ادا • $monthQaza قضا مکمل"
+                    ),
                     color = DmColors.textSecondary,
                     fontSize = 12.sp
                 )
                 Text(
-                    tx(
+                    tx3(
                         "Based on records saved in this app. This is a personal tracker, not a religious ruling.",
-                        "এই অ্যাপে সংরক্ষিত তথ্যের ভিত্তিতে হিসাব দেখানো হয়। এটি ব্যক্তিগত ট্র্যাকার, শরয়ি ফতোয়া নয়।"
+                        "এই অ্যাপে সংরক্ষিত তথ্যের ভিত্তিতে হিসাব দেখানো হয়। এটি ব্যক্তিগত ট্র্যাকার, শরয়ি ফতোয়া নয়।",
+                        "یہ اس ایپ میں محفوظ ریکارڈ پر مبنی ذاتی ٹریکر ہے، شرعی فتویٰ نہیں۔"
                     ),
                     color = DmColors.textMuted,
                     fontSize = 11.sp
                 )
             }
         }
-        Text(tx("Personal note", "ব্যক্তিগত নোট"), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
+        Text(tx3("Personal note", "ব্যক্তিগত নোট", "ذاتی نوٹ"), color = DmColors.primary, fontWeight = FontWeight.SemiBold)
         OutlinedTextField(
             value = note,
             onValueChange = {
@@ -935,7 +962,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                 prefs.edit().putString("${dateKey}_note", it).apply()
             },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(tx("Add a note for this date", "এই তারিখের জন্য নোট লিখুন")) },
+            placeholder = { Text(tx3("Add a note for this date", "এই তারিখের জন্য নোট লিখুন", "اس تاریخ کے لیے نوٹ لکھیں")) },
             minLines = 2,
             maxLines = 4
         )
@@ -951,7 +978,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
                     }
                 }.apply()
             }
-        ) { Text(tx("Reset this date's prayer records", "এই দিনের নামাজের হিসাব মুছুন")) }
+        ) { Text(tx3("Reset this date's prayer records", "এই দিনের নামাজের হিসাব মুছুন", "اس دن کا ریکارڈ صاف کریں")) }
     }
 }
 @Composable
@@ -985,10 +1012,11 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         DmScreenHeader(
-            title = tx("Zakat Calculator", "যাকাতের হিসাব"),
-            subtitle = tx(
+            title = tx3("Zakat Calculator", "যাকাতের হিসাব", "زکوٰۃ کیلکولیٹر"),
+            subtitle = tx3(
                 "Enter the current values of your zakatable assets and eligible liabilities. All values are in INR.",
-                "যাকাতযোগ্য সম্পদ ও প্রযোজ্য দায়ের বর্তমান মূল্য লিখুন। সব হিসাব ভারতীয় রুপিতে।"
+                "যাকাতযোগ্য সম্পদ ও প্রযোজ্য দায়ের বর্তমান মূল্য লিখুন। সব হিসাব ভারতীয় রুপিতে।",
+                "اپنے قابلِ زکوٰۃ اثاثوں اور قرض کی موجودہ مالیت درج کریں۔ تمام رقم INR میں ہے۔"
             )
         )
         @Composable
@@ -1006,21 +1034,21 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
         }
         DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tx("Assets", "সম্পদ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                amountField(tx("Cash in hand", "নগদ অর্থ"), cash) { cash = it }
-                amountField(tx("Bank balances", "ব্যাংকে জমা অর্থ"), bank) { bank = it }
-                amountField(tx("Gold value", "স্বর্ণের বর্তমান মূল্য"), gold) { gold = it }
-                amountField(tx("Silver value", "রুপার বর্তমান মূল্য"), silver) { silver = it }
-                amountField(tx("Business stock / trade inventory", "ব্যবসার পণ্য ও মজুত"), business) { business = it }
-                amountField(tx("Eligible investments", "যাকাতযোগ্য বিনিয়োগ"), investments) { investments = it }
-                amountField(tx("Money owed to you (receivables)", "আপনার পাওনা অর্থ"), receivables) { receivables = it }
+                Text(tx3("Assets", "সম্পদ", "اثاثے"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                amountField(tx3("Cash in hand", "নগদ অর্থ", "نقد رقم"), cash) { cash = it }
+                amountField(tx3("Bank balances", "ব্যাংকে জমা অর্থ", "بینک بیلنس"), bank) { bank = it }
+                amountField(tx3("Gold value", "স্বর্ণের বর্তমান মূল্য", "سونے کی مالیت"), gold) { gold = it }
+                amountField(tx3("Silver value", "রুপার বর্তমান মূল্য", "چاندی کی مالیت"), silver) { silver = it }
+                amountField(tx3("Business stock / trade inventory", "ব্যবসার পণ্য ও মজুত", "تجارتی مال"), business) { business = it }
+                amountField(tx3("Eligible investments", "যাকাতযোগ্য বিনিয়োগ", "قابلِ زکوٰۃ سرمایہ کاری"), investments) { investments = it }
+                amountField(tx3("Money owed to you (receivables)", "আপনার পাওনা অর্থ", "آپ کے قابلِ وصول قرض"), receivables) { receivables = it }
             }
         }
         DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tx("Deductions and Nisab", "বাদ ও নিসাব"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                amountField(tx("Eligible short-term liabilities", "বাদযোগ্য স্বল্পমেয়াদি দায়"), liabilities) { liabilities = it }
-                amountField(tx("Nisab threshold in INR (enter current value)", "নিসাবের পরিমাণ (বর্তমান রুপিতে)"), nisab) { nisab = it }
+                Text(tx3("Deductions and Nisab", "বাদ ও নিসাব", "منہائی اور نصاب"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                amountField(tx3("Eligible short-term liabilities", "বাদযোগ্য স্বল্পমেয়াদি দায়", "واجب الادا قرض"), liabilities) { liabilities = it }
+                amountField(tx3("Nisab threshold in INR (enter current value)", "নিসাবের পরিমাণ (বর্তমান রুপিতে)", "نصاب کی حد (موجودہ INR مالیت)"), nisab) { nisab = it }
             }
         }
         DmCard(
@@ -1028,24 +1056,28 @@ private fun ZakatCalculatorScreen(modifier: Modifier = Modifier) {
             borderColor = DmColors.accent.copy(alpha = 0.36f)
         ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tx("Calculation summary", "হিসাবের সারাংশ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text(tx("Total entered assets: ${currency.format(gross)}", "মোট সম্পদ: ${currency.format(gross)}"), color = DmColors.textPrimary)
-                Text(tx("Net zakatable amount: ${currency.format(net)}", "নিট যাকাতযোগ্য সম্পদ: ${currency.format(net)}"), color = DmColors.textPrimary)
+                Text(tx3("Calculation summary", "হিসাবের সারাংশ", "حساب کا خلاصہ"), color = DmColors.primary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(tx3("Total entered assets: ${currency.format(gross)}", "মোট সম্পদ: ${currency.format(gross)}", "کل درج شدہ اثاثے: ${currency.format(gross)}"), color = DmColors.textPrimary)
+                Text(tx3("Net zakatable amount: ${currency.format(net)}", "নিট যাকাতযোগ্য সম্পদ: ${currency.format(net)}", "خالص قابلِ زکوٰۃ رقم: ${currency.format(net)}"), color = DmColors.textPrimary)
                 Text(
-                    if (threshold <= 0.0) tx("Enter a Nisab threshold to check eligibility.", "নিসাবের পরিমাণ লিখে যাকাত প্রযোজ্য কি না যাচাই করুন।")
-                    else if (eligible) tx("The entered amount meets or exceeds the entered Nisab threshold.", "প্রদত্ত সম্পদ নিসাবের সমান বা বেশি।")
-                    else tx("The entered amount is below the entered Nisab threshold.", "প্রদত্ত সম্পদ নিসাবের নিচে।"),
+                    if (threshold <= 0.0) tx3("Enter a Nisab threshold to check eligibility.", "নিসাবের পরিমাণ লিখে যাকাত প্রযোজ্য কি না যাচাই করুন।", "اہلیت جانچنے کے لیے نصاب کی رقم درج کریں۔")
+                    else if (eligible) tx3("The entered amount meets or exceeds the entered Nisab threshold.", "প্রদত্ত সম্পদ নিসাবের সমান বা বেশি।", "درج شدہ رقم نصاب کے برابر یا زیادہ ہے۔")
+                    else tx3("The entered amount is below the entered Nisab threshold.", "প্রদত্ত সম্পদ নিসাবের নিচে।", "درج شدہ رقم نصاب سے کم ہے۔"),
                     color = if (eligible) DmColors.statusSuccess else DmColors.textSecondary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )
                 HorizontalDivider(color = DmColors.borderColor)
-                Text(tx("Estimated Zakat at 2.5%", "২.৫% হারে আনুমানিক যাকাত"), color = DmColors.textMuted, fontSize = 12.sp)
+                Text(tx3("Estimated Zakat at 2.5%", "২.৫% হারে আনুমানিক যাকাত", "2.5٪ کے حساب سے متوقع زکوٰۃ"), color = DmColors.textMuted, fontSize = 12.sp)
                 Text(currency.format(zakat), color = DmColors.primary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
         }
         Text(
-            "Important: This is a basic arithmetic aid, not a fatwa. Asset eligibility, debt deductions, ownership period (hawl), business assets, gold/silver valuation and applicable Nisab can differ by madhhab and circumstances. Confirm the inputs and method with a qualified scholar.",
+            tx3(
+                "Important: This is a basic arithmetic aid, not a fatwa. Asset eligibility, debt deductions, ownership period (hawl), business assets, gold/silver valuation and applicable Nisab can differ by madhhab and circumstances. Confirm the inputs and method with a qualified scholar.",
+                "গুরুত্বপূর্ণ: এটি সাধারণ হিসাবের সহায়ক, ফতোয়া নয়। সম্পদ, ঋণ বাদ, বর্ষপূর্তি (হাউল), ব্যবসার পণ্য ও নিসাবের বিধান মাযহাব ও পরিস্থিতি ভেদে ভিন্ন হতে পারে। নির্ভরযোগ্য আলেমের সাথে যাচাই করুন।",
+                "اہم: یہ صرف حسابی مدد ہے، فتویٰ نہیں۔ اثاثوں، قرض، حولانِ حول اور نصاب کے احکام حالات کے مطابق مختلف ہو سکتے ہیں۔ کسی مستند عالم سے تصدیق کریں۔"
+            ),
             color = DmColors.textMuted, fontSize = 12.sp, lineHeight = 18.sp
         )
     }

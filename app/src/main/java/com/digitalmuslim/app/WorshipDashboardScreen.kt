@@ -43,8 +43,9 @@ internal fun WorshipDashboardScreen(
     onOpenTasbih: () -> Unit
 ) {
     val context = LocalContext.current
-    val bn = LocalDmLanguage.current == "bn"
-    val location = DmLocationManager.current
+    val lang = LocalDmLanguage.current
+    val bn = lang == "bn"
+    val location = DmLocationManager.currentOrNull
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
@@ -54,10 +55,10 @@ internal fun WorshipDashboardScreen(
         }
     }
 
-    val schedule = remember(location.latitude, location.longitude, nowMs / 60_000L) {
-        PrayerScheduleHelper.loadSchedule(context, nowMs)
+    val schedule = remember(location?.latitude, location?.longitude, nowMs / 60_000L) {
+        if (location != null) PrayerScheduleHelper.loadScheduleOrNull(context, nowMs) else null
     }
-    val nextPrayer = schedule.nextEntry
+    val nextPrayer = schedule?.nextEntry
     val remainingMs = (nextPrayer?.timestampMs ?: nowMs) - nowMs
 
     // Shared prayer_tracker persistence (single source of truth)
@@ -183,7 +184,13 @@ internal fun WorshipDashboardScreen(
                                     )
                                 }
                                 Text(
-                                    text = if (bn) featuredDhikr.repetitionBn else featuredDhikr.repetitionEn,
+                                    text = when (lang) {
+                                        "bn" -> featuredDhikr.repetitionBn
+                                        "ur" -> featuredDhikr.repetitionEn
+                                            .replace("times", "مرتبہ")
+                                            .replace("Daily", "روزانہ")
+                                        else -> featuredDhikr.repetitionEn
+                                    },
                                     fontSize = 11.sp,
                                     color = DmColors.textMuted,
                                     maxLines = 1,
@@ -251,7 +258,11 @@ internal fun WorshipDashboardScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${schedule.method} • ${if (schedule.hanafi) tx3("Hanafi", "হানাফি", "حنفی") else tx3("Standard", "সাধারণ", "عام")}",
+                                text = if (schedule != null) {
+                                    "${schedule.method} • ${if (schedule.hanafi) tx3("Hanafi", "হানাফি", "حنفی") else tx3("Standard", "সাধারণ", "عام")}"
+                                } else {
+                                    tx3("Location required", "অবস্থান প্রয়োজন", "مقام درکار ہے")
+                                },
                                 color = DmColors.textMuted,
                                 fontSize = 11.sp
                             )
@@ -264,6 +275,9 @@ internal fun WorshipDashboardScreen(
                         }
                     }
 
+                    if (schedule == null) {
+                        DmLocationNotSetCard()
+                    } else {
                     if (nextPrayer != null) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -361,6 +375,7 @@ internal fun WorshipDashboardScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

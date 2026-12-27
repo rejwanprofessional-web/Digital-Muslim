@@ -47,7 +47,8 @@ internal data class TranslationEdition(
     val nativeLang: String,
     val translatorName: String,
     val shortLabel: String,
-    val isRtl: Boolean
+    val isRtl: Boolean,
+    val isBundledOffline: Boolean = false
 )
 
 internal val DmTranslationEditions = listOf(
@@ -56,6 +57,15 @@ internal val DmTranslationEditions = listOf(
     TranslationEdition("en.sahih", "en", "English", "Saheeh International", "Saheeh Int.", false),
     TranslationEdition("en.pickthall", "en", "English", "Mohammed Marmaduke Pickthall", "Pickthall", false),
     TranslationEdition("en.yusufali", "en", "English", "Abdullah Yusuf Ali", "Yusuf Ali", false),
+    TranslationEdition(
+        "ur.taqiusmani",
+        "ur",
+        "اردو",
+        "Mufti Muhammad Taqi Usmani (آسان ترجمۂ قرآن)",
+        "Taqi Usmani",
+        true,
+        isBundledOffline = true
+    ),
     TranslationEdition("ur.jalandhry", "ur", "اردو", "Fateh Muhammad Jalandhry (فتح محمد جالندھری)", "Jalandhry", true),
     TranslationEdition("ur.junagarhi", "ur", "اردو", "Muhammad Junagarhi (محمد جوناگڑھی)", "Junagarhi", true)
 )
@@ -63,7 +73,7 @@ internal val DmTranslationEditions = listOf(
 internal fun defaultTranslationForLanguage(langCode: String): TranslationEdition =
     when (langCode) {
         "bn" -> DmTranslationEditions.first { it.id == "bn.bengali" }
-        "ur" -> DmTranslationEditions.first { it.id == "ur.jalandhry" }
+        "ur" -> DmTranslationEditions.first { it.id == "ur.taqiusmani" }
         else -> DmTranslationEditions.first { it.id == "en.sahih" }
     }
 
@@ -75,6 +85,39 @@ internal sealed class TranslationLoadState {
 
 internal object QuranTranslationRepository {
     private val memoryCache = mutableMapOf<String, Map<Int, String>>()
+    @Volatile
+    private var bundledTaqiUsmani: Map<Int, Map<Int, String>>? = null
+
+    private fun getBundledTaqiUsmani(context: Context): Map<Int, Map<Int, String>> {
+        bundledTaqiUsmani?.let { return it }
+        return synchronized(this) {
+            bundledTaqiUsmani ?: loadBundledAsset(context, "quran-ur-taqi-usmani.txt").also {
+                bundledTaqiUsmani = it
+            }
+        }
+    }
+
+    private fun loadBundledAsset(context: Context, assetName: String): Map<Int, Map<Int, String>> {
+        val bySurah = HashMap<Int, LinkedHashMap<Int, String>>(114)
+        runCatching {
+            context.assets.open(assetName).bufferedReader(Charsets.UTF_8).use { reader ->
+                reader.forEachLine { line ->
+                    if (line.isNotBlank() && line.first().isDigit()) {
+                        val parts = line.split("|", limit = 3)
+                        if (parts.size == 3) {
+                            val s = parts[0].toIntOrNull()
+                            val a = parts[1].toIntOrNull()
+                            val t = stripUrduKashida(parts[2].trim())
+                            if (s != null && a != null && s in 1..114 && a > 0 && t.isNotBlank()) {
+                                bySurah.getOrPut(s) { linkedMapOf() }[a] = t
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return bySurah
+    }
 
     private fun surahUrl(editionId: String, surah: Int): String =
         "https://api.alquran.cloud/v1/surah/$surah/$editionId"
@@ -86,17 +129,20 @@ internal object QuranTranslationRepository {
         File(cacheDir(context, editionId), "$surah.json")
 
     fun isSurahCached(context: Context, editionId: String, surah: Int): Boolean {
+        if (editionId == "ur.taqiusmani") return true
         val f = cacheFile(context, editionId, surah)
         return f.exists() && f.length() > 16L
     }
 
     fun cachedSurahCount(context: Context, editionId: String): Int {
+        if (editionId == "ur.taqiusmani") return 114
         val dir = File(context.filesDir, "translation_cache/$editionId")
         if (!dir.exists()) return 0
         return dir.listFiles()?.count { it.name.endsWith(".json") && it.length() > 16L } ?: 0
     }
 
     fun clearCache(context: Context, editionId: String) {
+        if (editionId == "ur.taqiusmani") return
         val dir = File(context.filesDir, "translation_cache/$editionId")
         if (dir.exists()) dir.deleteRecursively()
         synchronized(memoryCache) {
@@ -145,6 +191,14 @@ internal object QuranTranslationRepository {
         surah: Int
     ): TranslationLoadState = withContext(Dispatchers.IO) {
         if (surah !in 1..114) return@withContext TranslationLoadState.Error("Invalid Surah number.")
+        if (edition.isBundledOffline && edition.id == "ur.taqiusmani") {
+            val map = getBundledTaqiUsmani(context)[surah]
+            return@withContext if (!map.isNullOrEmpty()) {
+                TranslationLoadState.Success(map, fromCache = true)
+            } else {
+                TranslationLoadState.Error("Offline Taqi Usmani dataset could not be loaded for Surah $surah.")
+            }
+        }
         val memKey = "${edition.id}:$surah"
         synchronized(memoryCache) { memoryCache[memKey] }?.let { cached ->
             return@withContext TranslationLoadState.Success(cached, fromCache = true)
@@ -178,6 +232,7 @@ internal object QuranTranslationRepository {
         edition: TranslationEdition,
         surah: Int
     ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (edition.isBundledOffline) return@withContext Result.success(Unit)
         runCatching {
             val file = cacheFile(context, edition.id, surah)
             if (file.exists() && file.length() > 16L) return@runCatching
@@ -212,10 +267,10 @@ internal fun QuranTranslationDialog(
     val scope = rememberCoroutineScope()
 
     var currentSurah by remember(initialSurah) { mutableIntStateOf(initialSurah.coerceIn(1, 114)) }
-    var selectedEdition by remember {
-        val savedId = prefs.getString("edition_id", null)
+    var selectedEdition by remember(appLang) {
+        val savedId = prefs.getString("edition_id_$appLang", null)
         mutableStateOf(
-            DmTranslationEditions.firstOrNull { it.id == savedId }
+            DmTranslationEditions.firstOrNull { it.id == savedId && it.langCode == appLang }
                 ?: defaultTranslationForLanguage(appLang)
         )
     }
@@ -487,9 +542,11 @@ internal fun QuranTranslationDialog(
                                     selected = active,
                                     onClick = {
                                         if (!active) {
-                                            val ed = defaultTranslationForLanguage(code)
+                                            val savedForLang = prefs.getString("edition_id_$code", null)
+                                            val ed = DmTranslationEditions.firstOrNull { it.id == savedForLang && it.langCode == code }
+                                                ?: defaultTranslationForLanguage(code)
                                             selectedEdition = ed
-                                            prefs.edit().putString("edition_id", ed.id).apply()
+                                            prefs.edit().putString("edition_id_${ed.langCode}", ed.id).apply()
                                         }
                                     },
                                     label = {
@@ -524,7 +581,7 @@ internal fun QuranTranslationDialog(
                                 AssistChip(
                                     onClick = {
                                         selectedEdition = ed
-                                        prefs.edit().putString("edition_id", ed.id).apply()
+                                        prefs.edit().putString("edition_id_${ed.langCode}", ed.id).apply()
                                     },
                                     label = {
                                         Text(
@@ -770,10 +827,10 @@ internal fun QuranTranslationDialog(
                                             textAlign = TextAlign.Center
                                         )
                                         Text(
-                                            text = if (current.fromCache) {
-                                                "Source: AlQuran Cloud (${selectedEdition.id}) · Saved offline"
-                                            } else {
-                                                "Source: AlQuran Cloud (${selectedEdition.id})"
+                                            text = when {
+                                                selectedEdition.isBundledOffline -> "Source: Bundled Offline · fawazahmed0/quran-api (urd-muhammadtaqiusm)"
+                                                current.fromCache -> "Source: AlQuran Cloud (${selectedEdition.id}) · Saved offline"
+                                                else -> "Source: AlQuran Cloud (${selectedEdition.id})"
                                             },
                                             fontFamily = FontFamily.Default,
                                             fontSize = 10.sp,
@@ -851,7 +908,7 @@ internal fun QuranTranslationDialog(
                                         if (!trText.isNullOrBlank()) {
                                             CompositionLocalProvider(LocalLayoutDirection provides translationDir) {
                                                 Text(
-                                                    text = trText,
+                                                    text = if (selectedEdition.langCode == "ur") stripUrduKashida(trText) else trText,
                                                     fontFamily = translationFont,
                                                     fontSize = textSizeSp.sp,
                                                     lineHeight = translationLineHeight,

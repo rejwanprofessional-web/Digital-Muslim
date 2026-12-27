@@ -116,11 +116,47 @@ internal object WaqtHudPrayerCalculator {
      *
      * Outside all three periods, transitions cleanly between FAJR, ISHRAQ, DUHA, DHUHR, ASR, MAGHRIB, ISHA.
      */
+    private fun prayerLabel(key: String, labelEn: String, labelBn: String, language: String): String =
+        when (language) {
+            "bn" -> labelBn
+            "ur" -> when (key) {
+                "fajr" -> "فجر"
+                "sunrise" -> "طلوع"
+                "dhuhr" -> "ظہر"
+                "asr" -> "عصر"
+                "maghrib" -> "مغرب"
+                "isha" -> "عشاء"
+                else -> labelEn
+            }
+            else -> labelEn
+        }
+
+    private fun prohibitedLabel(period: ProhibitedPeriod, language: String): String =
+        when (language) {
+            "bn" -> "জাওয়াল (${period.labelBn})"
+            "ur" -> {
+                val sub = when (period.type) {
+                    ProhibitedPeriodType.SUNRISE -> "طلوع"
+                    ProhibitedPeriodType.SOLAR_NOON -> "نصف النہار"
+                    ProhibitedPeriodType.SUNSET -> "غروب"
+                }
+                "زوال ($sub)"
+            }
+            else -> "Zawal (${period.labelEn})"
+        }
+
     fun fromLiveState(
         state: LivePrayerState,
         bangla: Boolean,
         nowMs: Long = state.intervalEndMs - state.remainingMs
+    ): WaqtHudIntervalState? = fromLiveState(state, if (bangla) "bn" else "en", nowMs)
+
+    fun fromLiveState(
+        state: LivePrayerState,
+        language: String,
+        nowMs: Long = state.intervalEndMs - state.remainingMs
     ): WaqtHudIntervalState? {
+        val bangla = language == "bn"
         val today = state.todaySchedule
         val fajr = today.entryByKey("fajr") ?: return null
         val sunrise = today.entryByKey("sunrise")
@@ -162,7 +198,7 @@ internal object WaqtHudPrayerCalculator {
         ): WaqtHudPrayerSlot = WaqtHudPrayerSlot(
             id = entry.key,
             englishName = entry.labelEn,
-            displayName = if (bangla) entry.labelBn else entry.labelEn,
+            displayName = prayerLabel(entry.key, entry.labelEn, entry.labelBn, language),
             startTimeText = localizeDigits(entry.displayTimeShort, bangla),
             nextTimeText = localizeDigits(endShort, bangla),
             startEpochMs = startMs,
@@ -190,7 +226,7 @@ internal object WaqtHudPrayerCalculator {
             activeProhibited != null -> {
                 ringId = "zawal_${activeProhibited.type.name.lowercase(Locale.US)}"
                 ringEnglishName = "ZAWAL"
-                ringDisplayName = if (bangla) "জাওয়াল (${activeProhibited.labelBn})" else "Zawal (${activeProhibited.labelEn})"
+                ringDisplayName = prohibitedLabel(activeProhibited, language)
                 ringStartMs = activeProhibited.startMs
                 ringEndMs = activeProhibited.endMs
                 forceRed = true
@@ -198,7 +234,7 @@ internal object WaqtHudPrayerCalculator {
             isInFajr -> {
                 ringId = "fajr"
                 ringEnglishName = "FAJR"
-                ringDisplayName = if (bangla) fajr.labelBn else fajr.labelEn
+                ringDisplayName = prayerLabel(fajr.key, fajr.labelEn, fajr.labelBn, language)
                 ringStartMs = fajrMs
                 ringEndMs = karahah.sunrise.startMs
                 forceRed = false
@@ -206,7 +242,11 @@ internal object WaqtHudPrayerCalculator {
             isInIshraq -> {
                 ringId = "ishraq"
                 ringEnglishName = "ISHRAQ"
-                ringDisplayName = if (bangla) "ইশরাক" else "Ishraq"
+                ringDisplayName = when (language) {
+                    "bn" -> "ইশরাক"
+                    "ur" -> "اشراق"
+                    else -> "Ishraq"
+                }
                 ringStartMs = karahah.ishraqStartMs
                 ringEndMs = karahah.duhaStartMs
                 forceRed = false
@@ -214,7 +254,11 @@ internal object WaqtHudPrayerCalculator {
             isInDuha -> {
                 ringId = "duha"
                 ringEnglishName = "DUHA"
-                ringDisplayName = if (bangla) "চাশত (দুহা)" else "Duha"
+                ringDisplayName = when (language) {
+                    "bn" -> "চাশত (দুহা)"
+                    "ur" -> "چاشت (ضحیٰ)"
+                    else -> "Duha"
+                }
                 ringStartMs = karahah.duhaStartMs
                 ringEndMs = karahah.solarNoon.startMs
                 forceRed = false
@@ -222,7 +266,7 @@ internal object WaqtHudPrayerCalculator {
             isInAsrBeforeSunsetZawal -> {
                 ringId = "asr"
                 ringEnglishName = "ASR"
-                ringDisplayName = if (bangla) asr.labelBn else asr.labelEn
+                ringDisplayName = prayerLabel(asr.key, asr.labelEn, asr.labelBn, language)
                 ringStartMs = asrMs
                 ringEndMs = karahah.sunset.startMs
                 forceRed = false
@@ -231,7 +275,7 @@ internal object WaqtHudPrayerCalculator {
                 val activeEntry = today.entryByKey(state.currentKey) ?: fajr
                 ringId = activeEntry.key
                 ringEnglishName = activeEntry.labelEn.uppercase(Locale.US)
-                ringDisplayName = if (bangla) activeEntry.labelBn else activeEntry.labelEn
+                ringDisplayName = prayerLabel(activeEntry.key, activeEntry.labelEn, activeEntry.labelBn, language)
                 ringStartMs = state.intervalStartMs
                 ringEndMs = state.intervalEndMs
                 forceRed = false

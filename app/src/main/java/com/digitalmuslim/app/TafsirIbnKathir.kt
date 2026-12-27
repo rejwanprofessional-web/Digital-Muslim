@@ -19,6 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -721,7 +724,7 @@ internal fun TafsirIbnKathirDialog(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
                                     text = ayahArabic,
-                                    fontFamily = arabicFontFamily,
+                                    fontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
                                     fontSize = 25.sp,
                                     lineHeight = 46.sp,
                                     color = readingText,
@@ -789,6 +792,15 @@ internal fun TafsirIbnKathirDialog(
                         }
 
                         is TafsirLoadState.Success -> {
+                            val indoPakFont = remember { FontFamily(Font(R.font.digitalkhatt_indopak)) }
+                            val annotatedBody = remember(current.text, selectedEdition, textSizeSp, indoPakFont, tafsirFont) {
+                                TafsirTypographySegmenter.buildAnnotated(
+                                    rawText = current.text,
+                                    language = selectedEdition,
+                                    indopakFont = indoPakFont,
+                                    arabicSizeSp = textSizeSp * 1.16f
+                                )
+                            }
                             if (current.fromOfflineCache) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -801,8 +813,8 @@ internal fun TafsirIbnKathirDialog(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        "Loaded from offline cache",
-                                        fontFamily = FontFamily.Default,
+                                        tx3("Loaded from offline cache", "অফলাইন ক্যাশ থেকে লোড হয়েছে", "آف لائن کیش سے لوڈ ہوا"),
+                                        fontFamily = if (selectedEdition == TafsirLanguage.URDU) UrduDisplayFont else FontFamily.Default,
                                         fontSize = 10.5.sp,
                                         color = DmBrandColors.Success,
                                         fontWeight = FontWeight.Medium
@@ -811,7 +823,7 @@ internal fun TafsirIbnKathirDialog(
                             }
                             CompositionLocalProvider(LocalLayoutDirection provides tafsirDir) {
                                 Text(
-                                    text = current.text,
+                                    text = annotatedBody,
                                     fontFamily = tafsirFont,
                                     fontSize = textSizeSp.sp,
                                     lineHeight = effectiveLineHeight,

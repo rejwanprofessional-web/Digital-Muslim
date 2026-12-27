@@ -1,0 +1,13 @@
+Aasan Tarjuma Quran (Urdu) — Mufti Muhammad Taqi Usmani
+Edition identifier: urd-muhammadtaqiusm
+Source repository: https://github.com/fawazahmed0/quran-api (branch 1, Unlicense / public domain software distribution)
+Author attribution: Mufti Muhammad Taqi Usmani Sahab (آسان ترجمۂ قرآن)
+Completeness verification:
+- Total verses: 6,236 of 6,236 (Surahs 1–114)
+- Key alignment vs bundled Tanzil Uthmani text (quran-uthmani.txt): exact 1:1 match (0 missing, 0 extra)
+- Blank entries: 0
+- Tatweel / Kashida characters (U+0640): 0
+
+Licensing note:
+The source dataset repository (fawazahmed0/quran-api) distributes this text under Unlicense.
+Underlying printed copyright of Aasan Tarjuma Quran remains with the author/publisher; verify redistribution terms prior to commercial publication.

@@ -293,13 +293,29 @@ internal object PrayerTimeEngine {
     }
 
     /**
+     * Returns true only when valid persisted coordinates exist (never falls back to defaults).
+     */
+    fun hasLocation(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PrayerCalculationSettings.PREFS_NAME, Context.MODE_PRIVATE)
+        val lat = prefs.getString("lat", null)?.toDoubleOrNull()
+        val lon = prefs.getString("lon", null)?.toDoubleOrNull()
+        return isValidCoordinatePair(lat, lon)
+    }
+
+    /**
+     * Returns persisted prayer calculation settings or null when no location has been set yet.
+     */
+    fun loadSettingsOrNull(context: Context): PrayerCalculationSettings? =
+        if (hasLocation(context)) loadSettings(context) else null
+
+    /**
      * Reads shared prayer calculation settings from SharedPreferences("prayer_location").
      */
     fun loadSettings(context: Context): PrayerCalculationSettings {
         val prefs = context.getSharedPreferences(PrayerCalculationSettings.PREFS_NAME, Context.MODE_PRIVATE)
-        val lat = prefs.getString("lat", PrayerCalculationSettings.DEFAULT_LATITUDE.toString())
+        val lat = prefs.getString("lat", null)
             ?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: PrayerCalculationSettings.DEFAULT_LATITUDE
-        val lon = prefs.getString("lon", PrayerCalculationSettings.DEFAULT_LONGITUDE.toString())
+        val lon = prefs.getString("lon", null)
             ?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: PrayerCalculationSettings.DEFAULT_LONGITUDE
         val method = PrayerCalculationMethod.fromId(prefs.getString("method", PrayerCalculationMethod.KARACHI.id))
         val customFajr = prefs.getFloat("custom_fajr_angle", method.fajrAngle.toFloat()).toDouble().coerceIn(10.0, 25.0)
@@ -342,8 +358,6 @@ internal object PrayerTimeEngine {
         val safeZawalAfter = settings.zawalMarginAfterMinutes.coerceIn(0, 15)
 
         val editor = context.getSharedPreferences(PrayerCalculationSettings.PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putString("lat", safeLat.toString())
-            .putString("lon", safeLon.toString())
             .putString("method", safeMethod.id)
             .putFloat("custom_fajr_angle", safeFajr.toFloat())
             .putFloat("custom_isha_angle", safeIsha.toFloat())
@@ -357,21 +371,29 @@ internal object PrayerTimeEngine {
         }
         editor.apply()
 
+        DmLocationManager.update(
+            context = context,
+            latitude = safeLat,
+            longitude = safeLon,
+            mode = "manual",
+            label = DmLocationManager.savedLabel,
+            triggerSideEffects = false
+        )
         invalidateCache()
-        DmLocationManager.update(context, safeLat, safeLon)
         PrayerNotificationScheduler.scheduleNext(context)
         WaqtHudWidgetProvider.requestRefresh(context)
     }
 
     /**
      * Convenience entry point using persisted app settings and device timezone.
+     * Returns null if no valid location has been set yet.
      */
     fun getLiveState(
         context: Context,
         nowMs: Long = System.currentTimeMillis(),
         timeZone: TimeZone = TimeZone.getDefault()
     ): LivePrayerState? {
-        val settings = loadSettings(context)
+        val settings = loadSettingsOrNull(context) ?: return null
         return computeLiveState(nowMs, settings, timeZone)
     }
 

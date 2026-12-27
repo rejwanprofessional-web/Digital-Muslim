@@ -162,30 +162,47 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             if (appWidgetIds.isEmpty()) return
 
             val nowMs = System.currentTimeMillis()
-            val settings = PrayerTimeEngine.loadSettings(context)
+            val settings = PrayerTimeEngine.loadSettingsOrNull(context)
             val appPrefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-
-            val lat = settings.latitude
-            val lon = settings.longitude
+            val locPrefs = context.getSharedPreferences(PrayerCalculationSettings.PREFS_NAME, Context.MODE_PRIVATE)
+            val lang = appPrefs.getString("language", "en") ?: "en"
+            val bangla = lang == "bn"
             val hijriOffset = HijriDateHelper.getOffsetDays(context)
-            val bangla = (appPrefs.getString("language", "en") ?: "en") == "bn"
 
             if (forceWeatherRefresh) {
                 PrayerTimeEngine.invalidateCache()
             }
-            val liveState = PrayerTimeEngine.computeLiveState(nowMs, settings)
-            val state = liveState?.let { WaqtHudPrayerCalculator.fromLiveState(it, bangla, nowMs) }
 
-            val locationName = resolveLocationName(context, lat, lon, bangla, forceWeatherRefresh, allowNetwork)
-            val weather = resolveWeather(context, lat, lon, forceWeatherRefresh, allowNetwork)
+            val state: WaqtHudIntervalState?
+            val locationName: String
+            val weather: CachedWeather
 
-            val gregLocale = if (bangla) Locale("bn", "IN") else Locale.ENGLISH
+            if (settings == null) {
+                state = null
+                locationName = ""
+                weather = CachedWeather(null, null)
+            } else {
+                val lat = settings.latitude
+                val lon = settings.longitude
+                val savedLabel = locPrefs.getString("location_label", "").orEmpty().trim()
+                val liveState = PrayerTimeEngine.computeLiveState(nowMs, settings)
+                state = liveState?.let { WaqtHudPrayerCalculator.fromLiveState(it, lang, nowMs) }
+                locationName = resolveLocationName(context, lat, lon, lang, forceWeatherRefresh, allowNetwork)
+                    .ifBlank { savedLabel }
+                weather = resolveWeather(context, lat, lon, forceWeatherRefresh, allowNetwork)
+            }
+
+            val gregLocale = when (lang) {
+                "bn" -> Locale("bn", "IN")
+                "ur" -> Locale("ur", "PK")
+                else -> Locale.ENGLISH
+            }
             val gregorianText = WaqtHudPrayerCalculator.localizeDigits(
                 SimpleDateFormat("MMMM d, yyyy", gregLocale).format(Date(nowMs)),
                 bangla
             )
             val hijriText = WaqtHudPrayerCalculator.localizeDigits(
-                HijriDateHelper.formatToday(hijriOffset, bangla),
+                HijriDateHelper.formatToday(hijriOffset, lang),
                 bangla
             )
 
@@ -207,7 +224,7 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                     val ringDp = WaqtHudPrayerCalculator.ringDiameterDp(mode, widthDp, heightDp)
                     val ringPx = WaqtHudRenderer.dpToPx(context, ringDp)
 
-                    Log.d(TAG, "Rendering id=$id bounds=${widthDp}x${heightDp}dp mode=$mode ring=${ringDp}dp")
+                    Log.d(TAG, "Rendering id=$id bounds=${widthDp}x${heightDp}dp mode=$mode ring=${ringDp}dp hasLoc=${settings != null}")
 
                     val views = buildRemoteViews(
                         context = context,
@@ -218,7 +235,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                         hijriText = hijriText,
                         locationName = locationName,
                         weather = weather,
-                        bangla = bangla,
+                        lang = lang,
+                        hasLocation = settings != null,
                         clickIntent = openAppIntent
                     )
                     manager.updateAppWidget(id, views)
@@ -233,7 +251,11 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            scheduleNextTick(context, nowMs, state)
+            if (state != null) {
+                scheduleNextTick(context, nowMs, state)
+            } else {
+                cancelScheduledTick(context)
+            }
         }
 
         private fun extractBoundsDp(context: Context, options: Bundle?): Pair<Int, Int> {
@@ -259,9 +281,11 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             hijriText: String,
             locationName: String,
             weather: CachedWeather,
-            bangla: Boolean,
+            lang: String,
+            hasLocation: Boolean,
             clickIntent: PendingIntent
         ): RemoteViews {
+            val bangla = lang == "bn"
             val layoutRes = when (mode) {
                 WaqtHudSizeMode.LARGE -> R.layout.waqt_hud_widget_large
                 WaqtHudSizeMode.MEDIUM -> R.layout.waqt_hud_widget_medium
@@ -290,8 +314,18 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             }
 
             // Shared Medium + Large fields: Location & Temperature
-            val displayLocation = locationName.ifBlank {
-                if (bangla) "অবস্থান নির্ধারিত হয়নি" else "Set location"
+            val displayLocation = when {
+                !hasLocation -> when (lang) {
+                    "bn" -> "অবস্থান নির্ধারিত হয়নি"
+                    "ur" -> "مقام منتخب کریں"
+                    else -> "Location not set"
+                }
+                locationName.isNotBlank() -> locationName
+                else -> when (lang) {
+                    "bn" -> "নির্বাচিত অবস্থান"
+                    "ur" -> "منتخب مقام"
+                    else -> "Selected location"
+                }
             }
             bindLocalizedText(
                 context = context,
@@ -304,7 +338,7 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 color = 0xFFC2DCE0.toInt()
             )
 
-            val tempText = if (weather.tempC != null) {
+            val tempText = if (hasLocation && weather.tempC != null) {
                 WaqtHudPrayerCalculator.localizeDigits("${weather.tempC.roundToInt()}°C", bangla)
             } else {
                 "--°C"
@@ -335,18 +369,28 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                     color = 0xFF26EEDF.toInt()
                 )
                 // Humidity
-                val humidityText = if (weather.humidityPct != null) {
+                val humidityText = if (hasLocation && weather.humidityPct != null) {
                     val value = WaqtHudPrayerCalculator.localizeDigits("${weather.humidityPct}%", bangla)
-                    if (bangla) "আর্দ্রতা $value" else "Humidity $value"
+                    when (lang) {
+                        "bn" -> "আর্দ্রতা $value"
+                        "ur" -> "نمی $value"
+                        else -> "Humidity $value"
+                    }
                 } else {
-                    if (bangla) "আর্দ্রতা --%" else "Humidity --%"
+                    when (lang) {
+                        "bn" -> "আর্দ্রতা --%"
+                        "ur" -> "نمی --%"
+                        else -> "Humidity --%"
+                    }
                 }
                 views.setTextViewText(R.id.waqt_hud_humidity, humidityText)
             }
 
-            // 5-Prayer Timetable binding
+            // 5-Prayer Timetable binding (never show placeholder times if location is unset)
             if (state != null) {
                 bindTimetable(views, state, isLarge = (mode == WaqtHudSizeMode.LARGE))
+            } else {
+                clearTimetable(views, lang, isLarge = (mode == WaqtHudSizeMode.LARGE))
             }
 
             return views
@@ -455,18 +499,43 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        private fun clearTimetable(views: RemoteViews, lang: String, isLarge: Boolean) {
+            val entries = listOf(
+                Triple(R.id.waqt_hud_name_fajr, R.id.waqt_hud_start_fajr, R.id.waqt_hud_next_fajr) to
+                    when (lang) { "bn" -> "ফজর"; "ur" -> "فجر"; else -> "Fajr" },
+                Triple(R.id.waqt_hud_name_dhuhr, R.id.waqt_hud_start_dhuhr, R.id.waqt_hud_next_dhuhr) to
+                    when (lang) { "bn" -> "যোহর"; "ur" -> "ظہر"; else -> "Dhuhr" },
+                Triple(R.id.waqt_hud_name_asr, R.id.waqt_hud_start_asr, R.id.waqt_hud_next_asr) to
+                    when (lang) { "bn" -> "আসর"; "ur" -> "عصر"; else -> "Asr" },
+                Triple(R.id.waqt_hud_name_maghrib, R.id.waqt_hud_start_maghrib, R.id.waqt_hud_next_maghrib) to
+                    when (lang) { "bn" -> "মাগরিব"; "ur" -> "مغرب"; else -> "Maghrib" },
+                Triple(R.id.waqt_hud_name_isha, R.id.waqt_hud_start_isha, R.id.waqt_hud_next_isha) to
+                    when (lang) { "bn" -> "ইশা"; "ur" -> "عشاء"; else -> "Isha" }
+            )
+            entries.forEach { (ids, label) ->
+                views.setTextViewText(ids.first, label)
+                views.setTextColor(ids.first, 0xFF8BAAB0.toInt())
+                views.setTextViewText(ids.second, "--:--")
+                views.setTextColor(ids.second, 0xFF8BAAB0.toInt())
+                if (isLarge) {
+                    views.setTextViewText(ids.third, "--:--")
+                    views.setTextColor(ids.third, 0xFF6B8A90.toInt())
+                }
+            }
+        }
+
         private data class CachedWeather(val tempC: Double?, val humidityPct: Int?)
 
         private fun resolveLocationName(
             context: Context,
             lat: Double,
             lon: Double,
-            bangla: Boolean,
+            lang: String,
             forceRefresh: Boolean,
             allowNetwork: Boolean = true
         ): String {
             val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
-            val key = String.format(Locale.US, "%.2f,%.2f|%s", lat, lon, if (bangla) "bn" else "en")
+            val key = String.format(Locale.US, "%.2f,%.2f|%s", lat, lon, lang)
             val cachedKey = prefs.getString("loc_key", "") ?: ""
             val cachedName = prefs.getString("loc_name", "") ?: ""
 
@@ -479,7 +548,7 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
 
             val resolved = runCatching {
                 runBlocking {
-                    LocationNameCache.resolve(context, lat, lon, bangla)
+                    LocationNameCache.resolve(context, lat, lon, lang)
                 }
             }.onFailure {
                 Log.w(TAG, "Geocoder resolution failed for $key", it)
