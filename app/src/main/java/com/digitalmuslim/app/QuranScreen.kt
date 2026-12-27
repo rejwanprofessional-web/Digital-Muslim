@@ -171,6 +171,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var showTajweedLegend by rememberSaveable { mutableStateOf(readerPrefs.getBoolean("show_tajweed_legend", true)) }
     var showReaderSettings by rememberSaveable { mutableStateOf(false) }
     var showLandingTranslation by rememberSaveable { mutableStateOf(false) }
+    var showHifzMushaf by rememberSaveable { mutableStateOf(false) }
     var landingTranslationSurah by rememberSaveable { mutableIntStateOf(1) }
     var landingTafsirTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -316,7 +317,14 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 tajweedEnabled = enabled
                 readerPrefs.edit().putBoolean("tajweed_enabled", enabled).apply()
             },
-            onMode = { mode = it; page = "surahs" },
+            onMode = {
+                mode = it
+                if (it == "Hifz") {
+                    showHifzMushaf = true
+                } else {
+                    page = "surahs"
+                }
+            },
             onSurahs = { page = "surahs" }, onJuz = { page = "juz" },
             onQuickSurah = { openSurah(it, null) },
             onAyatKursi = {
@@ -328,6 +336,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 landingTranslationSurah = 1
                 showLandingTranslation = true
             })
+    }
+    if (showHifzMushaf) {
+        HifzMushafDialog(onDismiss = { showHifzMushaf = false })
     }
     if (showLandingTranslation) {
         val landingFont = if (quranScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak))
@@ -374,12 +385,9 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 surahTotalAyahs = sMeta.verses,
                 initialAyah = a,
                 getAyahArabic = { ayahNum ->
-                    val v = landingVerseMap["$s:$ayahNum"]
-                    if (v == null) "" else if (quranScript == "IndoPak") v.indopakText
-                    else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
-                    else v.text
+                    landingVerseMap["$s:$ayahNum"]?.indopakText.orEmpty()
                 },
-                arabicFontFamily = landingFont,
+                arabicFontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
                 readingBg = bgCol,
                 readingText = txtCol,
                 readingAccent = accCol,
@@ -611,7 +619,7 @@ private fun QuranLandingScreen(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ReadingModeCard(tx3("Nazra Quran", "নাজেরা কুরআন", "ناظرہ قرآن"), tx3("Continuous reading", "ধারাবাহিক পড়া", "مسلسل تلاوت"), Icons.Outlined.MenuBook, Modifier.weight(1f)) { onMode("Nazra") }
-                ReadingModeCard(tx3("Hifz Quran", "হিফজ কুরআন", "حفظ قرآن"), tx3("Verse-focused reading", "আয়াত-ভিত্তিক পড়া", "آیت پر مرکوز"), Icons.Outlined.Book, Modifier.weight(1f)) { onMode("Hifz") }
+                ReadingModeCard(tx3("Hifz Quran", "হিফজ কুরআন", "حفظ قرآن"), tx3("15-line IndoPak Mushaf", "১৫-লাইন IndoPak মুসহাফ", "۱۵ سطری IndoPak مصحف"), Icons.Outlined.Book, Modifier.weight(1f)) { onMode("Hifz") }
             }
         }
         item {
@@ -1083,12 +1091,9 @@ private fun QuranReaderScreen(
                 surahTotalAyahs = sMeta.verses,
                 initialAyah = tAyah,
                 getAyahArabic = { ayahNum ->
-                    val v = verseByKey["$tSurah:$ayahNum"]
-                    if (v == null) "" else if (effectiveScript == "IndoPak") v.indopakText
-                    else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
-                    else v.text
+                    verseByKey["$tSurah:$ayahNum"]?.indopakText.orEmpty()
                 },
-                arabicFontFamily = arabicFamily,
+                arabicFontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
                 readingBg = palette.first,
                 readingText = palette.second,
                 readingAccent = palette.third,

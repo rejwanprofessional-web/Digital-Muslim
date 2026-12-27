@@ -58,7 +58,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences("prayer_notifications", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("enabled", false)) return
         val prayer = intent.getStringExtra("prayer_name") ?: "Prayer"
-        val bangla = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("language", "bn") == "bn"
+        val lang = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("language", "en") ?: "en"
+        val localizedPrayer = prayerNameForNotification(prayer, lang)
         val sound = prefs.getBoolean("sound", true)
         val adhanUri = prefs.getString("adhan_uri", null)
         val playAdhan = prefs.getBoolean("adhan_enabled", false) && !adhanUri.isNullOrBlank()
@@ -70,10 +71,18 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         }
         val channelId = if (sound && !playAdhan) CHANNEL_SOUND else CHANNEL_SILENT
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        createChannel(context, manager, channelId, sound)
+        createChannel(context, manager, channelId, sound, lang)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channelId) else Notification.Builder(context)
-        val title = if (bangla) "নামাজের সময় হয়েছে" else "Prayer time"
-        val body = if (bangla) "$prayer-এর সময় হয়েছে।" else "It is time for $prayer."
+        val title = when (lang) {
+            "bn" -> "নামাজের সময় হয়েছে"
+            "ur" -> "نماز کا وقت ہو گیا ہے"
+            else -> "Prayer time"
+        }
+        val body = when (lang) {
+            "bn" -> "$localizedPrayer-এর সময় হয়েছে।"
+            "ur" -> "$localizedPrayer کا وقت ہو گیا ہے۔"
+            else -> "It is time for $localizedPrayer."
+        }
         val notification = builder
             .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle(title)
@@ -86,9 +95,39 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         PrayerNotificationScheduler.scheduleNext(context)
     }
 
-    private fun createChannel(context: Context, manager: NotificationManager, id: String, sound: Boolean) {
+    private fun prayerNameForNotification(rawName: String, lang: String): String {
+        val key = rawName.lowercase(Locale.US)
+        return when (lang) {
+            "bn" -> when {
+                key.startsWith("fajr") -> "ফজর"
+                key.startsWith("sunrise") -> "সূর্যোদয়"
+                key.startsWith("dhuhr") -> "যোহর"
+                key.startsWith("asr") -> "আসর"
+                key.startsWith("maghrib") -> "মাগরিব"
+                key.startsWith("isha") -> "ইশা"
+                else -> rawName
+            }
+            "ur" -> when {
+                key.startsWith("fajr") -> "فجر"
+                key.startsWith("sunrise") -> "طلوعِ آفتاب"
+                key.startsWith("dhuhr") -> "ظہر"
+                key.startsWith("asr") -> "عصر"
+                key.startsWith("maghrib") -> "مغرب"
+                key.startsWith("isha") -> "عشاء"
+                else -> rawName
+            }
+            else -> rawName
+        }
+    }
+
+    private fun createChannel(context: Context, manager: NotificationManager, id: String, sound: Boolean, lang: String) {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(id, if (sound) "Prayer alerts with alarm sound" else "Prayer alerts", NotificationManager.IMPORTANCE_HIGH)
+            val channelName = when (lang) {
+                "bn" -> if (sound) "অ্যালার্ম শব্দসহ নামাজের অ্যালার্ট" else "নামাজের অ্যালার্ট"
+                "ur" -> if (sound) "الارم آواز کے ساتھ نماز کے اعلانات" else "نماز کے اعلانات"
+                else -> if (sound) "Prayer alerts with alarm sound" else "Prayer alerts"
+            }
+            val channel = NotificationChannel(id, channelName, NotificationManager.IMPORTANCE_HIGH)
             if (sound) {
                 channel.setSound(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),

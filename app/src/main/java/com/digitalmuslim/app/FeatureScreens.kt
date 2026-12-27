@@ -67,164 +67,79 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.*
 
-private const val DEFAULT_LAT = 22.19
-private const val DEFAULT_LON = 88.42
-
-/**
- * Single in-memory source of truth for the app's selected coordinates.
- * Values are persisted in the existing prayer_location preferences so older
- * saved settings and encrypted backups remain compatible.
- */
-internal data class DmLocation(val latitude: Double, val longitude: Double)
-
-internal object DmLocationManager {
-    var current by mutableStateOf(DmLocation(DEFAULT_LAT, DEFAULT_LON))
-        private set
-
-    fun initialize(context: Context) {
-        val prefs = context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE)
-        val latitude = prefs.getString("lat", DEFAULT_LAT.toString())?.toDoubleOrNull()
-            ?.takeIf { it in -90.0..90.0 } ?: DEFAULT_LAT
-        val longitude = prefs.getString("lon", DEFAULT_LON.toString())?.toDoubleOrNull()
-            ?.takeIf { it in -180.0..180.0 } ?: DEFAULT_LON
-        current = DmLocation(latitude, longitude)
-    }
-
-    fun update(context: Context, latitude: Double, longitude: Double) {
-        require(latitude in -90.0..90.0 && longitude in -180.0..180.0)
-        context.getSharedPreferences("prayer_location", Context.MODE_PRIVATE).edit()
-            .putString("lat", latitude.toString())
-            .putString("lon", longitude.toString())
-            .apply()
-        current = DmLocation(latitude, longitude)
-        PrayerTimeEngine.invalidateCache()
-        PrayerNotificationScheduler.scheduleNext(context)
-        WaqtHudWidgetProvider.requestRefresh(context)
-    }
-}
-
 @Composable
 private fun SharedLocationControls() {
     val context = LocalContext.current
-    val bn = LocalDmLanguage.current == "bn"
+    val lang = LocalDmLanguage.current
+    val snap = DmLocationManager.snapshot
     var searchOpen by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var matches by remember { mutableStateOf(emptyList<Pair<String, DmLocation>>()) }
 
-    fun applyGpsLocation() {
-        try {
-            val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            val providers = manager.getProviders(true)
-            val last = providers.mapNotNull { provider ->
-                try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
-            }.maxByOrNull { it.time }
-            if (last != null) {
-                DmLocationManager.update(context, last.latitude, last.longitude)
-                message = if (bn) "বর্তমান অবস্থান আপডেট হয়েছে।" else "Current location updated."
-                return
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            DmLocationManager.fetchCurrentLocation(context, lang) { message = it }
+        } else {
+            val msg = when (lang) {
+                "bn" -> "লোকেশন অনুমতি দেওয়া হয়নি। নিজে জায়গার নাম লিখে খুঁজুন।"
+                "ur" -> "مقام کی اجازت نہیں دی گئی۔ دستی طور پر جگہ تلاش کریں۔"
+                else -> "Location permission denied. Use manual search instead."
             }
-            message = if (bn) "আপনার অবস্থান খোঁজা হচ্ছে…" else "Getting your location…"
-            val listener = object : LocationListener {
-                override fun onLocationChanged(location: Location) {
-                    DmLocationManager.update(context, location.latitude, location.longitude)
-                    message = if (bn) "বর্তমান অবস্থান আপডেট হয়েছে।" else "Current location updated."
-                    try { manager.removeUpdates(this) } catch (_: SecurityException) { }
-                }
-                @Deprecated("Deprecated by Android")
-                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-                override fun onProviderEnabled(provider: String) {}
-                override fun onProviderDisabled(provider: String) {}
-            }
-            val provider = providers.firstOrNull { it == LocationManager.GPS_PROVIDER }
-                ?: providers.firstOrNull() ?: throw IllegalStateException("Location is turned off")
-            manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-        } catch (e: Exception) {
-            message = if (bn) "অবস্থান পাওয়া যায়নি। Location চালু করুন অথবা নিজে জায়গার নাম লিখে খুঁজুন।" else "Could not get location. Turn on Location or search manually."
+            DmLocationManager.markPermissionRequired(msg)
+            message = msg
         }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) applyGpsLocation()
-        else message = if (bn) "লোকেশন অনুমতি দেওয়া হয়নি। নিজে জায়গার নাম লিখে খুঁজুন।" else "Location permission denied. Use manual search instead."
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = {
-                val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (fine || coarse) applyGpsLocation()
-                else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                if (DmLocationManager.hasLocationPermission(context)) {
+                    DmLocationManager.fetchCurrentLocation(context, lang) { message = it }
+                } else {
+                    permissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
             }) {
                 Icon(Icons.Default.MyLocation, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text(tx("Current location", "বর্তমান লোকেশন"))
+                Text(tx3("Current location", "বর্তমান লোকেশন", "موجودہ مقام"))
             }
-            OutlinedButton(onClick = { searchOpen = true; message = ""; matches = emptyList() }) {
+            OutlinedButton(onClick = { searchOpen = true; message = "" }) {
                 Icon(Icons.Default.Search, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
-                Text(tx("Search place", "জায়গা খুঁজুন"))
+                Text(tx3("Search place", "জায়গা খুঁজুন", "جگہ تلاش کریں"))
             }
         }
-        if (message.isNotBlank()) Text(message, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        val statusToShow = message.ifBlank {
+            if (snap.state == DmLocationState.FETCHING_LOCATION) {
+                tx3("Fetching your current location…", "আপনার বর্তমান অবস্থান খোঁজা হচ্ছে…", "آپ کا موجودہ مقام تلاش کیا جا رہا ہے…")
+            } else {
+                ""
+            }
+        }
+        if (statusToShow.isNotBlank()) {
+            Text(statusToShow, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
     }
 
     if (searchOpen) {
-        AlertDialog(
-            onDismissRequest = { searchOpen = false },
-            title = { Text(tx("Choose a location", "অবস্থান নির্বাচন করুন")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text(tx("City, town or area", "শহর, থানা বা এলাকার নাম")) },
-                        singleLine = true
-                    )
-                    Button(onClick = {
-                        if (query.isBlank()) return@Button
-                        searching = true
-                        matches = emptyList()
-                        message = ""
-                        Thread {
-                            val found = try {
-                                val geocoder = Geocoder(context, if (bn) Locale("bn", "IN") else Locale.ENGLISH)
-                                @Suppress("DEPRECATION")
-                                geocoder.getFromLocationName(query.trim(), 6)?.mapNotNull { address ->
-                                    val lat = address.latitude
-                                    val lon = address.longitude
-                                    val name = listOfNotNull(address.locality, address.subAdminArea, address.adminArea, address.countryName)
-                                        .distinct().joinToString(", ").ifBlank { address.getAddressLine(0) ?: query.trim() }
-                                    name to DmLocation(lat, lon)
-                                } ?: emptyList()
-                            } catch (_: Exception) { emptyList() }
-                            Handler(Looper.getMainLooper()).post {
-                                matches = found
-                                searching = false
-                                if (found.isEmpty()) message = if (bn) "কোনও ফল পাওয়া যায়নি। বানান ঠিক করে বা কাছের শহরের নাম দিয়ে চেষ্টা করুন।" else "No results. Check spelling or try a nearby city."
-                            }
-                        }.start()
-                    }, enabled = !searching && query.isNotBlank()) {
-                        Text(if (searching) tx("Searching…", "খোঁজা হচ্ছে…") else tx("Search", "খুঁজুন"))
-                    }
-                    matches.forEach { (name, location) ->
-                        TextButton(onClick = {
-                            DmLocationManager.update(context, location.latitude, location.longitude)
-                            searchOpen = false
-                            message = if (bn) "অবস্থান নির্বাচন: $name" else "Location selected: $name"
-                        }) {
-                            Column(horizontalAlignment = Alignment.Start) {
-                                Text(name)
-                                Text("%.4f, %.4f".format(Locale.US, location.latitude, location.longitude), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    if (message.isNotBlank()) Text(message, fontSize = 12.sp)
+        DmPlaceSearchDialog(
+            onSelected = { name, _ ->
+                searchOpen = false
+                message = when (lang) {
+                    "bn" -> "অবস্থান নির্বাচন: $name"
+                    "ur" -> "مقام منتخب: $name"
+                    else -> "Location selected: $name"
                 }
             },
-            confirmButton = { TextButton(onClick = { searchOpen = false }) { Text(tx("Close", "বন্ধ করুন")) } }
+            onDismiss = { searchOpen = false }
         )
     }
 }
@@ -337,14 +252,28 @@ private fun PrayerSolarArcCard(
     val arcActiveColor = if (isDaytime) Color(0xFFF7C96E) else Color(0xFFE2E8F4)
     val fillTopColor = if (isDaytime) Color(0xFFEBA849).copy(alpha = 0.32f) else Color(0xFF5D8AD8).copy(alpha = 0.30f)
 
-    fun bnName(name: String): String = if (!bn) name else when (name) {
-        "Fajr" -> "ফজর"
-        "Sunrise" -> "সূর্যোদয়"
-        "Dhuhr" -> "যোহর"
-        "Asr (Hanafi)" -> "আসর (হানাফি)"
-        "Asr (Standard)" -> "আসর (সাধারণ)"
-        "Maghrib" -> "মাগরিব"
-        "Isha" -> "ইশা"
+    val lang = LocalDmLanguage.current
+    fun bnName(name: String): String = when (lang) {
+        "bn" -> when (name) {
+            "Fajr" -> "ফজর"
+            "Sunrise" -> "সূর্যোদয়"
+            "Dhuhr" -> "যোহর"
+            "Asr (Hanafi)" -> "আসর (হানাফি)"
+            "Asr (Standard)" -> "আসর (সাধারণ)"
+            "Maghrib" -> "মাগরিব"
+            "Isha" -> "ইশা"
+            else -> name
+        }
+        "ur" -> when (name) {
+            "Fajr" -> "فجر"
+            "Sunrise" -> "طلوعِ آفتاب"
+            "Dhuhr" -> "ظہر"
+            "Asr (Hanafi)" -> "عصر (حنفی)"
+            "Asr (Standard)" -> "عصر (عام)"
+            "Maghrib" -> "مغرب"
+            "Isha" -> "عشاء"
+            else -> name
+        }
         else -> name
     }
 
@@ -602,13 +531,13 @@ private fun PrayerSolarArcCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        if (isDaytime) tx("Sunrise", "সূর্যোদয়") else tx("Sunset", "সূর্যাস্ত"),
+                        if (isDaytime) tx3("Sunrise", "সূর্যোদয়", "طلوعِ آفتاب") else tx3("Sunset", "সূর্যাস্ত", "غروبِ آفتاب"),
                         color = onCard.copy(alpha = 0.90f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        if (isDaytime) tx("Sunset", "সূর্যাস্ত") else tx("Sunrise", "সূর্যোদয়"),
+                        if (isDaytime) tx3("Sunset", "সূর্যাস্ত", "غروبِ آفتاب") else tx3("Sunrise", "সূর্যোদয়", "طلوعِ آفتاب"),
                         color = onCard.copy(alpha = 0.90f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -619,10 +548,10 @@ private fun PrayerSolarArcCard(
             if (activeWindow != null) {
                 val hrs = activeWindow.remainingMinutes / 60
                 val mins = activeWindow.remainingMinutes % 60
-                val remainingText = if (bn) {
-                    if (hrs > 0) "$hrs ঘণ্টা $mins মিনিট বাকি" else "$mins মিনিট বাকি"
-                } else {
-                    if (hrs > 0) "$hrs h $mins min left" else "$mins min left"
+                val remainingText = when (lang) {
+                    "bn" -> if (hrs > 0) "$hrs ঘণ্টা $mins মিনিট বাকি" else "$mins মিনিট বাকি"
+                    "ur" -> if (hrs > 0) "$hrs گھنٹے $mins منٹ باقی" else "$mins منٹ باقی"
+                    else -> if (hrs > 0) "$hrs h $mins min left" else "$mins min left"
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -667,7 +596,7 @@ private fun PrayerSolarArcCard(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        tx("Running", "চলমান"),
+                        tx3("Running", "চলমান", "جاری"),
                         color = Color(0xFF9AC8FF),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -688,30 +617,31 @@ private fun PrayerSolarArcCard(
 @Composable
 fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val bn = LocalDmLanguage.current == "bn"
-    val initialSettings = remember { PrayerTimeEngine.loadSettings(context) }
-    var latText by remember { mutableStateOf(DmLocationManager.current.latitude.toString()) }
-    var lonText by remember { mutableStateOf(DmLocationManager.current.longitude.toString()) }
-    val sharedLocation = DmLocationManager.current
+    val lang = LocalDmLanguage.current
+    val bn = lang == "bn"
+    val initialSettings = remember { PrayerTimeEngine.loadSettingsOrNull(context) }
+    val sharedLocation = DmLocationManager.currentOrNull
+    var latText by remember { mutableStateOf(sharedLocation?.latitude?.toString().orEmpty()) }
+    var lonText by remember { mutableStateOf(sharedLocation?.longitude?.toString().orEmpty()) }
     LaunchedEffect(sharedLocation) {
-        latText = sharedLocation.latitude.toString()
-        lonText = sharedLocation.longitude.toString()
+        latText = sharedLocation?.latitude?.toString().orEmpty()
+        lonText = sharedLocation?.longitude?.toString().orEmpty()
     }
-    var method by remember { mutableStateOf(initialSettings.methodId) }
-    var customFajrText by remember { mutableStateOf(initialSettings.fajrAngle.toString()) }
-    var customIshaText by remember { mutableStateOf(initialSettings.ishaAngle.toString()) }
-    var hanafi by remember { mutableStateOf(initialSettings.hanafi) }
-    var highLatitudeRule by remember { mutableStateOf(initialSettings.highLatitudeRule) }
-    var dhuhrSafetyText by remember { mutableStateOf(initialSettings.dhuhrSafetyMinutes.toString()) }
-    var zawalBeforeText by remember { mutableStateOf(initialSettings.zawalMarginBeforeMinutes.toString()) }
-    var zawalAfterText by remember { mutableStateOf(initialSettings.zawalMarginAfterMinutes.toString()) }
+    var method by remember { mutableStateOf(initialSettings?.methodId ?: PrayerCalculationMethod.KARACHI.id) }
+    var customFajrText by remember { mutableStateOf((initialSettings?.fajrAngle ?: PrayerCalculationMethod.KARACHI.fajrAngle).toString()) }
+    var customIshaText by remember { mutableStateOf((initialSettings?.ishaAngle ?: PrayerCalculationMethod.KARACHI.ishaAngle).toString()) }
+    var hanafi by remember { mutableStateOf(initialSettings?.hanafi ?: true) }
+    var highLatitudeRule by remember { mutableStateOf(initialSettings?.highLatitudeRule ?: "ANGLE_BASED") }
+    var dhuhrSafetyText by remember { mutableStateOf((initialSettings?.dhuhrSafetyMinutes ?: 2).toString()) }
+    var zawalBeforeText by remember { mutableStateOf((initialSettings?.zawalMarginBeforeMinutes ?: 5).toString()) }
+    var zawalAfterText by remember { mutableStateOf((initialSettings?.zawalMarginAfterMinutes ?: 2).toString()) }
     var highLatitudeExpanded by remember { mutableStateOf(false) }
     val offsetKeys = PrayerCalculationSettings.OBLIGATORY_KEYS
-    var offsets by remember { mutableStateOf(offsetKeys.associateWith { initialSettings.offsetFor(it).toString() }) }
+    var offsets by remember { mutableStateOf(offsetKeys.associateWith { (initialSettings?.offsetFor(it) ?: 0).toString() }) }
     var methodExpanded by remember { mutableStateOf(false) }
 
-    val lat = latText.toDoubleOrNull()?.takeIf { it in -89.9..89.9 } ?: sharedLocation.latitude
-    val lon = lonText.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: sharedLocation.longitude
+    val lat = latText.toDoubleOrNull()?.takeIf { it in -89.9..89.9 } ?: sharedLocation?.latitude
+    val lon = lonText.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: sharedLocation?.longitude
     val selectedMethod = PrayerCalculationMethod.fromId(method)
     val customFajr = customFajrText.toDoubleOrNull()?.coerceIn(10.0, 25.0) ?: selectedMethod.fajrAngle
     val customIsha = customIshaText.toDoubleOrNull()?.coerceIn(10.0, 25.0) ?: selectedMethod.ishaAngle
@@ -721,23 +651,25 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
     val parsedOffsets = offsetKeys.associateWith { offsets[it]?.toIntOrNull()?.coerceIn(-60, 60) ?: 0 }
 
     val activeSettings = remember(lat, lon, method, customFajr, customIsha, hanafi, highLatitudeRule, dhuhrSafety, zawalBefore, zawalAfter, parsedOffsets) {
-        PrayerCalculationSettings(
-            latitude = lat,
-            longitude = lon,
-            methodId = selectedMethod.id,
-            fajrAngle = customFajr,
-            ishaAngle = customIsha,
-            hanafi = hanafi,
-            highLatitudeRule = highLatitudeRule,
-            dhuhrSafetyMinutes = dhuhrSafety,
-            zawalMarginBeforeMinutes = zawalBefore,
-            zawalMarginAfterMinutes = zawalAfter,
-            offsetsMinutes = parsedOffsets
-        )
+        if (lat != null && lon != null) {
+            PrayerCalculationSettings(
+                latitude = lat,
+                longitude = lon,
+                methodId = selectedMethod.id,
+                fajrAngle = customFajr,
+                ishaAngle = customIsha,
+                hanafi = hanafi,
+                highLatitudeRule = highLatitudeRule,
+                dhuhrSafetyMinutes = dhuhrSafety,
+                zawalMarginBeforeMinutes = zawalBefore,
+                zawalMarginAfterMinutes = zawalAfter,
+                offsetsMinutes = parsedOffsets
+            )
+        } else null
     }
 
     val liveState = remember(activeSettings) {
-        PrayerTimeEngine.computeLiveState(System.currentTimeMillis(), activeSettings)
+        activeSettings?.let { PrayerTimeEngine.computeLiveState(System.currentTimeMillis(), it) }
     }
     val adjustedTimes = liveState?.todaySchedule?.entries?.map { it.rawName to it.displayTime12h }
         ?: emptyList()
@@ -751,13 +683,20 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         DmScreenHeader(
-            title = tx("Prayer Times", "নামাজের সময়"),
-            subtitle = tx("Offline astronomical calculation. Select a calculation convention and Asr rule below.", "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।")
+            title = tx3("Prayer Times", "নামাজের সময়", "اوقاتِ نماز"),
+            subtitle = tx3(
+                "Offline astronomical calculation. Select a calculation convention and Asr rule below.",
+                "অফলাইন জ্যোতির্বৈজ্ঞানিক হিসাব। নিচে গণনা-পদ্ধতি ও আসরের নিয়ম নির্বাচন করুন।",
+                "آف لائن فلکیاتی حساب۔ نیچے حساب کا طریقہ اور عصر کا قاعدہ منتخب کریں۔"
+            )
         )
-        PrayerSolarArcCard(adjustedTimes = adjustedTimes, activeWindow = activeWindow, bn = bn)
-        SharedLocationControls()
-        DmCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (activeSettings == null) {
+            DmLocationNotSetCard()
+        } else {
+            PrayerSolarArcCard(adjustedTimes = adjustedTimes, activeWindow = activeWindow, bn = bn)
+            SharedLocationControls()
+            DmCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 adjustedTimes.forEach { (name, value) ->
                     val isCurrent = activeWindow?.currentName == name
                     val isNext = activeWindow?.nextName == name
@@ -785,12 +724,16 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                                 Box(Modifier.size(8.dp).background(DmColors.primary, CircleShape))
                             }
                             Text(
-                                if (!bn) name else when (name) { "Fajr" -> "ফজর"; "Sunrise" -> "সূর্যোদয়"; "Dhuhr" -> "যোহর"; "Asr (Hanafi)" -> "আসর (হানাফি)"; "Asr (Standard)" -> "আসর (সাধারণ)"; "Maghrib" -> "মাগরিব"; "Isha" -> "ইশা"; else -> name },
+                                when (lang) {
+                                    "bn" -> when (name) { "Fajr" -> "ফজর"; "Sunrise" -> "সূর্যোদয়"; "Dhuhr" -> "যোহর"; "Asr (Hanafi)" -> "আসর (হানাফি)"; "Asr (Standard)" -> "আসর (সাধারণ)"; "Maghrib" -> "মাগরিব"; "Isha" -> "ইশা"; else -> name }
+                                    "ur" -> when (name) { "Fajr" -> "فجر"; "Sunrise" -> "طلوعِ آفتاب"; "Dhuhr" -> "ظہر"; "Asr (Hanafi)" -> "عصر (حنفی)"; "Asr (Standard)" -> "عصر (عام)"; "Maghrib" -> "مغرب"; "Isha" -> "عشاء"; else -> name }
+                                    else -> name
+                                },
                                 fontWeight = if (isCurrent || isNext) FontWeight.Bold else FontWeight.SemiBold,
                                 color = if (isCurrent) DmColors.primary else DmColors.onSurface
                             )
                             if (isNext) {
-                                Text(tx("Next", "পরবর্তী"), fontSize = 10.sp, color = DmColors.secondaryText)
+                                Text(tx3("Next", "পরবর্তী", "اگلی"), fontSize = 10.sp, color = DmColors.secondaryText)
                             }
                         }
                         Text(value, fontWeight = FontWeight.Bold, color = DmColors.primary)
@@ -806,23 +749,27 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
             val isAnyActive = activePeriod != null
             val warningRed = Color(0xFFD64545)
             val statusText = when {
-                activePeriod != null -> tx(
+                activePeriod != null -> tx3(
                     "ACTIVE · Ends in ${WaqtHudPrayerCalculator.formatRemaining(activePeriod.remainingUntilEndMs(nowMs))}",
-                    "চলছে · শেষ হতে বাকি ${WaqtHudPrayerCalculator.formatRemaining(activePeriod.remainingUntilEndMs(nowMs))}"
+                    "চলছে · শেষ হতে বাকি ${WaqtHudPrayerCalculator.formatRemaining(activePeriod.remainingUntilEndMs(nowMs))}",
+                    "جاری · ختم ہونے میں ${WaqtHudPrayerCalculator.formatRemaining(activePeriod.remainingUntilEndMs(nowMs))}"
                 )
-                nowMs < karahah.sunrise.startMs -> tx(
+                nowMs < karahah.sunrise.startMs -> tx3(
                     "Sunrise Zawal in ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunrise.remainingUntilStartMs(nowMs))}",
-                    "সূর্যোদয় জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunrise.remainingUntilStartMs(nowMs))}"
+                    "সূর্যোদয় জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunrise.remainingUntilStartMs(nowMs))}",
+                    "طلوعِ آفتاب زوال میں ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunrise.remainingUntilStartMs(nowMs))}"
                 )
-                nowMs < karahah.solarNoon.startMs -> tx(
+                nowMs < karahah.solarNoon.startMs -> tx3(
                     "Noon Zawal in ${WaqtHudPrayerCalculator.formatRemaining(karahah.solarNoon.remainingUntilStartMs(nowMs))}",
-                    "মধ্যাহ্ন জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.solarNoon.remainingUntilStartMs(nowMs))}"
+                    "মধ্যাহ্ন জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.solarNoon.remainingUntilStartMs(nowMs))}",
+                    "زوالِ نصف النہار میں ${WaqtHudPrayerCalculator.formatRemaining(karahah.solarNoon.remainingUntilStartMs(nowMs))}"
                 )
-                nowMs < karahah.sunset.startMs -> tx(
+                nowMs < karahah.sunset.startMs -> tx3(
                     "Sunset Zawal in ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunset.remainingUntilStartMs(nowMs))}",
-                    "সূর্যাস্ত জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunset.remainingUntilStartMs(nowMs))}"
+                    "সূর্যাস্ত জাওয়াল বাকি ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunset.remainingUntilStartMs(nowMs))}",
+                    "غروبِ آفتاب زوال میں ${WaqtHudPrayerCalculator.formatRemaining(karahah.sunset.remainingUntilStartMs(nowMs))}"
                 )
-                else -> tx("All passed today", "আজকের সব নিষিদ্ধ সময় শেষ")
+                else -> tx3("All passed today", "আজকের সব নিষিদ্ধ সময় শেষ", "آج کے ممنوع اوقات گزر چکے")
             }
             DmCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -843,7 +790,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "ZAWAL · PROHIBITED PRAYER TIME",
+                            tx3("ZAWAL · PROHIBITED PRAYER TIME", "জাওয়াল · নামাজের নিষিদ্ধ সময়", "زوال · نماز کے ممنوع اوقات"),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = warningRed
@@ -857,6 +804,15 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                     }
                     karahah.allPeriods().forEach { period ->
                         val active = period.isActive(nowMs)
+                        val periodLabel = when (lang) {
+                            "bn" -> period.labelBn
+                            "ur" -> when (period.type) {
+                                ProhibitedPeriodType.SUNRISE -> "زوالِ طلوعِ آفتاب"
+                                ProhibitedPeriodType.SOLAR_NOON -> "زوالِ نصف النہار (استواء)"
+                                ProhibitedPeriodType.SUNSET -> "زوالِ غروبِ آفتاب"
+                            }
+                            else -> period.labelEn
+                        }
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -867,7 +823,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                if (bn) period.labelBn else period.labelEn,
+                                periodLabel,
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = if (active) warningRed else DmColors.onSurface
@@ -881,9 +837,10 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                         }
                     }
                     Text(
-                        tx(
+                        tx3(
                             "Solar transit: ${zawal.solarTransitText} • Sunrise/Sunset use astronomical Hanafi spear-height (+4.5°). Solar noon uses your precautionary window (-${zawal.marginBeforeMinutes}m / +${zawal.marginAfterMinutes}m). Current day's Asr fard remains permissible during sunset.",
-                            "সৌর মধ্যাহ্ন: ${zawal.solarTransitText} • সূর্যোদয় ও সূর্যাস্ত হানাফি +৪.৫° সৌর উচ্চতায় গণনা করা হয়। মধ্যাহ্ন জাওয়াল আপনার নির্ধারিত সতর্কতামূলক সময় (-${zawal.marginBeforeMinutes} মি / +${zawal.marginAfterMinutes} মি)।"
+                            "সৌর মধ্যাহ্ন: ${zawal.solarTransitText} • সূর্যোদয় ও সূর্যাস্ত হানাফি +৪.৫° সৌর উচ্চতায় গণনা করা হয়। মধ্যাহ্ন জাওয়াল আপনার নির্ধারিত সতর্কতামূলক সময় (-${zawal.marginBeforeMinutes} মি / +${zawal.marginAfterMinutes} মি)।",
+                            "نصف النہار: ${zawal.solarTransitText} • طلوع و غروب حنفی +4.5° فلکیاتی بلندی پر حساب کیے جاتے ہیں۔ نصف النہار زوال آپ کی احتیاطی مدت (-${zawal.marginBeforeMinutes} منٹ / +${zawal.marginAfterMinutes} منٹ) استعمال کرتا ہے۔"
                         ),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -891,7 +848,7 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text(tx("Calculation method", "গণনা-পদ্ধতি"), fontWeight = FontWeight.Bold)
+        Text(tx3("Calculation method", "গণনা-পদ্ধতি", "حساب کا طریقہ"), fontWeight = FontWeight.Bold)
         Box {
             OutlinedButton(onClick = { methodExpanded = true }) {
                 Text(if (bn) selectedMethod.labelBn else selectedMethod.labelEn)
@@ -917,96 +874,113 @@ fun PrayerTimesScreen(modifier: Modifier = Modifier) {
                 OutlinedTextField(
                     value = customFajrText,
                     onValueChange = { customFajrText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text(tx("Fajr angle (°)", "ফজর কোণ (°)")) },
+                    label = { Text(tx3("Fajr angle (°)", "ফজর কোণ (°)", "فجر زاویہ (°)")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = customIshaText,
                     onValueChange = { customIshaText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text(tx("Isha angle (°)", "ইশা কোণ (°)")) },
+                    label = { Text(tx3("Isha angle (°)", "ইশা কোণ (°)", "عشاء زاویہ (°)")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
-        Text(tx("Asr calculation", "আসরের হিসাব"), fontWeight = FontWeight.Bold)
+        Text(tx3("Asr calculation", "আসরের হিসাব", "عصر کا حساب"), fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = hanafi, onClick = { hanafi = true })
-            Text(tx("Hanafi", "হানাফি"))
+            Text(tx3("Hanafi", "হানাফি", "حنفی"))
             Spacer(Modifier.width(16.dp))
             RadioButton(selected = !hanafi, onClick = { hanafi = false })
-            Text(tx("Shafi / Standard", "শাফেয়ি / সাধারণ"))
+            Text(tx3("Shafi / Standard", "শাফেয়ি / সাধারণ", "شافعی / عام"))
         }
-        Text(tx("High-latitude rule", "উচ্চ অক্ষাংশের নিয়ম"), fontWeight = FontWeight.Bold)
+        Text(tx3("High-latitude rule", "উচ্চ অক্ষাংশের নিয়ম", "زیادہ عرضِ بلد کا قاعدہ"), fontWeight = FontWeight.Bold)
         Box {
             OutlinedButton(onClick = { highLatitudeExpanded = true }) {
                 Text(when (highLatitudeRule) {
-                    "MIDDLE_OF_NIGHT" -> tx("Middle of night", "অর্ধরাত্রি")
-                    "ONE_SEVENTH" -> tx("One-seventh", "এক-সপ্তমাংশ")
-                    else -> tx("Angle-based", "কোণের ভিত্তিতে")
+                    "MIDDLE_OF_NIGHT" -> tx3("Middle of night", "অর্ধরাত্রি", "نصف شب")
+                    "ONE_SEVENTH" -> tx3("One-seventh", "এক-সপ্তমাংশ", "ساتواں حصہ")
+                    else -> tx3("Angle-based", "কোণের ভিত্তিতে", "زاویے کے مطابق")
                 })
             }
             DropdownMenu(expanded = highLatitudeExpanded, onDismissRequest = { highLatitudeExpanded = false }) {
                 listOf("ANGLE_BASED", "MIDDLE_OF_NIGHT", "ONE_SEVENTH").forEach { option ->
                     DropdownMenuItem(
                         text = { Text(when (option) {
-                            "MIDDLE_OF_NIGHT" -> tx("Middle of night", "অর্ধরাত্রি")
-                            "ONE_SEVENTH" -> tx("One-seventh", "এক-সপ্তমাংশ")
-                            else -> tx("Angle-based", "কোণের ভিত্তিতে")
+                            "MIDDLE_OF_NIGHT" -> tx3("Middle of night", "অর্ধরাত্রি", "نصف شب")
+                            "ONE_SEVENTH" -> tx3("One-seventh", "এক-সপ্তমাংশ", "ساتواں حصہ")
+                            else -> tx3("Angle-based", "কোণের ভিত্তিতে", "زاویے کے مطابق")
                         }) },
                         onClick = { highLatitudeRule = option; highLatitudeExpanded = false }
                     )
                 }
             }
         }
-        Text(tx("Dhuhr safety offset", "যোহর নিরাপত্তা মিনিট"), fontWeight = FontWeight.Bold)
+        Text(tx3("Dhuhr safety offset", "যোহর নিরাপত্তা মিনিট", "ظہر کا احتیاطی وقفہ"), fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = dhuhrSafetyText,
             onValueChange = { dhuhrSafetyText = it.filter { ch -> ch.isDigit() } },
-            label = { Text(tx("Minutes after solar noon (0–15)", "সৌর মধ্যাহ্নের পর মিনিট (০–১৫)")) },
+            label = { Text(tx3("Minutes after solar noon (0–15)", "সৌর মধ্যাহ্নের পর মিনিট (০–১৫)", "نصف النہار کے بعد منٹ (0–15)")) },
             singleLine = true
         )
-        Text(tx("Zawal precautionary window", "জাওয়াল সতর্কতামূলক সময়সীমা"), fontWeight = FontWeight.Bold)
+        Text(tx3("Zawal precautionary window", "জাওয়াল সতর্কতামূলক সময়সীমা", "زوال کا احتیاطی وقفہ"), fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(
                 value = zawalBeforeText,
                 onValueChange = { zawalBeforeText = it.filter { ch -> ch.isDigit() } },
-                label = { Text(tx("Before transit (min)", "মধ্যাহ্নের আগে (মি)")) },
+                label = { Text(tx3("Before transit (min)", "মধ্যাহ্নের আগে (মি)", "نصف النہار سے پہلے (منٹ)")) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
                 value = zawalAfterText,
                 onValueChange = { zawalAfterText = it.filter { ch -> ch.isDigit() } },
-                label = { Text(tx("After transit (min)", "মধ্যাহ্নের পরে (মি)")) },
+                label = { Text(tx3("After transit (min)", "মধ্যাহ্নের পরে (মি)", "نصف النہار کے بعد (منٹ)")) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
         }
-        Text(tx("Manual minute adjustments", "মিনিট অনুযায়ী সময় সংশোধন"), fontWeight = FontWeight.Bold)
-        Text(tx("Use positive or negative minutes to match your trusted local timetable.", "স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মেলাতে ধনাত্মক বা ঋণাত্মক মিনিট লিখুন।"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tx3("Manual minute adjustments", "মিনিট অনুযায়ী সময় সংশোধন", "دستی منٹ کی ترمیم"), fontWeight = FontWeight.Bold)
+        Text(
+            tx3(
+                "Use positive or negative minutes to match your trusted local timetable.",
+                "স্থানীয় নির্ভরযোগ্য সময়সূচির সঙ্গে মেলাতে ধনাত্মক বা ঋণাত্মক মিনিট লিখুন।",
+                "مقامی مسجد کے اوقات سے ملانے کے لیے مثبت یا منفی منٹ درج کریں۔"
+            ),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         offsetKeys.forEach { key ->
             OutlinedTextField(
                 value = offsets[key] ?: "0",
                 onValueChange = { value -> offsets = offsets.toMutableMap().apply { put(key, value.filterIndexed { i, ch -> ch.isDigit() || (i == 0 && ch == '-') }) } },
                 label = { Text(when (key) {
-                    "fajr" -> tx("Fajr (minutes)", "ফজর (মিনিট)")
-                    "dhuhr" -> tx("Dhuhr (minutes)", "যোহর (মিনিট)")
-                    "asr" -> tx("Asr (minutes)", "আসর (মিনিট)")
-                    "maghrib" -> tx("Maghrib (minutes)", "মাগরিব (মিনিট)")
-                    else -> tx("Isha (minutes)", "ইশা (মিনিট)")
+                    "fajr" -> tx3("Fajr (minutes)", "ফজর (মিনিট)", "فجر (منٹ)")
+                    "dhuhr" -> tx3("Dhuhr (minutes)", "যোহর (মিনিট)", "ظہر (منٹ)")
+                    "asr" -> tx3("Asr (minutes)", "আসর (মিনিট)", "عصر (منٹ)")
+                    "maghrib" -> tx3("Maghrib (minutes)", "মাগরিব (মিনিট)", "مغرب (منٹ)")
+                    else -> tx3("Isha (minutes)", "ইশা (মিনিট)", "عشاء (منٹ)")
                 }) },
                 singleLine = true
             )
         }
-        Text(tx("Location coordinates", "অবস্থানের স্থানাঙ্ক"), fontWeight = FontWeight.Bold)
-        OutlinedTextField(latText, { latText = it }, label = { Text(tx("Latitude", "অক্ষাংশ")) }, singleLine = true)
-        OutlinedTextField(lonText, { lonText = it }, label = { Text(tx("Longitude", "দ্রাঘিমাংশ")) }, singleLine = true)
+        Text(tx3("Location coordinates", "অবস্থানের স্থানাঙ্ক", "مقام کے نقاط"), fontWeight = FontWeight.Bold)
+        OutlinedTextField(latText, { latText = it }, label = { Text(tx3("Latitude", "অক্ষাংশ", "عرضِ بلد")) }, singleLine = true)
+        OutlinedTextField(lonText, { lonText = it }, label = { Text(tx3("Longitude", "দ্রাঘিমাংশ", "طولِ بلد")) }, singleLine = true)
         Button(onClick = {
             PrayerTimeEngine.saveSettings(context, activeSettings)
-        }) { Text(tx("Save settings", "সেটিংস সংরক্ষণ করুন")) }
-        Text(tx("Default preset: India / Karachi (18° / 18°, Hanafi Asr) for West Bengal & South Asia. These are calculated estimates—verify against a trusted local mosque timetable and use manual adjustments if needed.", "ডিফল্ট পদ্ধতি: পশ্চিমবঙ্গ ও দক্ষিণ এশিয়ার জন্য ভারত / করাচি (১৮° / ১৮°, হানাফি আসর)। এগুলি গণনাভিত্তিক আনুমানিক সময়—প্রয়োজনে স্থানীয় মসজিদের সময়সূচির সঙ্গে মিলিয়ে ম্যানুয়াল সংশোধন ব্যবহার করুন।"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        }) { Text(tx3("Save settings", "সেটিংস সংরক্ষণ করুন", "ترتیبات محفوظ کریں")) }
+        Text(
+            tx3(
+                "Default preset: India / Karachi (18° / 18°, Hanafi Asr) for West Bengal & South Asia. These are calculated estimates—verify against a trusted local mosque timetable and use manual adjustments if needed.",
+                "ডিফল্ট পদ্ধতি: পশ্চিমবঙ্গ ও দক্ষিণ এশিয়ার জন্য ভারত / করাচি (১৮° / ১৮°, হানাফি আসর)। এগুলি গণনাভিত্তিক আনুমানিক সময়—প্রয়োজনে স্থানীয় মসজিদের সময়সূচির সঙ্গে মিলিয়ে ম্যানুয়াল সংশোধন ব্যবহার করুন।",
+                "ڈیفالٹ طریقہ: جنوبی ایشیا کے لیے کراچی (18° / 18°، حنفی عصر)۔ یہ فلکیاتی اندازے ہیں—ضرورت پڑنے پر مقامی مسجد کے اوقات سے ملا کر دستی ترمیم کریں۔"
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp
+        )
+        }
     }
 }
 
@@ -1036,11 +1010,18 @@ internal fun calculatePrayerTimes(
 @Composable
 fun QiblaScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val bn = LocalDmLanguage.current == "bn"
-    val location = DmLocationManager.current
+    val lang = LocalDmLanguage.current
+    val bn = lang == "bn"
+    val locationSnapshot = DmLocationManager.snapshot
+    val location = locationSnapshot.location
     var placeName by remember { mutableStateOf("") }
-    LaunchedEffect(location.latitude, location.longitude, bn) {
-        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude, bn)
+    LaunchedEffect(location?.latitude, location?.longitude, locationSnapshot.label, lang) {
+        placeName = if (location == null) {
+            ""
+        } else {
+            LocationNameCache.resolve(context, location.latitude, location.longitude, lang)
+                .ifBlank { locationSnapshot.label }
+        }
     }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     var resumeTick by remember { mutableIntStateOf(0) }
@@ -1052,8 +1033,7 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val hasLocationPermission = remember(context, resumeTick) {
-        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        DmLocationManager.hasLocationPermission(context)
     }
     val gpsEnabled = remember(context, resumeTick) {
         runCatching {
@@ -1070,41 +1050,50 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         DmScreenHeader(
-            title = tx("Qibla Compass", "কিবলা কম্পাস"),
-            subtitle = tx("Kaaba direction calculated from your saved location", "সংরক্ষিত অবস্থান থেকে কাবার দিকনির্দেশ")
+            title = tx3("Qibla Compass", "কিবলা কম্পাস", "قبلہ کمپاس"),
+            subtitle = tx3(
+                "Kaaba direction calculated from your saved location",
+                "সংরক্ষিত অবস্থান থেকে কাবার দিকনির্দেশ",
+                "آپ کے محفوظ مقام سے کعبہ کی سمت"
+            )
         )
-        QiblaCompassHeroCard(
-            latitude = location.latitude,
-            longitude = location.longitude,
-            placeName = placeName,
-            hasLocationPermission = hasLocationPermission,
-            gpsEnabled = gpsEnabled,
-            bn = bn,
-            compact = true
-        )
-        SharedLocationControls()
-        DmCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    tx("Coordinates", "স্থানাঙ্ক"),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = DmColors.textPrimary
-                )
-                Text(
-                    "%.5f°, %.5f°".format(Locale.US, location.latitude, location.longitude),
-                    fontSize = 12.sp,
-                    color = DmColors.textMuted
-                )
-                Text(
-                    tx(
-                        "Keep your phone flat and away from magnets, cases with metal clasps, or electronics for accurate readings.",
-                        "সঠিক দিক পেতে ফোন সমতল রাখুন এবং চুম্বক, ধাতব কেস বা ইলেকট্রনিক বস্তু থেকে দূরে রাখুন।"
-                    ),
-                    fontSize = 11.5.sp,
-                    color = DmColors.textSecondary,
-                    lineHeight = 16.sp
-                )
+        if (location == null) {
+            DmLocationNotSetCard()
+        } else {
+            QiblaCompassHeroCard(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                placeName = placeName,
+                hasLocationPermission = hasLocationPermission,
+                gpsEnabled = gpsEnabled,
+                bn = bn,
+                compact = true
+            )
+            SharedLocationControls()
+            DmCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        tx3("Coordinates", "স্থানাঙ্ক", "نقاط"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DmColors.textPrimary
+                    )
+                    Text(
+                        "%.5f°, %.5f°".format(Locale.US, location.latitude, location.longitude),
+                        fontSize = 12.sp,
+                        color = DmColors.textMuted
+                    )
+                    Text(
+                        tx3(
+                            "Keep your phone flat and away from magnets, cases with metal clasps, or electronics for accurate readings.",
+                            "সঠিক দিক পেতে ফোন সমতল রাখুন এবং চুম্বক, ধাতব কেস বা ইলেকট্রনিক বস্তু থেকে দূরে রাখুন।",
+                            "درست سمت کے لیے فون سیدھا رکھیں اور مقناطیس یا دھاتی چیزوں سے دور رکھیں۔"
+                        ),
+                        fontSize = 11.5.sp,
+                        color = DmColors.textSecondary,
+                        lineHeight = 16.sp
+                    )
+                }
             }
         }
     }
@@ -1114,34 +1103,44 @@ fun QiblaScreen(modifier: Modifier = Modifier) {
 @Composable
 fun WeatherScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val location = DmLocationManager.current
+    val lang = LocalDmLanguage.current
+    val bn = lang == "bn"
+    val locationSnapshot = DmLocationManager.snapshot
+    val location = locationSnapshot.location
+    if (location == null) {
+        Column(
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp)
+        ) {
+            DmScreenHeader(
+                title = tx3("Weather", "আবহাওয়া", "موسم"),
+                subtitle = tx3("Live conditions", "বর্তমান আবহাওয়া", "موجودہ موسم")
+            )
+            DmLocationNotSetCard()
+        }
+        return
+    }
     val lat = location.latitude
     val lon = location.longitude
-    val bn = LocalDmLanguage.current == "bn"
-    var placeName by remember { mutableStateOf("") }
-    var temperature by remember { mutableStateOf<Double?>(null) }
-    var feelsLike by remember { mutableStateOf<Double?>(null) }
-    var humidity by remember { mutableStateOf<Int?>(null) }
-    var wind by remember { mutableStateOf<Double?>(null) }
-    var precipitation by remember { mutableStateOf<Double?>(null) }
-    var weatherCode by remember { mutableStateOf(0) }
-    var hourly by remember { mutableStateOf(listOf<Triple<String, Double, Int>>()) }
-    var daily by remember { mutableStateOf(listOf<List<String>>()) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    var stamp by remember { mutableStateOf("") }
+    var placeName by remember(lat, lon, lang) { mutableStateOf("") }
+    var temperature by remember(lat, lon) { mutableStateOf<Double?>(null) }
+    var feelsLike by remember(lat, lon) { mutableStateOf<Double?>(null) }
+    var humidity by remember(lat, lon) { mutableStateOf<Int?>(null) }
+    var wind by remember(lat, lon) { mutableStateOf<Double?>(null) }
+    var precipitation by remember(lat, lon) { mutableStateOf<Double?>(null) }
+    var weatherCode by remember(lat, lon) { mutableStateOf(0) }
+    var hourly by remember(lat, lon) { mutableStateOf(listOf<Triple<String, Double, Int>>()) }
+    var daily by remember(lat, lon) { mutableStateOf(listOf<List<String>>()) }
+    var loading by remember(lat, lon) { mutableStateOf(false) }
+    var error by remember(lat, lon) { mutableStateOf(false) }
+    var stamp by remember(lat, lon) { mutableStateOf("") }
 
-    LaunchedEffect(lat, lon, bn) {
-        placeName = ""
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            try {
-                val geocoder = Geocoder(context, if (bn) Locale("bn", "IN") else Locale.ENGLISH)
-                @Suppress("DEPRECATION")
-                val address = geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
-                val name = listOfNotNull(address?.locality, address?.subAdminArea, address?.adminArea, address?.countryName).distinct().joinToString(", ")
-                if (name.isNotBlank()) placeName = name
-            } catch (_: Exception) { }
-        }
+    LaunchedEffect(lat, lon, locationSnapshot.label, lang) {
+        placeName = LocationNameCache.resolve(context, lat, lon, lang)
+            .ifBlank { locationSnapshot.label }
     }
     fun load() {
         loading = true
@@ -1163,10 +1162,18 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
                 val dates = d.getJSONArray("time"); val max = d.getJSONArray("temperature_2m_max"); val min = d.getJSONArray("temperature_2m_min")
                 val codes = d.getJSONArray("weather_code"); val rain = d.getJSONArray("precipitation_probability_max")
                 val days = (0 until dates.length()).map { i -> listOf(dates.getString(i), "%.0f".format(Locale.US,max.getDouble(i)), "%.0f".format(Locale.US,min.getDouble(i)), codes.getInt(i).toString(), rain.getInt(i).toString()) }
+                val tempNow = current.getDouble("temperature_2m")
+                val codeNow = current.getInt("weather_code")
+                context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE).edit()
+                    .putString("temperature", String.format(Locale.US, "%.0f", tempNow))
+                    .putInt("weather_code", codeNow)
+                    .putString("loc_key", String.format(Locale.US, "%.2f,%.2f", lat, lon))
+                    .putLong("updated_at", System.currentTimeMillis())
+                    .apply()
                 Handler(Looper.getMainLooper()).post {
-                    temperature = current.getDouble("temperature_2m"); feelsLike = current.getDouble("apparent_temperature")
+                    temperature = tempNow; feelsLike = current.getDouble("apparent_temperature")
                     humidity = current.getInt("relative_humidity_2m"); wind = current.getDouble("wind_speed_10m")
-                    precipitation = current.getDouble("precipitation"); weatherCode = current.getInt("weather_code")
+                    precipitation = current.getDouble("precipitation"); weatherCode = codeNow
                     hourly = hours; daily = days; stamp = now; loading = false
                 }
             } catch (_: Exception) { Handler(Looper.getMainLooper()).post { error = true; loading = false } }
@@ -1174,14 +1181,14 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(lat, lon) { load() }
     fun condition(code: Int) = when (code) {
-        0 -> if (bn) "পরিষ্কার আকাশ" else "Clear sky"
-        1, 2 -> if (bn) "আংশিক মেঘলা" else "Partly cloudy"
-        3 -> if (bn) "মেঘলা" else "Overcast"
-        45, 48 -> if (bn) "কুয়াশা" else "Fog"
-        in 51..67, in 80..82 -> if (bn) "বৃষ্টি" else "Rain"
-        in 71..77 -> if (bn) "তুষারপাত" else "Snow"
-        in 95..99 -> if (bn) "বজ্রঝড়" else "Thunderstorm"
-        else -> if (bn) "আবহাওয়ার অবস্থা" else "Conditions"
+        0 -> when (lang) { "bn" -> "পরিষ্কার আকাশ"; "ur" -> "صاف آسمان"; else -> "Clear sky" }
+        1, 2 -> when (lang) { "bn" -> "আংশিক মেঘলা"; "ur" -> "جزوی ابر آلود"; else -> "Partly cloudy" }
+        3 -> when (lang) { "bn" -> "মেঘলা"; "ur" -> "ابر آلود"; else -> "Overcast" }
+        45, 48 -> when (lang) { "bn" -> "কুয়াশা"; "ur" -> "دھند"; else -> "Fog" }
+        in 51..67, in 80..82 -> when (lang) { "bn" -> "বৃষ্টি"; "ur" -> "بارش"; else -> "Rain" }
+        in 71..77 -> when (lang) { "bn" -> "তুষারপাত"; "ur" -> "برف باری"; else -> "Snow" }
+        in 95..99 -> when (lang) { "bn" -> "বজ্রঝড়"; "ur" -> "گرج چمک کے ساتھ طوفان"; else -> "Thunderstorm" }
+        else -> when (lang) { "bn" -> "আবহাওয়ার অবস্থা"; "ur" -> "موسمی کیفیت"; else -> "Conditions" }
     }
     fun weatherIcon(code: Int): androidx.compose.ui.graphics.vector.ImageVector = when {
         code in 95..99 -> Icons.Default.Thunderstorm
@@ -1206,8 +1213,14 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column { Text(tx("Weather", "আবহাওয়া"), fontSize = 26.sp, fontWeight = FontWeight.Bold); Text(tx("Live conditions", "বর্তমান আবহাওয়া"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
-            IconButton(onClick = { load() }, enabled = !loading) { if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Refresh, contentDescription = tx("Refresh", "রিফ্রেশ")) }
+            Column {
+                Text(tx3("Weather", "আবহাওয়া", "موسم"), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(tx3("Live conditions", "বর্তমান আবহাওয়া", "موجودہ موسم"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+            IconButton(onClick = { load() }, enabled = !loading) {
+                if (loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Refresh, contentDescription = tx3("Refresh", "রিফ্রেশ", "تازہ کریں"))
+            }
         }
         SharedLocationControls()
         Card(
@@ -1235,36 +1248,43 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.LocationOn, null, tint = DmColors.accent)
-                    Text(placeName.ifBlank { tx("Selected location", "নির্বাচিত অবস্থান") }, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text(placeName.ifBlank { tx3("Selected location", "নির্বাচিত অবস্থান", "منتخب مقام") }, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
                 Icon(weatherIcon(weatherCode), null, tint = Color.White, modifier = Modifier.size(68.dp).scale(iconScale))
                 if (temperature != null) {
                     Text("%.1f°".format(Locale.US, temperature!!), fontSize = 58.sp, fontWeight = FontWeight.Light, color = Color.White)
                     Text(condition(weatherCode), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Color.White)
-                    Text(tx("Feels like", "অনুভূত তাপমাত্রা") + " " + "%.1f°C".format(Locale.US, feelsLike ?: 0.0), color = Color.White.copy(alpha = 0.82f))
+                    Text(tx3("Feels like", "অনুভূত তাপমাত্রা", "محسوس درجہ حرارت") + " " + "%.1f°C".format(Locale.US, feelsLike ?: 0.0), color = Color.White.copy(alpha = 0.82f))
                 } else {
                     if (loading) CircularProgressIndicator(color = Color.White)
-                    Text(if (error) tx("Weather unavailable. Check internet and retry.", "আবহাওয়ার তথ্য পাওয়া যায়নি। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।") else tx("Loading weather…", "আবহাওয়ার তথ্য আসছে…"), color = Color.White)
+                    Text(
+                        if (error) tx3(
+                            "Live weather unavailable offline. Check internet and retry.",
+                            "অফলাইনে সরাসরি আবহাওয়া পাওয়া যায়নি। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।",
+                            "آف لائن لائیو موسم دستیاب نہیں۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔"
+                        ) else tx3("Loading weather…", "আবহাওয়ার তথ্য আসছে…", "موسم کی معلومات لوڈ ہو رہی ہیں…"),
+                        color = Color.White
+                    )
                 }
             }
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(tx("Location coordinates", "অবস্থানের স্থানাঙ্ক"), fontWeight = FontWeight.SemiBold)
-                Text("Latitude: %.5f".format(Locale.US, lat), fontSize = 14.sp)
-                Text("Longitude: %.5f".format(Locale.US, lon), fontSize = 14.sp)
+                Text(tx3("Location coordinates", "অবস্থানের স্থানাঙ্ক", "مقام کے نقاط"), fontWeight = FontWeight.SemiBold)
+                Text("${tx3("Latitude", "অক্ষাংশ", "عرضِ بلد")}: %.5f".format(Locale.US, lat), fontSize = 14.sp)
+                Text("${tx3("Longitude", "দ্রাঘিমাংশ", "طولِ بلد")}: %.5f".format(Locale.US, lon), fontSize = 14.sp)
             }
         }
-        Text(tx("Today's details", "আজকের আবহাওয়ার তথ্য"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(tx3("Today's details", "আজকের আবহাওয়ার তথ্য", "آج کی تفصیل"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard(Modifier.weight(1f), Icons.Default.WaterDrop, tx("Humidity", "আর্দ্রতা"), humidity?.let { "$it%" } ?: "—")
-            MetricCard(Modifier.weight(1f), Icons.Default.Air, tx("Wind", "বাতাসের গতি"), wind?.let { "%.1f km/h".format(Locale.US, it) } ?: "—")
+            MetricCard(Modifier.weight(1f), Icons.Default.WaterDrop, tx3("Humidity", "আর্দ্রতা", "نمی"), humidity?.let { "$it%" } ?: "—")
+            MetricCard(Modifier.weight(1f), Icons.Default.Air, tx3("Wind", "বাতাসের গতি", "ہوا"), wind?.let { "%.1f km/h".format(Locale.US, it) } ?: "—")
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard(Modifier.weight(1f), Icons.Default.Thermostat, tx("Feels like", "অনুভূত তাপমাত্রা"), feelsLike?.let { "%.1f°C".format(Locale.US, it) } ?: "—")
-            MetricCard(Modifier.weight(1f), Icons.Default.Opacity, tx("Precipitation", "বৃষ্টিপাত"), precipitation?.let { "%.1f mm".format(Locale.US, it) } ?: "—")
+            MetricCard(Modifier.weight(1f), Icons.Default.Thermostat, tx3("Feels like", "অনুভূত তাপমাত্রা", "محسوس"), feelsLike?.let { "%.1f°C".format(Locale.US, it) } ?: "—")
+            MetricCard(Modifier.weight(1f), Icons.Default.Opacity, tx3("Precipitation", "বৃষ্টিপাত", "بارش"), precipitation?.let { "%.1f mm".format(Locale.US, it) } ?: "—")
         }
-        Text(tx("Hourly forecast", "ঘণ্টাভিত্তিক পূর্বাভাস"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(tx3("Hourly forecast", "ঘণ্টাভিত্তিক পূর্বাভাস", "گھنٹہ وار پیش گوئی"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             hourly.forEach { (time, temp, code) ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
@@ -1277,10 +1297,11 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text(tx("7-day forecast", "আগামী ৭ দিনের পূর্বাভাস"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(tx3("7-day forecast", "আগামী ৭ দিনের পূর্বাভাস", "7 دن کی پیش گوئی"), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         daily.forEach { day ->
             val date = try { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day[0]) } catch (_: Exception) { null }
-            val dayName = date?.let { SimpleDateFormat("EEE, dd MMM", if (bn) Locale("bn","IN") else Locale.getDefault()).format(it) } ?: day[0]
+            val dayLocale = when (lang) { "bn" -> Locale("bn", "IN"); "ur" -> Locale("ur", "PK"); else -> Locale.ENGLISH }
+            val dayName = date?.let { SimpleDateFormat("EEE, dd MMM", dayLocale).format(it) } ?: day[0]
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(dayName, modifier = Modifier.weight(1.2f), fontSize = 13.sp)
                 Icon(weatherIcon(day[3].toInt()), null, tint = MaterialTheme.colorScheme.primary)
@@ -1289,7 +1310,7 @@ fun WeatherScreen(modifier: Modifier = Modifier) {
             }
             HorizontalDivider()
         }
-        if (stamp.isNotBlank()) Text(tx("Updated", "সর্বশেষ আপডেট") + ": $stamp", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (stamp.isNotBlank()) Text(tx3("Updated", "সর্বশেষ আপডেট", "آخری اپ ڈیٹ") + ": $stamp", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1467,14 +1488,18 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         DmScreenHeader(
-            title = tx("Prayer Notifications", "নামাজের নোটিফিকেশন"),
-            subtitle = tx("Daily alerts use the calculation method and location saved in Prayer Times.", "Prayer Times-এ সংরক্ষিত গণনা-পদ্ধতি ও অবস্থান অনুযায়ী প্রতিদিনের নোটিফিকেশন নির্ধারণ হবে।")
+            title = tx3("Prayer Notifications", "নামাজের নোটিফিকেশন", "نماز کے اعلانات"),
+            subtitle = tx3(
+                "Daily alerts use the calculation method and location saved in Prayer Times.",
+                "Prayer Times-এ সংরক্ষিত গণনা-পদ্ধতি ও অবস্থান অনুযায়ী প্রতিদিনের নোটিফিকেশন নির্ধারণ হবে।",
+                "روزانہ کے اعلانات اوقاتِ نماز میں محفوظ طریقہ اور مقام استعمال کرتے ہیں۔"
+            )
         )
         DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tx("Prayer alerts", "নামাজের নোটিফিকেশন"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
-                    Text(tx("Fajr, Dhuhr, Asr, Maghrib and Isha.", "ফজর, যোহর, আসর, মাগরিব ও ইশার সময়ে জানাবে।"), fontSize = 12.sp, color = DmColors.textMuted)
+                    Text(tx3("Prayer alerts", "নামাজের নোটিফিকেশন", "نماز الرٹس"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    Text(tx3("Fajr, Dhuhr, Asr, Maghrib and Isha.", "ফজর, যোহর, আসর, মাগরিব ও ইশার সময়ে জানাবে।", "فجر، ظہر، عصر، مغرب اور عشاء کے وقت یاد دہانی۔"), fontSize = 12.sp, color = DmColors.textMuted)
                 }
                 Switch(checked = enabled, onCheckedChange = { setEnabled(it) })
             }
@@ -1483,8 +1508,13 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tx("Play Adhan audio", "আযানের অডিও চালান"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
-                        Text(if (adhanUri.isNullOrBlank()) tx("Choose an audio file from your device.", "আপনার ডিভাইস থেকে একটি অডিও ফাইল নির্বাচন করুন।") else tx("Adhan audio file selected.", "আযানের অডিও ফাইল নির্বাচন করা হয়েছে।"), fontSize = 12.sp, color = DmColors.textMuted)
+                        Text(tx3("Play Adhan audio", "আযানের অডিও চালান", "اذان کی آڈیو چلائیں"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                        Text(
+                            if (adhanUri.isNullOrBlank()) tx3("Choose an audio file from your device.", "আপনার ডিভাইস থেকে একটি অডিও ফাইল নির্বাচন করুন।", "اپنی ڈیوائس سے آڈیو فائل منتخب کریں۔")
+                            else tx3("Adhan audio file selected.", "আযানের অডিও ফাইল নির্বাচন করা হয়েছে।", "اذان کی آڈیو فائل منتخب ہو گئی۔"),
+                            fontSize = 12.sp,
+                            color = DmColors.textMuted
+                        )
                     }
                     Switch(checked = adhanEnabled, enabled = !adhanUri.isNullOrBlank(), onCheckedChange = {
                         adhanEnabled = it
@@ -1492,15 +1522,15 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
                     })
                 }
                 OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(tx("Choose Adhan audio", "আযানের অডিও নির্বাচন করুন"))
+                    Text(tx3("Choose Adhan audio", "আযানের অডিও নির্বাচন করুন", "اذان کی آڈیو منتخب کریں"))
                 }
             }
         }
         DmCard(modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tx("Device alarm tone", "ফোনের অ্যালার্ম টোন"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
-                    Text(tx("Use your phone's default alarm sound.", "ফোনের ডিফল্ট অ্যালার্মের শব্দ ব্যবহার হবে।"), fontSize = 12.sp, color = DmColors.textMuted)
+                    Text(tx3("Device alarm tone", "ফোনের অ্যালার্ম টোন", "ڈیوائس الارم ٹون"), fontWeight = FontWeight.SemiBold, color = DmColors.textPrimary)
+                    Text(tx3("Use your phone's default alarm sound.", "ফোনের ডিফল্ট অ্যালার্মের শব্দ ব্যবহার হবে।", "فون کی ڈیفالٹ الارم آواز استعمال ہوگی۔"), fontSize = 12.sp, color = DmColors.textMuted)
                 }
                 Switch(checked = sound, onCheckedChange = {
                     sound = it
@@ -1509,9 +1539,14 @@ fun PrayerNotificationsScreen(modifier: Modifier = Modifier) {
                 })
             }
         }
-        Text(tx("Select your own Adhan audio file to play at prayer time. If no file is selected, the phone alarm tone is used. Android battery restrictions may affect delivery. Open the app after changing location or calculation settings to refresh the next alert.",
-            "নামাজের সময়ে চালানোর জন্য নিজের আযানের অডিও ফাইল নির্বাচন করুন। ফাইল নির্বাচন না করলে ফোনের অ্যালার্ম টোন ব্যবহার হবে। Android-এর ব্যাটারি সীমাবদ্ধতায় নোটিফিকেশন প্রভাবিত হতে পারে। অবস্থান বা হিসাবের সেটিংস বদলালে পরবর্তী নোটিফিকেশন আপডেট করতে অ্যাপ খুলুন।"),
-            fontSize = 12.sp, color = DmColors.textMuted, lineHeight = 18.sp)
+        Text(
+            tx3(
+                "Select your own Adhan audio file to play at prayer time. If no file is selected, the phone alarm tone is used. Android battery restrictions may affect delivery. Open the app after changing location or calculation settings to refresh the next alert.",
+                "নামাজের সময়ে চালানোর জন্য নিজের আযানের অডিও ফাইল নির্বাচন করুন। ফাইল নির্বাচন না করলে ফোনের অ্যালার্ম টোন ব্যবহার হবে। Android-এর ব্যাটারি সীমাবদ্ধতায় নোটিফিকেশন প্রভাবিত হতে পারে। অবস্থান বা হিসাবের সেটিংস বদলালে পরবর্তী নোটিফিকেশন আপডেট করতে অ্যাপ খুলুন।",
+                "نماز کے وقت چلانے کے لیے اپنی اذان کی آڈیو فائل منتخب کریں۔ فائل منتخب نہ ہونے پر فون کا الارم استعمال ہوگا۔ مقام یا ترتیبات بدلنے کے بعد اگلی اطلاع خودکار طور پر تازہ ہو جاتی ہے۔"
+            ),
+            fontSize = 12.sp, color = DmColors.textMuted, lineHeight = 18.sp
+        )
     }
 }
 
@@ -1561,7 +1596,7 @@ private fun decryptBackup(envelope: JSONObject, password: String): JSONObject {
 @Composable
 fun BackupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val isBangla = LocalDmLanguage.current == "bn"
+    val lang = LocalDmLanguage.current
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var pendingRestore by remember { mutableStateOf<JSONObject?>(null) }
@@ -1585,9 +1620,17 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             val envelope = encryptBackup(root.toString().toByteArray(Charsets.UTF_8), password)
             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(envelope.toString(2)) }
                 ?: error("Cannot write selected file")
-            message = if (isBangla) "এনক্রিপ্টেড ব্যাকআপ তৈরি হয়েছে। পাসওয়ার্ড নিরাপদে রাখুন; এটি পুনরুদ্ধার করা যাবে না।" else "Encrypted backup exported. Keep the password safe; it cannot be recovered."
+            message = when (lang) {
+                "bn" -> "এনক্রিপ্টেড ব্যাকআপ তৈরি হয়েছে। পাসওয়ার্ড নিরাপদে রাখুন; এটি পুনরুদ্ধার করা যাবে না।"
+                "ur" -> "انکرپٹڈ بیک اپ تیار ہو گیا۔ پاس ورڈ محفوظ رکھیں؛ اسے واپس حاصل نہیں کیا جا سکتا۔"
+                else -> "Encrypted backup exported. Keep the password safe; it cannot be recovered."
+            }
         } catch (e: Exception) {
-            message = if (isBangla) "ব্যাকআপ তৈরি ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}" else "Backup failed: ${e.localizedMessage ?: "Unknown error"}"
+            message = when (lang) {
+                "bn" -> "ব্যাকআপ তৈরি ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}"
+                "ur" -> "بیک اپ ناکام: ${e.localizedMessage ?: "نامعلوم خرابی"}"
+                else -> "Backup failed: ${e.localizedMessage ?: "Unknown error"}"
+            }
         }
     }
 
@@ -1601,12 +1644,24 @@ fun BackupScreen(modifier: Modifier = Modifier) {
             require(root.optInt("data_version") == 1) { "Unsupported backup data version" }
             require(dataStores.any { root.has(it) }) { "No supported app data found" }
             pendingRestore = root
-            message = if (isBangla) "পাসওয়ার্ড সঠিক এবং ব্যাকআপ অক্ষত। পুনরুদ্ধারের আগে নিশ্চিত করুন।" else "Password accepted and backup integrity verified. Confirm before restoring."
+            message = when (lang) {
+                "bn" -> "পাসওয়ার্ড সঠিক এবং ব্যাকআপ অক্ষত। পুনরুদ্ধারের আগে নিশ্চিত করুন।"
+                "ur" -> "پاس ورڈ درست اور بیک اپ محفوظ ہے۔ بحال کرنے سے پہلے تصدیق کریں۔"
+                else -> "Password accepted and backup integrity verified. Confirm before restoring."
+            }
         } catch (e: Exception) {
             message = if (e is javax.crypto.AEADBadTagException) {
-                if (isBangla) "ভুল পাসওয়ার্ড অথবা ক্ষতিগ্রস্ত ব্যাকআপ ফাইল।" else "Wrong password or damaged backup file."
+                when (lang) {
+                    "bn" -> "ভুল পাসওয়ার্ড অথবা ক্ষতিগ্রস্ত ব্যাকআপ ফাইল।"
+                    "ur" -> "غلط پاس ورڈ یا خراب بیک اپ فائل۔"
+                    else -> "Wrong password or damaged backup file."
+                }
             } else {
-                if (isBangla) "ব্যাকআপ যাচাই ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}" else "Restore validation failed: ${e.localizedMessage ?: "Unknown error"}"
+                when (lang) {
+                    "bn" -> "ব্যাকআপ যাচাই ব্যর্থ: ${e.localizedMessage ?: "অজানা সমস্যা"}"
+                    "ur" -> "بیک اپ کی تصدیق ناکام: ${e.localizedMessage ?: "نامعلوم خرابی"}"
+                    else -> "Restore validation failed: ${e.localizedMessage ?: "Unknown error"}"
+                }
             }
         }
     }
@@ -1619,31 +1674,36 @@ fun BackupScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         DmScreenHeader(
-            title = tx("Encrypted Backup & Restore", "এনক্রিপ্টেড ব্যাকআপ ও পুনরুদ্ধার"),
-            subtitle = if (message.isBlank()) tx("Set a strong password. The backup is encrypted before export.", "শক্তিশালী পাসওয়ার্ড দিন। Export করার আগে ব্যাকআপ এনক্রিপ্ট করা হবে।") else message
+            title = tx3("Encrypted Backup & Restore", "এনক্রিপ্টেড ব্যাকআপ ও পুনরুদ্ধার", "انکرپٹڈ بیک اپ اور بحالی"),
+            subtitle = if (message.isBlank()) tx3(
+                "Set a strong password. The backup is encrypted before export.",
+                "শক্তিশালী পাসওয়ার্ড দিন। Export করার আগে ব্যাকআপ এনক্রিপ্ট করা হবে।",
+                "مضبوط پاس ورڈ منتخب کریں۔ برآمد سے پہلے بیک اپ انکرپٹ ہوتا ہے۔"
+            ) else message
         )
         DmCard(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = password, onValueChange = { password = it },
-                    label = { Text(tx("Backup password", "ব্যাকআপ পাসওয়ার্ড")) },
-                    supportingText = { Text(tx("Minimum 10 characters. The app does not save your password.", "কমপক্ষে ১০ অক্ষর। অ্যাপ আপনার পাসওয়ার্ড সংরক্ষণ করে না।")) },
+                    label = { Text(tx3("Backup password", "ব্যাকআপ পাসওয়ার্ড", "بیک اپ پاس ورڈ")) },
+                    supportingText = { Text(tx3("Minimum 10 characters. The app does not save your password.", "কমপক্ষে ১০ অক্ষর। অ্যাপ আপনার পাসওয়ার্ড সংরক্ষণ করে না।", "کم از کم 10 حروف۔ ایپ آپ کا پاس ورڈ محفوظ نہیں کرتی۔")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(onClick = { create.launch("digital-muslim-encrypted-backup.json") }, enabled = password.length >= 10, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx("Create encrypted backup", "এনক্রিপ্টেড ব্যাকআপ তৈরি করুন"))
+                    Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(tx3("Create encrypted backup", "এনক্রিপ্টেড ব্যাকআপ তৈরি করুন", "انکرپٹڈ بیک اپ بنائیں"))
                 }
                 OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/json")) }, enabled = password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx("Restore encrypted backup", "এনক্রিপ্টেড ব্যাকআপ ফিরিয়ে আনুন"))
+                    Icon(Icons.Default.Restore, null); Spacer(Modifier.width(8.dp)); Text(tx3("Restore encrypted backup", "এনক্রিপ্টেড ব্যাকআপ ফিরিয়ে আনুন", "انکرپٹڈ بیک اپ بحال کریں"))
                 }
             }
         }
         Text(
-            tx(
+            tx3(
                 "Uses PBKDF2 key derivation and AES-256-GCM authenticated encryption. If you forget the password, the backup cannot be opened. Restore replaces appearance, prayer tracker, Tasbih and saved location settings and prayer notification preferences. Only supported personal settings are included.",
-                "PBKDF2 key derivation এবং AES-256-GCM এনক্রিপশন ব্যবহার করা হয়। পাসওয়ার্ড ভুলে গেলে ব্যাকআপ খোলা যাবে না। Restore করলে থিম, নামাজের হিসাব, তাসবিহ ও সংরক্ষিত অবস্থানের সেটিংস প্রতিস্থাপিত হবে। রমজান ট্র্যাকার এবং কুরআন/হাদীস/দোয়ার মডিউল অন্তর্ভুক্ত নয়।"
+                "PBKDF2 key derivation এবং AES-256-GCM এনক্রিপশন ব্যবহার করা হয়। পাসওয়ার্ড ভুলে গেলে ব্যাকআপ খোলা যাবে না। Restore করলে থিম, নামাজের হিসাব, তাসবিহ ও সংরক্ষিত অবস্থানের সেটিংস প্রতিস্থাপিত হবে। রমজান ট্র্যাকার এবং কুরআন/হাদীস/দোয়ার মডিউল অন্তর্ভুক্ত নয়।",
+                "یہ PBKDF2 اور AES-256-GCM انکرپشن استعمال کرتا ہے۔ پاس ورڈ بھولنے پر بیک اپ نہیں کھل سکے گا۔ بحالی سے تھیم، نماز ٹریکر، تسبیح، محفوظ مقام اور اطلاعات کی ترتیبات بدل جائیں گی۔"
             ), color = DmColors.textMuted, fontSize = 12.sp, lineHeight = 18.sp
         )
     }
@@ -1651,8 +1711,12 @@ fun BackupScreen(modifier: Modifier = Modifier) {
     if (pendingRestore != null) {
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
-            title = { Text(tx("Restore this backup?", "এই ব্যাকআপ ফিরিয়ে আনবেন?")) },
-            text = { Text(tx("Current supported local data will be replaced. Export a fresh backup of the current device first if you may need to roll back.", "বর্তমান সমর্থিত স্থানীয় তথ্য প্রতিস্থাপিত হবে। প্রয়োজনে আগের অবস্থায় ফিরতে চাইলে আগে বর্তমান ডিভাইসের ব্যাকআপ তৈরি করুন।")) },
+            title = { Text(tx3("Restore this backup?", "এই ব্যাকআপ ফিরিয়ে আনবেন?", "کیا یہ بیک اپ بحال کریں؟")) },
+            text = { Text(tx3(
+                "Current supported local data will be replaced. Export a fresh backup of the current device first if you may need to roll back.",
+                "বর্তমান সমর্থিত স্থানীয় তথ্য প্রতিস্থাপিত হবে। প্রয়োজনে আগের অবস্থায় ফিরতে চাইলে আগে বর্তমান ডিভাইসের ব্যাকআপ তৈরি করুন।",
+                "موجودہ ڈیٹا تبدیل ہو جائے گا۔ ضرورت پڑنے پر واپسی کے لیے پہلے موجودہ ڈیوائس کا نیا بیک اپ بنا لیں۔"
+            )) },
             confirmButton = {
                 TextButton(onClick = {
                     val root = pendingRestore
@@ -1671,13 +1735,21 @@ fun BackupScreen(modifier: Modifier = Modifier) {
                             }
                             editor.commit()
                         }
+                        DmLocationManager.clearLocationDependentCaches(context)
+                        DmLocationManager.initialize(context)
+                        PrayerTimeEngine.invalidateCache()
                         PrayerNotificationScheduler.scheduleNext(context)
-                        message = if (isBangla) "এনক্রিপ্টেড ব্যাকআপ পুনরুদ্ধার হয়েছে। তথ্য আপডেট দেখতে স্ক্রিনগুলো আবার খুলুন। এই ডিভাইসে আযানের অডিও পুনরায় নির্বাচন করতে হবে।" else "Encrypted backup restored. Reopen screens to refresh their values. Adhan audio must be selected again on this device."
+                        WaqtHudWidgetProvider.requestRefresh(context)
+                        message = when (lang) {
+                            "bn" -> "এনক্রিপ্টেড ব্যাকআপ পুনরুদ্ধার হয়েছে। তথ্য আপডেট দেখতে স্ক্রিনগুলো আবার খুলুন। এই ডিভাইসে আযানের অডিও পুনরায় নির্বাচন করতে হবে।"
+                            "ur" -> "انکرپٹڈ بیک اپ بحال ہو گیا۔ اسکرین دوبارہ کھولیں۔ اذان کی آڈیو دوبارہ منتخب کرنا ہوگی۔"
+                            else -> "Encrypted backup restored. Reopen screens to refresh their values. Adhan audio must be selected again on this device."
+                        }
                     }
                     pendingRestore = null
-                }) { Text(tx("Restore data", "তথ্য ফিরিয়ে আনুন")) }
+                }) { Text(tx3("Restore data", "তথ্য ফিরিয়ে আনুন", "ڈیٹا بحال کریں")) }
             },
-            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text(tx("Cancel", "বাতিল")) } }
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text(tx3("Cancel", "বাতিল", "منسوخ")) } }
         )
     }
 }

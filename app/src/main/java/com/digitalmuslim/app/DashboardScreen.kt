@@ -64,8 +64,10 @@ internal fun DashboardScreen(
     onToggleDayNight: () -> Unit
 ) {
     val context = LocalContext.current
-    val bn = LocalDmLanguage.current == "bn"
-    val location = DmLocationManager.current
+    val lang = LocalDmLanguage.current
+    val bn = lang == "bn"
+    val locationSnapshot = DmLocationManager.snapshot
+    val location = locationSnapshot.location
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var placeName by remember { mutableStateOf("") }
@@ -75,8 +77,8 @@ internal fun DashboardScreen(
     var hadithExpanded by remember { mutableStateOf(false) }
 
     val weatherPrefs = remember { context.getSharedPreferences("widget_weather", Context.MODE_PRIVATE) }
-    var cachedTemp by remember { mutableStateOf(weatherPrefs.getString("temperature", null)) }
-    var cachedWeatherCode by remember { mutableIntStateOf(weatherPrefs.getInt("weather_code", -1)) }
+    var cachedTemp by remember { mutableStateOf<String?>(null) }
+    var cachedWeatherCode by remember { mutableIntStateOf(-1) }
 
     // Lifecycle-aware ticker: runs only while screen is RESUMED (no background churn)
     LaunchedEffect(lifecycleOwner) {
@@ -88,16 +90,33 @@ internal fun DashboardScreen(
         }
     }
 
-    // Resolve location name using shared LocationNameCache
-    LaunchedEffect(location.latitude, location.longitude, bn) {
-        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude, bn)
+    // Resolve location name using shared LocationNameCache (never show stale name when unset/changed)
+    LaunchedEffect(location?.latitude, location?.longitude, locationSnapshot.label, lang) {
+        if (location == null) {
+            placeName = ""
+        } else {
+            val resolved = LocationNameCache.resolve(context, location.latitude, location.longitude, lang)
+            placeName = resolved.ifBlank { locationSnapshot.label }
+        }
     }
 
-    // Softly refresh shared cached weather reading if older than 30 min
-    LaunchedEffect(location.latitude, location.longitude) {
-        val lastUpdated = weatherPrefs.getLong("updated_at", 0L)
-        val lastKey = weatherPrefs.getString("loc_key", "").orEmpty()
+    // Softly refresh shared cached weather reading strictly for the active location
+    LaunchedEffect(location?.latitude, location?.longitude) {
+        if (location == null) {
+            cachedTemp = null
+            cachedWeatherCode = -1
+            return@LaunchedEffect
+        }
         val curKey = String.format(Locale.US, "%.2f,%.2f", location.latitude, location.longitude)
+        val lastKey = weatherPrefs.getString("loc_key", "").orEmpty()
+        val lastUpdated = weatherPrefs.getLong("updated_at", 0L)
+        if (lastKey == curKey) {
+            cachedTemp = weatherPrefs.getString("temperature", null)
+            cachedWeatherCode = weatherPrefs.getInt("weather_code", -1)
+        } else {
+            cachedTemp = null
+            cachedWeatherCode = -1
+        }
         if (System.currentTimeMillis() - lastUpdated > 30 * 60_000L || lastKey != curKey) {
             val fetched = withContext(Dispatchers.IO) {
                 runCatching {
@@ -137,23 +156,31 @@ internal fun DashboardScreen(
         hadithState = DailyHadithRepository.loadToday(context, forceRefresh = hadithRetrySignal > 0)
     }
 
-    val lang = LocalDmLanguage.current
     val hijriOffset = remember(nowMs / 60_000L) { HijriDateHelper.getOffsetDays(context) }
     val hijriLabel = remember(todayDateKey, hijriOffset, lang) { HijriDateHelper.formatToday(hijriOffset, lang) }
-    val gregorianLabel = remember(todayDateKey, bn) {
-        SimpleDateFormat("EEEE, dd MMMM yyyy", if (bn) Locale("bn", "IN") else Locale.ENGLISH).format(Date(nowMs))
+    val gregLocale = remember(lang) {
+        when (lang) {
+            "bn" -> Locale("bn", "IN")
+            "ur" -> Locale("ur", "PK")
+            else -> Locale.ENGLISH
+        }
+    }
+    val gregorianLabel = remember(todayDateKey, gregLocale) {
+        SimpleDateFormat("EEEE, dd MMMM yyyy", gregLocale).format(Date(nowMs))
     }
 
-    val schedule = remember(location.latitude, location.longitude, nowMs / 60_000L) {
-        PrayerScheduleHelper.loadSchedule(context, nowMs)
+    val schedule = remember(location?.latitude, location?.longitude, nowMs / 60_000L) {
+        if (location != null) PrayerScheduleHelper.loadScheduleOrNull(context, nowMs) else null
     }
-    val liveState = remember(location.latitude, location.longitude, nowMs / 60_000L) {
-        PrayerTimeEngine.computeLiveState(nowMs, PrayerTimeEngine.loadSettings(context))
+    val liveState = remember(location?.latitude, location?.longitude, nowMs / 60_000L) {
+        if (location != null) PrayerTimeEngine.getLiveState(context, nowMs) else null
     }
-    val nextPrayer = schedule.nextEntry
+    val nextPrayer = schedule?.nextEntry
     val remainingMs = (nextPrayer?.timestampMs ?: nowMs) - nowMs
-    val resolvedPlace = placeName.ifBlank {
-        String.format(Locale.US, "%.2f°, %.2f°", location.latitude, location.longitude)
+    val resolvedPlace = when {
+        location == null -> tx3("Location not set", "অবস্থান নির্ধারিত হয়নি", "مقام منتخب نہیں")
+        placeName.isNotBlank() -> placeName
+        else -> String.format(Locale.US, "%.2f°, %.2f°", location.latitude, location.longitude)
     }
 
     LazyColumn(
@@ -180,7 +207,7 @@ internal fun DashboardScreen(
                         modifier = Modifier.clickable { onModule("Prayer Times") }
                     ) {
                         Icon(
-                            Icons.Outlined.LocationOn,
+                            if (location == null) Icons.Outlined.LocationOff else Icons.Outlined.LocationOn,
                             contentDescription = null,
                             tint = DmColors.primary,
                             modifier = Modifier.size(16.dp)
@@ -241,20 +268,24 @@ internal fun DashboardScreen(
             )
         }
 
-        // ── C. Animated Sunrise/Sunset Orbital Card (Reference Dashboard) ────
+        // ── C. Animated Sunrise/Sunset Orbital Card OR Location-Not-Set Card ─
         item(key = "sun_path") {
-            Solar3DCard(
-                solar = schedule.solarTimes,
-                liveState = liveState,
-                latitude = location.latitude,
-                locationName = resolvedPlace,
-                nowMs = nowMs,
-                bn = bn,
-                weatherTemp = cachedTemp,
-                weatherCode = cachedWeatherCode,
-                onWeatherClick = { onModule("Weather") },
-                onCardClick = { onModule("Prayer Times") }
-            )
+            if (location == null || schedule == null) {
+                DmLocationNotSetCard()
+            } else {
+                Solar3DCard(
+                    solar = schedule.solarTimes,
+                    liveState = liveState,
+                    latitude = location.latitude,
+                    locationName = resolvedPlace,
+                    nowMs = nowMs,
+                    bn = bn,
+                    weatherTemp = cachedTemp,
+                    weatherCode = cachedWeatherCode,
+                    onWeatherClick = { onModule("Weather") },
+                    onCardClick = { onModule("Prayer Times") }
+                )
+            }
         }
 
         // ── D. Next Prayer Spotlight Banner ──────────────────────────────────
@@ -280,22 +311,23 @@ internal fun DashboardScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    text = tx("NEXT PRAYER", "পরবর্তী নামাজ"),
+                                    text = tx3("NEXT PRAYER", "পরবর্তী নামাজ", "اگلی نماز"),
                                     color = DmColors.accent,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp
+                                    letterSpacing = if (lang == "ur") 0.sp else 1.sp
                                 )
                                 Text(
-                                    text = if (bn) nextPrayer.labelBn else nextPrayer.labelEn,
+                                    text = prayerLabelForLanguage(nextPrayer.key, nextPrayer.labelEn, nextPrayer.labelBn, lang),
                                     color = DmColors.onHero,
                                     fontSize = 23.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = tx(
+                                    text = tx3(
                                         "In ${PrayerScheduleHelper.formatCountdown(remainingMs)}",
-                                        "${PrayerScheduleHelper.formatCountdown(remainingMs)} পর"
+                                        "${PrayerScheduleHelper.formatCountdown(remainingMs)} পর",
+                                        "${PrayerScheduleHelper.formatCountdown(remainingMs)} بعد"
                                     ),
                                     color = DmColors.onHeroMuted,
                                     fontSize = 12.sp
@@ -313,7 +345,7 @@ internal fun DashboardScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = tx("Timetable", "সময়সূচি"),
+                                        text = tx3("Timetable", "সময়সূচি", "اوقاتِ نماز"),
                                         color = DmColors.accent,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -335,8 +367,8 @@ internal fun DashboardScreen(
         // ── E. Quick Access Grid ─────────────────────────────────────────────
         item(key = "quick_header") {
             DmSectionHeader(
-                title = tx("Quick access", "দ্রুত ব্যবহার"),
-                subtitle = tx("Daily essentials", "প্রতিদিনের প্রয়োজনীয় সুবিধা")
+                title = tx3("Quick access", "দ্রুত ব্যবহার", "فوری رسائی"),
+                subtitle = tx3("Daily essentials", "প্রতিদিনের প্রয়োজনীয় সুবিধা", "روزمرہ ضروریات")
             )
         }
 
@@ -362,7 +394,7 @@ internal fun DashboardScreen(
                                         DmIconBadge(icon = module.icon, size = 38.dp, iconSize = 19.dp)
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = moduleLabel(module.title, bn),
+                                                text = moduleLabelForLanguage(module.title, lang),
                                                 color = DmColors.textPrimary,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
@@ -370,7 +402,7 @@ internal fun DashboardScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = moduleSubtitle(module.title, bn),
+                                                text = moduleSubtitleForLanguage(module.title, lang),
                                                 color = DmColors.textMuted,
                                                 fontSize = 11.sp,
                                                 maxLines = 1,
@@ -396,6 +428,8 @@ private fun DailyHadithCard(
     onRetry: () -> Unit,
     bn: Boolean
 ) {
+    val lang = LocalDmLanguage.current
+    val isUr = lang == "ur"
     DmCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -422,16 +456,16 @@ private fun DailyHadithCard(
                     radius = 10.dp
                 )
                 Text(
-                    text = tx("DAILY HADITH", "আজকের হাদিস"),
+                    text = tx3("DAILY HADITH", "আজকের হাদিস", "آج کی حدیث"),
                     color = DmColors.primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
+                    letterSpacing = if (isUr) 0.sp else 0.8.sp,
                     modifier = Modifier.weight(1f)
                 )
                 if (state is DailyHadithResult.Success) {
                     DmStatusPill(
-                        text = if (state.data.isFromCache) tx("Cached", "ক্যাশড") else tx("Synced", "সিঙ্ককৃত"),
+                        text = if (state.data.isFromCache) tx3("Cached", "ক্যাশড", "محفوظ شدہ") else tx3("Synced", "সিঙ্ককৃত", "تازہ شدہ"),
                         containerColor = if (state.data.isFromCache) DmColors.accentSoft else DmColors.primarySoft,
                         contentColor = if (state.data.isFromCache) DmColors.statusWarning else DmColors.primary
                     )
@@ -451,7 +485,7 @@ private fun DailyHadithCard(
                             color = DmColors.primary
                         )
                         Text(
-                            text = tx("Loading today's Hadith…", "আজকের হাদিস লোড হচ্ছে…"),
+                            text = tx3("Loading today's Hadith…", "আজকের হাদিস লোড হচ্ছে…", "آج کی حدیث لوڈ ہو رہی ہے…"),
                             color = DmColors.textSecondary,
                             fontSize = 13.sp
                         )
@@ -460,10 +494,14 @@ private fun DailyHadithCard(
 
                 is DailyHadithResult.Error -> {
                     Text(
-                        text = if (bn) state.messageBn else state.messageEn,
+                        text = when (lang) {
+                            "bn" -> state.messageBn
+                            "ur" -> state.messageUr
+                            else -> state.messageEn
+                        },
                         color = DmColors.textSecondary,
                         fontSize = 13.sp,
-                        lineHeight = 19.sp
+                        lineHeight = if (isUr) 24.sp else 19.sp
                     )
                     OutlinedButton(
                         onClick = onRetry,
@@ -472,17 +510,18 @@ private fun DailyHadithCard(
                     ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(tx("Retry", "আবার চেষ্টা করুন"), fontSize = 12.sp)
+                        Text(tx3("Retry", "আবার চেষ্টা করুন", "دوبارہ کوشش کریں"), fontSize = 12.sp)
                     }
                 }
 
                 is DailyHadithResult.Success -> {
                     val data = state.data
-                    val translation = if (bn) {
-                        data.bengaliText
-                    } else {
-                        data.englishText.ifBlank { data.bengaliText }
+                    val translation = when (lang) {
+                        "bn" -> data.bengaliText
+                        "ur" -> stripUrduKashida(data.urduText)
+                        else -> data.englishText
                     }
+                    val translationMissing = translation.isBlank()
                     val maxLines = if (expanded) Int.MAX_VALUE else 4
 
                     if (data.arabicText.isNotBlank()) {
@@ -501,14 +540,51 @@ private fun DailyHadithCard(
                         }
                     }
 
-                    Text(
-                        text = translation,
-                        color = DmColors.textSecondary,
-                        fontSize = 13.5.sp,
-                        lineHeight = 21.sp,
-                        maxLines = maxLines,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (translationMissing) {
+                        Text(
+                            text = tx3(
+                                "Translation unavailable offline. Connect to the internet and tap Retry.",
+                                "অনুবাদ অফলাইনে পাওয়া যায়নি। ইন্টারনেট সংযোগ দিয়ে আবার চেষ্টা করুন।",
+                                "اس حدیث کا اردو ترجمہ ابھی دستیاب نہیں ہے۔ انٹرنیٹ آن کر کے دوبارہ کوشش کریں۔"
+                            ),
+                            color = DmColors.textMuted,
+                            fontSize = 13.sp,
+                            lineHeight = if (isUr) 24.sp else 19.sp
+                        )
+                        OutlinedButton(
+                            onClick = onRetry,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(tx3("Retry", "আবার চেষ্টা করুন", "دوبارہ کوشش کریں"), fontSize = 12.sp)
+                        }
+                    } else if (isUr) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = translation,
+                                fontFamily = UrduDisplayFont,
+                                color = DmColors.textSecondary,
+                                fontSize = 15.5.sp,
+                                lineHeight = 29.sp,
+                                textAlign = TextAlign.Start,
+                                letterSpacing = 0.sp,
+                                maxLines = maxLines,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = translation,
+                            color = DmColors.textSecondary,
+                            fontSize = 13.5.sp,
+                            lineHeight = 21.sp,
+                            maxLines = maxLines,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
                     val refParts = buildList {
                         add("${data.collectionName} • #${data.hadithNumber}")
@@ -536,7 +612,7 @@ private fun DailyHadithCard(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
                                 Text(
-                                    text = if (expanded) tx("Show less", "সংক্ষেপে") else tx("Read full", "পুরো পড়ুন"),
+                                    text = if (expanded) tx3("Show less", "সংক্ষেপে", "مختصر دیکھیں") else tx3("Read full", "পুরো পড়ুন", "مکمل پڑھیں"),
                                     fontSize = 12.sp,
                                     color = DmColors.primary,
                                     fontWeight = FontWeight.SemiBold

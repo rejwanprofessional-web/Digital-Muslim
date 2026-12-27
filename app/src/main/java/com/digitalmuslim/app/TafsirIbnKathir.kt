@@ -19,6 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -56,7 +59,7 @@ internal enum class TafsirLanguage(
         editionSlug = "bn-tafseer-ibn-e-kaseer",
         editionTitle = "Tafsir Ibn Kathir (তাফসীর ইবনে কাসীর)",
         attribution = "Hafiz Ibn Kathir · Tawheed Publication (Bengali Edition)",
-        sourceRef = "QUL Resource #31 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Tawheed Publication)",
         isRtl = false
     ),
     ENGLISH(
@@ -65,7 +68,7 @@ internal enum class TafsirLanguage(
         editionSlug = "en-tafisr-ibn-kathir",
         editionTitle = "Tafsir Ibn Kathir (Abridged)",
         attribution = "Hafiz Ibn Kathir · Darussalam Abridged English Edition",
-        sourceRef = "QUL Resource #35 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Darussalam Abridged)",
         isRtl = false
     ),
     URDU(
@@ -74,7 +77,7 @@ internal enum class TafsirLanguage(
         editionSlug = "tafseer-ibn-e-kaseer-urdu",
         editionTitle = "تفسیر ابنِ کثیر (اردو)",
         attribution = "Hafiz Ibn Kathir · Verified Urdu Translation (Tafsir al-Qur'an al-Azim)",
-        sourceRef = "QUL Resource #30 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Urdu Edition)",
         isRtl = true
     );
 
@@ -721,7 +724,7 @@ internal fun TafsirIbnKathirDialog(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 Text(
                                     text = ayahArabic,
-                                    fontFamily = arabicFontFamily,
+                                    fontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
                                     fontSize = 25.sp,
                                     lineHeight = 46.sp,
                                     color = readingText,
@@ -789,6 +792,15 @@ internal fun TafsirIbnKathirDialog(
                         }
 
                         is TafsirLoadState.Success -> {
+                            val indoPakFont = remember { FontFamily(Font(R.font.digitalkhatt_indopak)) }
+                            val annotatedBody = remember(current.text, selectedEdition, textSizeSp, indoPakFont, tafsirFont) {
+                                TafsirTypographySegmenter.buildAnnotated(
+                                    rawText = current.text,
+                                    language = selectedEdition,
+                                    indopakFont = indoPakFont,
+                                    arabicSizeSp = textSizeSp * 1.16f
+                                )
+                            }
                             if (current.fromOfflineCache) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -801,8 +813,8 @@ internal fun TafsirIbnKathirDialog(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        "Loaded from offline cache",
-                                        fontFamily = FontFamily.Default,
+                                        tx3("Loaded from offline cache", "অফলাইন ক্যাশ থেকে লোড হয়েছে", "آف لائن کیش سے لوڈ ہوا"),
+                                        fontFamily = if (selectedEdition == TafsirLanguage.URDU) UrduDisplayFont else FontFamily.Default,
                                         fontSize = 10.5.sp,
                                         color = DmBrandColors.Success,
                                         fontWeight = FontWeight.Medium
@@ -811,7 +823,7 @@ internal fun TafsirIbnKathirDialog(
                             }
                             CompositionLocalProvider(LocalLayoutDirection provides tafsirDir) {
                                 Text(
-                                    text = current.text,
+                                    text = annotatedBody,
                                     fontFamily = tafsirFont,
                                     fontSize = textSizeSp.sp,
                                     lineHeight = effectiveLineHeight,
@@ -820,6 +832,29 @@ internal fun TafsirIbnKathirDialog(
                                     textAlign = if (selectedEdition.isRtl) TextAlign.Right else TextAlign.Start,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            HorizontalDivider(color = surfaceBorder, thickness = 0.7.dp)
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { if (currentAyah > 1) currentAyah-- },
+                                    enabled = currentAyah > 1,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(tx3("‹ Previous Ayah", "‹ আগের আয়াত", "‹ پچھلی آیت"), fontSize = 12.sp, maxLines = 1)
+                                }
+                                Button(
+                                    onClick = { if (currentAyah < surahTotalAyahs) currentAyah++ },
+                                    enabled = currentAyah < surahTotalAyahs,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(tx3("Next Ayah ›", "পরের আয়াত ›", "اگلی آیت ›"), fontSize = 12.sp, maxLines = 1)
+                                }
                             }
                         }
 

@@ -21,22 +21,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Primary Urdu font: Jameel Noori Nastaleeq Kasheeda (embedded TrueType).
+ * Primary Urdu font: Jameel Noori Nastaleeq (Regular — without Kasheeda).
  * Notice: letterSpacing must remain 0.sp so Nastaleeq ligatures never break.
  */
 internal val UrduDisplayFont: FontFamily = FontFamily(
-    Font(R.font.jameel_noori_nastaleeq_kasheeda, FontWeight.Normal)
+    Font(R.font.jameel_noori_nastaleeq, FontWeight.Normal)
 )
 
 internal val UrduKalpurushFont: FontFamily = FontFamily(
     Font(R.font.kalpurush, FontWeight.Normal)
 )
 
+/**
+ * Removes artificial Kashida / Tatweel (U+0640) characters from Urdu UI or Urdu prose text.
+ * MUST NOT be called on Arabic Quranic script or Tajweed source text.
+ */
+internal fun stripUrduKashida(text: String): String =
+    if (text.indexOf('\u0640') >= 0) text.replace("\u0640", "") else text
+
 @Composable
 internal fun tx3(english: String, bangla: String, urdu: String): String =
     when (LocalDmLanguage.current) {
         "bn" -> bangla
-        "ur" -> urdu
+        "ur" -> stripUrduKashida(urdu)
         else -> english
     }
 
@@ -77,6 +84,23 @@ internal fun moduleLabelForLanguage(title: String, language: String): String = w
     else -> title
 }
 
+internal fun moduleSubtitleForLanguage(title: String, language: String): String = when (language) {
+    "bn" -> moduleSubtitle(title, true)
+    "ur" -> when (title) {
+        "Prayer Times" -> "آف لائن اوقات و ترتیبات"
+        "Prayer Tracker" -> "روزانہ نماز کا حساب"
+        "Tasbih" -> "ذکر و گنتی"
+        "Qibla" -> "کعبہ کی سمت"
+        "Weather" -> "موجودہ موسم"
+        "Zakat" -> "نصاب اور 2.5٪ حساب"
+        "Hijri Calendar" -> "چاند کی تاریخ"
+        "Prayer Alerts" -> "اذان و اطلاعات"
+        "Backup" -> "محفوظ بیک اپ"
+        else -> moduleSubtitle(title, false)
+    }
+    else -> moduleSubtitle(title, false)
+}
+
 internal data class AppLanguageOption(
     val code: String,
     val nativeLabel: String,
@@ -103,7 +127,7 @@ internal val DmLanguageOptions = listOf(
     AppLanguageOption(
         code = "ur",
         nativeLabel = "اردو",
-        subtitle = "Urdu · Jameel Noori Nastaleeq Kasheeda",
+        subtitle = "Urdu · Jameel Noori Nastaleeq",
         fontFamily = UrduDisplayFont,
         isRtl = true
     )

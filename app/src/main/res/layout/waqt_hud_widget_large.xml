@@ -13,8 +13,8 @@
     <!-- Upper HUD: Clock & Environment (Left) + Large Circular Prayer Ring (Right) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="wrap_content"
+        android:minHeight="118dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -36,7 +36,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/waqt_hud_text_primary"
-                android:textSize="36sp"
+                android:textSize="34sp"
                 android:textStyle="bold" />
 
             <!-- Gregorian Date -->
@@ -44,19 +44,20 @@
                 android:id="@+id/waqt_hud_date_gregorian"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
+                android:lineSpacingExtra="0dp"
                 android:maxLines="1"
                 android:text="December 23, 2026"
                 android:textColor="@color/waqt_hud_text_secondary"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
 
             <ImageView
                 android:id="@+id/waqt_hud_date_gregorian_bn"
                 android:layout_width="wrap_content"
-                android:layout_height="18dp"
-                android:layout_marginTop="4dp"
+                android:layout_height="17dp"
+                android:layout_marginTop="2dp"
                 android:adjustViewBounds="true"
                 android:contentDescription="@null"
                 android:scaleType="fitStart"
@@ -67,20 +68,21 @@
                 android:id="@+id/waqt_hud_date_hijri"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:includeFontPadding="false"
+                android:lineSpacingExtra="0dp"
                 android:maxLines="1"
                 android:text="13 Rajab 1448 AH"
                 android:textColor="@color/waqt_hud_cyan"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <ImageView
                 android:id="@+id/waqt_hud_date_hijri_bn"
                 android:layout_width="wrap_content"
-                android:layout_height="18dp"
-                android:layout_marginTop="3dp"
+                android:layout_height="17dp"
+                android:layout_marginTop="2dp"
                 android:adjustViewBounds="true"
                 android:contentDescription="@null"
                 android:scaleType="fitStart"
@@ -90,7 +92,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -110,12 +112,12 @@
                     android:maxLines="1"
                     android:text="Jaynagar, West Bengal"
                     android:textColor="@color/waqt_hud_text_secondary"
-                    android:textSize="12sp" />
+                    android:textSize="11.5sp" />
 
                 <ImageView
                     android:id="@+id/waqt_hud_location_bn"
                     android:layout_width="wrap_content"
-                    android:layout_height="17dp"
+                    android:layout_height="16dp"
                     android:layout_marginStart="5dp"
                     android:adjustViewBounds="true"
                     android:contentDescription="@null"
@@ -127,7 +129,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
+                android:layout_marginTop="3dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 

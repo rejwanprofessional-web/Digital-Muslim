@@ -258,8 +258,10 @@ internal fun ToolsHubScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val bn = LocalDmLanguage.current == "bn"
-    val location = DmLocationManager.current
+    val lang = LocalDmLanguage.current
+    val bn = lang == "bn"
+    val locationSnapshot = DmLocationManager.snapshot
+    val location = locationSnapshot.location
     var placeName by remember { mutableStateOf("") }
     var resumeTick by remember { mutableIntStateOf(0) }
 
@@ -271,13 +273,17 @@ internal fun ToolsHubScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(location.latitude, location.longitude, bn) {
-        placeName = LocationNameCache.resolve(context, location.latitude, location.longitude, bn)
+    LaunchedEffect(location?.latitude, location?.longitude, locationSnapshot.label, lang) {
+        if (location == null) {
+            placeName = ""
+        } else {
+            placeName = LocationNameCache.resolve(context, location.latitude, location.longitude, lang)
+                .ifBlank { locationSnapshot.label }
+        }
     }
 
     val hasLocationPermission = remember(context, resumeTick) {
-        context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        DmLocationManager.hasLocationPermission(context)
     }
     val gpsEnabled = remember(context, resumeTick) {
         runCatching {
@@ -298,70 +304,78 @@ internal fun ToolsHubScreen(
     ) {
         item(key = "tools_header") {
             DmScreenHeader(
-                title = tx("Tools", "টুলস"),
-                subtitle = tx("Qibla direction, Islamic utilities, and settings", "কিবলার দিকনির্দেশ, ইসলামি টুলস ও সেটিংস")
+                title = tx3("Tools", "টুলস", "ٹولز"),
+                subtitle = tx3(
+                    "Qibla direction, Islamic utilities, and settings",
+                    "কিবলার দিকনির্দেশ, ইসলামি টুলস ও সেটিংস",
+                    "قبلہ کی سمت، اسلامی ٹولز اور ترتیبات"
+                )
             )
         }
 
-        // ── A. Live Circular Qibla Compass Hero ──────────────────────────────
+        // ── A. Live Circular Qibla Compass Hero (or Location-Not-Set card) ───
         item(key = "qibla_hero") {
-            QiblaCompassHeroCard(
-                latitude = location.latitude,
-                longitude = location.longitude,
-                placeName = placeName,
-                hasLocationPermission = hasLocationPermission,
-                gpsEnabled = gpsEnabled,
-                bn = bn,
-                onOpenFullQibla = { onModule("Qibla") },
-                onUpdateLocation = { onModule("Prayer Times") }
-            )
+            if (location == null) {
+                DmLocationNotSetCard()
+            } else {
+                QiblaCompassHeroCard(
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    placeName = placeName,
+                    hasLocationPermission = hasLocationPermission,
+                    gpsEnabled = gpsEnabled,
+                    bn = bn,
+                    onOpenFullQibla = { onModule("Qibla") },
+                    onUpdateLocation = { onModule("Prayer Times") }
+                )
+            }
         }
 
         // ── B. Categorized Tools ─────────────────────────────────────────────
         item(key = "cat_calendar") {
-            DmSectionHeader(title = tx("Islamic Calendar", "ইসলামি ক্যালেন্ডার"))
+            DmSectionHeader(title = tx3("Islamic Calendar", "ইসলামি ক্যালেন্ডার", "اسلامی کیلنڈر"))
         }
         item(key = "tool_hijri") {
             ToolRowCard(
                 icon = Icons.Outlined.CalendarMonth,
-                title = tx("Hijri Calendar", "হিজরি ক্যালেন্ডার"),
-                subtitle = HijriDateHelper.formatToday(HijriDateHelper.getOffsetDays(context), bn),
+                title = tx3("Hijri Calendar", "হিজরি ক্যালেন্ডার", "ہجری کیلنڈر"),
+                subtitle = HijriDateHelper.formatToday(HijriDateHelper.getOffsetDays(context), lang),
                 onClick = { onModule("Hijri Calendar") }
             )
         }
 
         item(key = "cat_ibadat") {
-            DmSectionHeader(title = tx("Ibadat", "ইবাদত"))
+            DmSectionHeader(title = tx3("Ibadat", "ইবাদত", "عبادت"))
         }
         item(key = "tool_tracker_shortcut") {
             ToolRowCard(
                 icon = Icons.Outlined.FactCheck,
-                title = tx("Prayer Tracker", "নামাজের হিসাব"),
-                subtitle = tx("Shortcut to your daily salah log", "দৈনিক নামাজের হিসাবে সরাসরি যান"),
+                title = tx3("Prayer Tracker", "নামাজের হিসাব", "نماز ٹریکر"),
+                subtitle = tx3("Shortcut to your daily salah log", "দৈনিক নামাজের হিসাবে সরাসরি যান", "روزانہ نماز کے ریکارڈ پر جائیں"),
                 onClick = { onModule("Prayer Tracker") }
             )
         }
 
         item(key = "cat_finance") {
-            DmSectionHeader(title = tx("Islamic Finance", "ইসলামি অর্থনীতি"))
+            DmSectionHeader(title = tx3("Islamic Finance", "ইসলামি অর্থনীতি", "اسلامی مالیات"))
         }
         item(key = "tool_zakat") {
             ToolRowCard(
                 icon = Icons.Outlined.Calculate,
-                title = tx("Zakat Calculator", "যাকাত হিসাব"),
-                subtitle = tx("Calculate 2.5% Zakat with manual Nisab", "নিসাব অনুযায়ী ২.৫% যাকাতের হিসাব"),
+                title = tx3("Zakat Calculator", "যাকাত হিসাব", "زکوٰۃ کیلکولیٹر"),
+                subtitle = tx3("Calculate 2.5% Zakat with manual Nisab", "নিসাব অনুযায়ী ২.৫% যাকাতের হিসাব", "نصاب کے مطابق 2.5٪ زکوٰۃ کا حساب"),
                 onClick = { onModule("Zakat") }
             )
         }
 
         item(key = "cat_utilities") {
-            DmSectionHeader(title = tx("Other Utilities", "অন্যান্য সুবিধা"))
+            DmSectionHeader(title = tx3("Other Utilities", "অন্যান্য সুবিধা", "دیگر سہولیات"))
         }
         item(key = "tool_weather") {
             ToolRowCard(
                 icon = Icons.Outlined.Cloud,
-                title = tx("Weather", "আবহাওয়া"),
-                subtitle = tx("Live local forecast via Open-Meteo", "স্থানীয় আবহাওয়া ও ৭ দিনের পূর্বাভাস"),
+                title = tx3("Weather", "আবহাওয়া", "موسم"),
+                subtitle = tx3("Live local forecast via Open-Meteo", "স্থানীয় আবহাওয়া ও ৭ দিনের পূর্বাভাস", "مقامی موسم اور 7 دن کی پیش گوئی"),
                 onClick = { onModule("Weather") }
             )
         }
@@ -369,8 +383,8 @@ internal fun ToolsHubScreen(
         // ── C. Bottom Settings Section ───────────────────────────────────────
         item(key = "cat_settings") {
             DmSectionHeader(
-                title = tx("Settings & Data", "সেটিংস ও ব্যাকআপ"),
-                subtitle = tx("Alerts and encrypted backup", "নোটিফিকেশন ও এনক্রিপ্টেড ব্যাকআপ")
+                title = tx3("Settings & Data", "সেটিংস ও ব্যাকআপ", "ترتیبات اور ڈیٹا"),
+                subtitle = tx3("Alerts and encrypted backup", "নোটিফিকেশন ও এনক্রিপ্টেড ব্যাকআপ", "اطلاعات اور انکرپٹڈ بیک اپ")
             )
         }
         item(key = "tool_settings_group") {
@@ -378,15 +392,15 @@ internal fun ToolsHubScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ToolInnerRow(
                         icon = Icons.Outlined.NotificationsActive,
-                        title = tx("Prayer Alerts", "নামাজের নোটিফিকেশন"),
-                        subtitle = tx("Daily reminders & Adhan audio", "দৈনিক রিমাইন্ডার ও আযান অডিও"),
+                        title = tx3("Prayer Alerts", "নামাজের নোটিফিকেশন", "نماز الرٹس"),
+                        subtitle = tx3("Daily reminders & Adhan audio", "দৈনিক রিমাইন্ডার ও আযান অডিও", "روزانہ یاد دہانی اور اذان آڈیو"),
                         onClick = { onModule("Prayer Alerts") }
                     )
                     HorizontalDivider(color = DmColors.borderColor, modifier = Modifier.padding(horizontal = 16.dp))
                     ToolInnerRow(
                         icon = Icons.Outlined.Backup,
-                        title = tx("Backup & Restore", "ব্যাকআপ ও পুনরুদ্ধার"),
-                        subtitle = tx("PBKDF2 + AES-256-GCM encrypted backup", "এনক্রিপ্টেড ব্যাকআপ সংরক্ষণ ও ফিরিয়ে আনা"),
+                        title = tx3("Backup & Restore", "ব্যাকআপ ও পুনরুদ্ধার", "بیک اپ اور بحالی"),
+                        subtitle = tx3("PBKDF2 + AES-256-GCM encrypted backup", "এনক্রিপ্টেড ব্যাকআপ সংরক্ষণ ও ফিরিয়ে আনা", "محفوظ انکرپٹڈ بیک اپ اور بحالی"),
                         onClick = { onModule("Backup") }
                     )
                 }
@@ -408,14 +422,12 @@ internal fun QiblaCompassHeroCard(
     onUpdateLocation: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val lang = LocalDmLanguage.current
     val sensorState = rememberQiblaSensorState(context, latitude, longitude)
     val bearing = remember(latitude, longitude) { calculateQiblaBearing(latitude, longitude) }
     val cardinal = remember(bearing, bn) { cardinalDirection(bearing, bn) }
 
     val hasHeading = sensorState.sensorAvailable && !sensorState.azimuthDeg.isNaN()
-    // Independent rotations (NO double rotation):
-    // - Dial rotates by -azimuth so N points to real North.
-    // - Needle rotates by (qiblaBearing - azimuth) relative to top of device.
     val relativeAngle = if (hasHeading) computeRelativeQiblaAngle(bearing, sensorState.azimuthDeg) else bearing
     val signedOffset = computeSignedTurnAngle(relativeAngle)
     val isAligned = hasHeading && abs(signedOffset) <= 8f
@@ -468,7 +480,7 @@ internal fun QiblaCompassHeroCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = tx("Qibla Compass", "কিবলা কম্পাস"),
+                        text = tx3("Qibla Compass", "কিবলা কম্পাস", "قبلہ کمپاس"),
                         color = DmColors.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
@@ -476,11 +488,11 @@ internal fun QiblaCompassHeroCard(
                 }
                 DmStatusPill(
                     text = when {
-                        !sensorState.sensorAvailable -> tx("No sensor", "সেন্সর নেই")
-                        isAligned -> tx("Aligned", "সঠিক দিক")
-                        needsCalibration -> tx("Low accuracy", "কম নির্ভুলতা")
-                        hasHeading -> tx("Live", "লাইভ")
-                        else -> tx("Waiting", "অপেক্ষায়")
+                        !sensorState.sensorAvailable -> tx3("No sensor", "সেন্সর নেই", "سینسر نہیں")
+                        isAligned -> tx3("Aligned", "সঠিক দিক", "درست سمت")
+                        needsCalibration -> tx3("Low accuracy", "কম নির্ভুলতা", "کم درستگی")
+                        hasHeading -> tx3("Live", "লাইভ", "لائیو")
+                        else -> tx3("Waiting", "অপেক্ষায়", "انتظار میں")
                     },
                     containerColor = when {
                         isAligned -> DmColors.statusSuccess.copy(alpha = 0.16f)
@@ -605,17 +617,25 @@ internal fun QiblaCompassHeroCard(
             // Direction guidance text
             Text(
                 text = when {
-                    !sensorState.sensorAvailable -> tx(
+                    !sensorState.sensorAvailable -> tx3(
                         "Qibla bearing is ${bearing.roundToInt()}° ($cardinal) from True North",
-                        "সঠিক উত্তর দিক থেকে কিবলার কোণ ${bearing.roundToInt()}° ($cardinal)"
+                        "সঠিক উত্তর দিক থেকে কিবলার কোণ ${bearing.roundToInt()}° ($cardinal)",
+                        "حقیقی شمال سے قبلہ کا زاویہ ${bearing.roundToInt()}° ($cardinal) ہے"
                     )
-                    isAligned -> tx("You are facing Qibla", "আপনি কিবলার দিকে মুখ করে আছেন")
+                    isAligned -> tx3("You are facing Qibla", "আপনি কিবলার দিকে মুখ করে আছেন", "آپ کا رخ قبلہ کی طرف ہے")
                     hasHeading -> {
                         val turnDeg = abs(signedOffset).roundToInt()
-                        if (signedOffset > 0) tx("Turn right $turnDeg° toward Qibla", "কিবলার দিকে ডানে $turnDeg° ঘোরান")
-                        else tx("Turn left $turnDeg° toward Qibla", "কিবলার দিকে বামে $turnDeg° ঘোরান")
+                        if (signedOffset > 0) tx3(
+                            "Turn right $turnDeg° toward Qibla",
+                            "কিবলার দিকে ডানে $turnDeg° ঘোরান",
+                            "قبلہ کی طرف دائیں $turnDeg° گھومیں"
+                        ) else tx3(
+                            "Turn left $turnDeg° toward Qibla",
+                            "কিবলার দিকে বামে $turnDeg° ঘোরান",
+                            "قبلہ کی طرف بائیں $turnDeg° گھومیں"
+                        )
                     }
-                    else -> tx("Hold device flat to read compass…", "কম্পাস পড়তে ফোন সমতল করে ধরুন…")
+                    else -> tx3("Hold device flat to read compass…", "কম্পাস পড়তে ফোন সমতল করে ধরুন…", "کمپاس پڑھنے کے لیے فون سیدھا رکھیں…")
                 },
                 color = if (isAligned) DmColors.statusSuccess else DmColors.textPrimary,
                 fontSize = 15.sp,
@@ -625,9 +645,13 @@ internal fun QiblaCompassHeroCard(
 
             // Reference frame + location + GPS status row
             val refLabel = if (sensorState.declinationApplied) {
-                tx("True North (decl. %.1f°)".format(Locale.US, sensorState.declinationDeg), "সত্য উত্তর (সমন্বিত)")
+                tx3(
+                    "True North (decl. %.1f°)".format(Locale.US, sensorState.declinationDeg),
+                    "সত্য উত্তর (সমন্বিত)",
+                    "حقیقی شمال (انحراف %.1f°)".format(Locale.US, sensorState.declinationDeg)
+                )
             } else {
-                tx("Magnetic North", "চৌম্বক উত্তর")
+                tx3("Magnetic North", "চৌম্বক উত্তর", "مقناطیسی شمال")
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -644,9 +668,9 @@ internal fun QiblaCompassHeroCard(
                 Text(
                     text = placeName.ifBlank { String.format(Locale.US, "%.2f°, %.2f°", latitude, longitude) } +
                         " • $refLabel • " + when {
-                            !hasLocationPermission -> tx("Saved coords", "সংরক্ষিত অবস্থান")
-                            gpsEnabled -> tx("GPS ready", "GPS চালু")
-                            else -> tx("GPS off", "GPS বন্ধ")
+                            !hasLocationPermission -> tx3("Saved coords", "সংরক্ষিত অবস্থান", "محفوظ مقام")
+                            gpsEnabled -> tx3("GPS ready", "GPS চালু", "GPS تیار")
+                            else -> tx3("GPS off", "GPS বন্ধ", "GPS بند")
                         },
                     color = DmColors.textMuted,
                     fontSize = 11.sp,
@@ -656,7 +680,6 @@ internal fun QiblaCompassHeroCard(
                 )
             }
 
-            // Honest guidance note (never claims to perform an automated calibration action)
             if (needsCalibration) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -665,25 +688,27 @@ internal fun QiblaCompassHeroCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = tx(
+                        text = tx3(
                             "Sensor accuracy is currently low. Tip: gently move your phone in a figure-8 away from magnets or metal objects so Android's compass sensor can recalibrate.",
-                            "সেন্সরের নির্ভুলতা এখন কম। পরামর্শ: চুম্বক বা ধাতব বস্তু থেকে দূরে রেখে ফোনটি আলতোভাবে '8' আকারে ঘোরালে ফোনের সেন্সর নিজেই পুনঃসমন্বয় করতে পারে।"
+                            "সেন্সরের নির্ভুলতা এখন কম। পরামর্শ: চুম্বক বা ধাতব বস্তু থেকে দূরে রেখে ফোনটি আলতোভাবে '8' আকারে ঘোরালে ফোনের সেন্সর নিজেই পুনঃসমন্বয় করতে পারে।",
+                            "سینسر کی درستگی کم ہے۔ مقناطیس اور دھاتی چیزوں سے دور فون کو آہستہ سے 8 کی شکل میں گھمائیں تاکہ کمپاس درست ہو سکے۔"
                         ),
                         color = DmColors.statusWarning,
                         fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
+                        lineHeight = if (lang == "ur") 20.sp else 16.sp,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
             } else if (!sensorState.sensorAvailable) {
                 Text(
-                    text = tx(
+                    text = tx3(
                         "This device lacks compass sensors (rotation vector / magnetometer). Showing calculated bearing from True North only.",
-                        "এই ডিভাইসে কম্পাস সেন্সর নেই। শুধুমাত্র সঠিক উত্তর দিক থেকে গাণিতিক কিবলা কোণ দেখানো হচ্ছে।"
+                        "এই ডিভাইসে কম্পাস সেন্সর নেই। শুধুমাত্র সঠিক উত্তর দিক থেকে গাণিতিক কিবলা কোণ দেখানো হচ্ছে।",
+                        "اس ڈیوائس میں کمپاس سینسر دستیاب نہیں۔ صرف حقیقی شمال سے قبلہ کا زاویہ دکھایا جا رہا ہے۔"
                     ),
                     color = DmColors.textMuted,
                     fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
+                    lineHeight = if (lang == "ur") 20.sp else 16.sp,
                     textAlign = TextAlign.Center
                 )
             }
@@ -701,7 +726,7 @@ internal fun QiblaCompassHeroCard(
                     ) {
                         Icon(Icons.Outlined.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(tx("Location", "অবস্থান"), fontSize = 12.sp)
+                        Text(tx3("Location", "অবস্থান", "مقام"), fontSize = 12.sp)
                     }
                 }
                 if (onOpenFullQibla != null) {
@@ -711,7 +736,7 @@ internal fun QiblaCompassHeroCard(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(vertical = 8.dp)
                     ) {
-                        Text(tx("Full Compass", "বড় কম্পাস"), fontSize = 12.sp)
+                        Text(tx3("Full Compass", "বড় কম্পাস", "مکمل کمپاس"), fontSize = 12.sp)
                     }
                 }
             }

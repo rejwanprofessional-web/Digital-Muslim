@@ -491,6 +491,11 @@ internal data class PrayerDaySchedule(
 )
 
 internal object PrayerScheduleHelper {
+    fun loadScheduleOrNull(context: Context, nowMs: Long = System.currentTimeMillis()): PrayerDaySchedule? {
+        if (!PrayerTimeEngine.hasLocation(context)) return null
+        return loadSchedule(context, nowMs)
+    }
+
     fun loadSchedule(context: Context, nowMs: Long = System.currentTimeMillis()): PrayerDaySchedule {
         val settings = PrayerTimeEngine.loadSettings(context)
         val liveState = PrayerTimeEngine.computeLiveState(nowMs, settings)
@@ -613,8 +618,20 @@ internal object LocationNameCache {
     @Volatile private var lastKey: String = ""
     @Volatile private var lastName: String = ""
 
-    suspend fun resolve(context: Context, lat: Double, lon: Double, bangla: Boolean): String {
-        val locale = if (bangla) Locale("bn", "IN") else Locale.ENGLISH
+    fun clear() {
+        lastKey = ""
+        lastName = ""
+    }
+
+    suspend fun resolve(context: Context, lat: Double, lon: Double, bangla: Boolean): String =
+        resolve(context, lat, lon, if (bangla) "bn" else "en")
+
+    suspend fun resolve(context: Context, lat: Double, lon: Double, language: String): String {
+        val locale = when (language) {
+            "bn" -> Locale("bn", "IN")
+            "ur" -> Locale("ur", "PK")
+            else -> Locale.ENGLISH
+        }
         val key = String.format(Locale.US, "%.2f,%.2f|%s", lat, lon, locale.language)
         if (key == lastKey && lastName.isNotBlank()) return lastName
         return withContext(Dispatchers.IO) {
