@@ -39,32 +39,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cp release_apk/app-debug.apk release_apk/digital-muslim-v1.3.0.apk
           cat <<'EOF' > release_notes.md
-          ## Digital Muslim v1.2.7 (versionCode 18)
+          ## Digital Muslim v1.3.0 (versionCode 19)
 
-          Official stable release built from `main` (`a536dbc`, GitHub Actions Build #51524589785).
+          Official stable release built from `main` (`77f26ef`, GitHub Actions Build #${{ inputs.run_id }}).
 
-          ### Highlights
-          - **New Waqt HUD Home Screen Widget:** Futuristic dark navy/teal glass HUD with large live digital clock, Gregorian & Hijri dates, location, weather (temperature & humidity), 1:1 circular Canvas progress ring (24 calibration ticks, halo, leading dot, uppercase English prayer name + remaining time, no percentage), and 5-prayer timetable.
-          - **Adaptive Resizing (Android 14/15 Safe):** Three responsive layouts (`LARGE`, `MEDIUM`, `COMPACT`) with portrait-correct bounds, non-blocking resize updates, 260px Binder-safe ring bitmap cap, and pure `@RemoteView` XML layouts.
-          - **Centralized Prayer Calculation Engine (`PrayerTimeEngine`):** Single source of truth across the main app, prayer timetable, dashboard, notifications, and home screen widget.
-            - Default preset: **India / Karachi (18° / 18°, Hanafi Asr)** for West Bengal & South Asia.
-            - Supports **Custom Fajr/Isha Angles**, **Hanafi / Shafi Asr**, **High-latitude rules**, **Dhuhr safety offset**, and manual minute adjustments.
-          - **All Three Hanafi Prohibited Prayer Periods (`Awqat al-Karahah`):**
-            1. **Sunrise (Tuloo):** Astronomical sunrise (`-0.833°` asc) → Hanafi spear height (`+4.5°` asc) → Red `ZAWAL` ring.
-            2. **Solar Noon (Actual Zawal):** Configurable precautionary window around true astronomical solar transit (not hardcoded 12:00 PM) → Red `ZAWAL` ring.
-            3. **Sunset (Ghurub):** Hanafi spear height (`+4.5°` desc) → Astronomical sunset (`-0.833°` desc / Maghrib) → Red `ZAWAL` ring.
-            - Clean non-overlapping transitions across `FAJR`, `ZAWAL`, `ISHRAQ`, `DUHA`, `DHUHR`, `ASR`, `MAGHRIB`, and `ISHA`.
-          - **Main App Zawal Card:** Subtle `ZAWAL · PROHIBITED PRAYER TIME` card displaying all three periods, solar transit reference, live status, and configurable precautionary margins.
-          - **Offline-first & Bilingual:** Full offline astronomical calculations, English default with optional Bengali UI using the bundled Kalpurush font.
+          ### What's New
+          - **Full-Screen 15-Line IndoPak Hifz Mushaf:** Exact 610-page King Fahd Complex / Qudratullah layout with auto-trimmed outer white margins, tap-to-toggle overlay bars, realistic stacked-book 3D RTL page-turn peel animation, quick scrub slider, bookmarks, offline disk/memory cache, and optional Download All manager.
+          - **Verified Surah & Para (Juz) Picker:** Tabbed **Surah (searchable)**, **Para / Juz (1–30)**, and **Page (1–610 + bookmarks)** navigation in Hifz Mushaf using the verified 610-page index.
+          - **Complete Urdu & Typography Upgrade (PR #14):** Regular non-Kasheeda `Jameel Noori Nastaleeq`, complete Urdu RTL localization, bundled offline **Mufti Muhammad Taqi Usmani** Urdu translation, `TafsirTypographySegmenter` (verbatim IndoPak Arabic inside Tafsir across Bengali, English & Urdu), and centralized `LocationRepository` sync.
+          - **Tasbeeh Enhancements:** Preserved bead design & interactions; added 1-tap circular color swatches (**Walnut**, **Olive**, **Deep Emerald Glass**, **Sapphire Blue Glass**, **Deep Burgundy/Ruby Glass**), **33 / 66 / 100** milestones, and light Blue theme Arabic Dhikr contrast fix.
+          - **Prayer Tracker:** Mutually exclusive `ON_TIME`, `QADA`, `MISSED`, and `EXCUSED` statuses with legacy data migration and 7-day / monthly summaries.
+          - **Tafsir & Quran Navigation:** Inline Previous/Next Ayah navigation in Tafsir; searchable bordered pill Surah selector + always-visible bottom Previous/Next Surah bar in Arabic + Translation.
+          - **Settings Hub & Support Screen:** Dedicated Settings Hub (gear icon + back button) organizing all 9 sections; clean 3-language Support screen (existing UPI/QR, WhatsApp & email preserved).
+          - **Widget Fixes:** Fixed Urdu temperature/humidity clipping in `waqt_hud_widget_large.xml`; fixed **Lynx Launcher** blank widget rendering with synchronous cached `RemoteViews`, direct `newOptions`, `0`-bound guards, and `<= 360px` ring bitmap cap.
+          - **Clean Source Attribution:** Removed raw API slugs from Quran translation and Tafsir headers while preserving scholarly translator/publisher attributions.
 
           ### Build Verification
-          - **GitHub Actions Build:** #51524589785 (`PASS`)
+          - **GitHub Actions Build:** #${{ inputs.run_id }} (`PASS`)
           - **Package:** `com.digitalmuslim.app`
-          - **Version:** `1.2.7` (`versionCode = 18`)
+          - **Version:** `1.3.0` (`versionCode = 19`)
           - **Target SDK:** Android 15 (API 35) | **Min SDK:** API 23
           EOF
-          gh release create "${{ inputs.tag }}" release_apk/app-debug.apk \
+          gh release create "${{ inputs.tag }}" release_apk/digital-muslim-v1.3.0.apk \
             -R "${{ github.repository }}" \
             --verify-tag \
             --title "${{ inputs.title }}" \
