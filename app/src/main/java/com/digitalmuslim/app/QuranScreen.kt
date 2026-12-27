@@ -171,6 +171,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     var showTajweedLegend by rememberSaveable { mutableStateOf(readerPrefs.getBoolean("show_tajweed_legend", true)) }
     var showReaderSettings by rememberSaveable { mutableStateOf(false) }
     var showLandingTranslation by rememberSaveable { mutableStateOf(false) }
+    var showHifzMushaf by rememberSaveable { mutableStateOf(false) }
     var landingTranslationSurah by rememberSaveable { mutableIntStateOf(1) }
     var landingTafsirTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
@@ -611,7 +612,7 @@ private fun QuranLandingScreen(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ReadingModeCard(tx3("Nazra Quran", "নাজেরা কুরআন", "ناظرہ قرآن"), tx3("Continuous reading", "ধারাবাহিক পড়া", "مسلسل تلاوت"), Icons.Outlined.MenuBook, Modifier.weight(1f)) { onMode("Nazra") }
-                ReadingModeCard(tx3("Hifz Quran", "হিফজ কুরআন", "حفظ قرآن"), tx3("Verse-focused reading", "আয়াত-ভিত্তিক পড়া", "آیت پر مرکوز"), Icons.Outlined.Book, Modifier.weight(1f)) { onMode("Hifz") }
+                ReadingModeCard(tx3("Hifz Quran", "হিফজ কুরআন", "حفظ قرآن"), tx3("15-line IndoPak Mushaf", "১৫-লাইন IndoPak মুসহাফ", "۱۵ سطری IndoPak مصحف"), Icons.Outlined.Book, Modifier.weight(1f)) { onMode("Hifz") }
             }
         }
         item {

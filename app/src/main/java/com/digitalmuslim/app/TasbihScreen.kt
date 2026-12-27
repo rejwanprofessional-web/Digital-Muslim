@@ -102,9 +102,17 @@ import kotlin.math.tanh
 
 private val UthmaniArabicFont = FontFamily(Font(R.font.amiri_regular))
 
-private enum class BeadWood(val labelEn: String, val labelBn: String) {
-    WALNUT("Walnut", "আখরোট"),
-    OLIVE("Olive", "জলপাই")
+private enum class BeadWood(
+    val labelEn: String,
+    val labelBn: String,
+    val labelUr: String,
+    val isGlass: Boolean = false
+) {
+    WALNUT("Walnut", "আখরোট", "اخروٹ"),
+    OLIVE("Olive", "জলপাই", "زیتون"),
+    EMERALD_GLASS("Emerald", "পান্না গ্লাস", "زمرد شیشہ", isGlass = true),
+    SAPPHIRE_GLASS("Sapphire", "নীলা গ্লাস", "نیلم شیشہ", isGlass = true),
+    RUBY_GLASS("Ruby", "রুবি গ্লাস", "یاقوت شیشہ", isGlass = true)
 }
 
 private object TasbihHaptics {
@@ -281,47 +289,105 @@ private fun generateWoodBeadBitmaps(wood: BeadWood, sizePx: Int = 160): List<Ima
                 val grain = (ringPrimary * 0.68f + ringFine * 0.32f - knotInfluence * 0.38f).coerceIn(0f, 1f)
                 val darkVein = smoothStep(0.18f, 0.58f, grain)
 
-                val baseR: Float
-                val baseG: Float
-                val baseB: Float
-                when (wood) {
-                    BeadWood.WALNUT -> {
-                        baseR = 64f + darkVein * 138f
-                        baseG = 35f + darkVein * 86f
-                        baseB = 18f + darkVein * 44f
+                val outR: Int
+                val outG: Int
+                val outB: Int
+                if (wood.isGlass) {
+                    val baseR: Float
+                    val baseG: Float
+                    val baseB: Float
+                    val coreGlowR: Float
+                    val coreGlowG: Float
+                    val coreGlowB: Float
+                    when (wood) {
+                        BeadWood.EMERALD_GLASS -> {
+                            baseR = 8f; baseG = 72f; baseB = 52f
+                            coreGlowR = 26f; coreGlowG = 165f; coreGlowB = 112f
+                        }
+                        BeadWood.SAPPHIRE_GLASS -> {
+                            baseR = 12f; baseG = 46f; baseB = 118f
+                            coreGlowR = 38f; coreGlowG = 112f; coreGlowB = 225f
+                        }
+                        else -> { // RUBY_GLASS (Deep Burgundy / Ruby)
+                            baseR = 96f; baseG = 16f; baseB = 34f
+                            coreGlowR = 198f; coreGlowG = 42f; coreGlowB = 74f
+                        }
                     }
-                    BeadWood.OLIVE -> {
-                        baseR = 72f + darkVein * 164f
-                        baseG = 48f + darkVein * 148f
-                        baseB = 22f + darkVein * 92f
+
+                    // Subtle internal variation so each glass bead feels handcrafted
+                    val swirl = (sin(u * 4.2f + seed * 1.4f + cos(v * 3.1f)) * 0.5f + 0.5f) * 0.14f
+                    val ndotl = max(0f, nx * lightX + ny * lightY + nz * lightZ)
+                    val ndoth = max(0f, nx * hx + ny * hy + nz * hz)
+
+                    // Crisp glass specular + soft broad sheen
+                    val sharpSpec = ndoth.pow(95f) * 0.96f
+                    val secondarySpec = ndoth.pow(16f) * 0.28f
+
+                    // Internal translucent caustic glow opposite the light source
+                    val causticDist = sqrt((nx - 0.30f) * (nx - 0.30f) + (ny - 0.38f) * (ny - 0.38f))
+                    val caustic = exp(-causticDist * causticDist * 7.5f) * 0.75f
+
+                    // Glass Fresnel rim reflection
+                    val fresnel = (1f - nz).pow(2.8f) * 0.48f
+
+                    val topHole = exp(-((nx * nx) * 28f + (ny + 0.92f) * (ny + 0.92f) * 38f))
+                    val botHole = exp(-((nx * nx) * 28f + (ny - 0.92f) * (ny - 0.92f) * 38f))
+                    val holeAo = 1f - 0.72f * max(topHole, botHole)
+
+                    val depthShade = (0.38f + 0.65f * ndotl.pow(1.05f) + swirl) * holeAo
+                    val rimR = (baseR * 0.6f + coreGlowR * 0.4f) * fresnel
+                    val rimG = (baseG * 0.6f + coreGlowG * 0.4f) * fresnel
+                    val rimB = (baseB * 0.6f + coreGlowB * 0.4f) * fresnel
+
+                    outR = (baseR * depthShade + coreGlowR * caustic * holeAo + rimR + (sharpSpec * 255f) + (secondarySpec * 215f))
+                        .roundToInt().coerceIn(0, 255)
+                    outG = (baseG * depthShade + coreGlowG * caustic * holeAo + rimG + (sharpSpec * 255f) + (secondarySpec * 235f))
+                        .roundToInt().coerceIn(0, 255)
+                    outB = (baseB * depthShade + coreGlowB * caustic * holeAo + rimB + (sharpSpec * 255f) + (secondarySpec * 255f))
+                        .roundToInt().coerceIn(0, 255)
+                } else {
+                    val baseR: Float
+                    val baseG: Float
+                    val baseB: Float
+                    when (wood) {
+                        BeadWood.WALNUT -> {
+                            baseR = 64f + darkVein * 138f
+                            baseG = 35f + darkVein * 86f
+                            baseB = 18f + darkVein * 44f
+                        }
+                        else -> {
+                            baseR = 72f + darkVein * 164f
+                            baseG = 48f + darkVein * 148f
+                            baseB = 22f + darkVein * 92f
+                        }
                     }
+
+                    val ndotl = max(0f, nx * lightX + ny * lightY + nz * lightZ)
+                    val diffuse = 0.23f + 0.86f * ndotl.pow(1.08f)
+
+                    val ndoth = max(0f, nx * hx + ny * hy + nz * hz)
+                    val specular = ndoth.pow(40f) * (if (wood == BeadWood.OLIVE) 0.72f else 0.58f)
+                    val softSheen = ndoth.pow(8f) * 0.14f
+
+                    val ndotRim = max(0f, nx * rimX + ny * rimY + nz * rimZ)
+                    val rimBounce = ndotRim.pow(2.4f) * (1f - nz) * 0.34f
+
+                    val edgeAo = 0.34f + 0.66f * nz.pow(0.56f)
+
+                    // Crisp top & bottom cord-hole ambient occlusion dimples
+                    val topHole = exp(-((nx * nx) * 28f + (ny + 0.92f) * (ny + 0.92f) * 38f))
+                    val botHole = exp(-((nx * nx) * 28f + (ny - 0.92f) * (ny - 0.92f) * 38f))
+                    val holeAo = 1f - 0.68f * max(topHole, botHole)
+
+                    val shading = diffuse * edgeAo * holeAo
+
+                    outR = (baseR * shading + baseR * rimBounce * 0.9f + (specular + softSheen) * 255f)
+                        .roundToInt().coerceIn(0, 255)
+                    outG = (baseG * shading + baseG * rimBounce * 0.78f + (specular + softSheen) * 238f)
+                        .roundToInt().coerceIn(0, 255)
+                    outB = (baseB * shading + baseB * rimBounce * 0.52f + (specular + softSheen) * 204f)
+                        .roundToInt().coerceIn(0, 255)
                 }
-
-                val ndotl = max(0f, nx * lightX + ny * lightY + nz * lightZ)
-                val diffuse = 0.23f + 0.86f * ndotl.pow(1.08f)
-
-                val ndoth = max(0f, nx * hx + ny * hy + nz * hz)
-                val specular = ndoth.pow(40f) * (if (wood == BeadWood.OLIVE) 0.72f else 0.58f)
-                val softSheen = ndoth.pow(8f) * 0.14f
-
-                val ndotRim = max(0f, nx * rimX + ny * rimY + nz * rimZ)
-                val rimBounce = ndotRim.pow(2.4f) * (1f - nz) * 0.34f
-
-                val edgeAo = 0.34f + 0.66f * nz.pow(0.56f)
-
-                // Crisp top & bottom cord-hole ambient occlusion dimples
-                val topHole = exp(-((nx * nx) * 28f + (ny + 0.92f) * (ny + 0.92f) * 38f))
-                val botHole = exp(-((nx * nx) * 28f + (ny - 0.92f) * (ny - 0.92f) * 38f))
-                val holeAo = 1f - 0.68f * max(topHole, botHole)
-
-                val shading = diffuse * edgeAo * holeAo
-
-                val outR = (baseR * shading + baseR * rimBounce * 0.9f + (specular + softSheen) * 255f)
-                    .roundToInt().coerceIn(0, 255)
-                val outG = (baseG * shading + baseG * rimBounce * 0.78f + (specular + softSheen) * 238f)
-                    .roundToInt().coerceIn(0, 255)
-                val outB = (baseB * shading + baseB * rimBounce * 0.52f + (specular + softSheen) * 204f)
-                    .roundToInt().coerceIn(0, 255)
 
                 pixels[y * sizePx + x] = (alpha shl 24) or (outR shl 16) or (outG shl 8) or outB
             }
@@ -551,12 +617,13 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                         color = DmColors.onSurface.copy(alpha = 0.68f)
                     )
 
+                    val dhikrContrastColor = if (isDarkTheme) DmColors.accent else DmColors.primary
                     if (selected.id == "tasbih_fatimah") {
                         val (phaseArabic, phaseCountText) = when {
                             count < 33 -> "سُبْحَانَ اللَّهِ" to "$count / 33"
                             count < 66 -> "الْحَمْدُ لِلَّهِ" to "${count - 33} / 33"
                             count < 100 -> "اللَّهُ أَكْبَرُ" to "${count - 66} / 34"
-                            else -> (if (bn) "সম্পন্ন" else "Completed") to "100 / 100"
+                            else -> tx3("Completed", "সম্পন্ন", "مکمل") to "100 / 100"
                         }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Text(
@@ -564,16 +631,16 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                                 fontFamily = UthmaniArabicFont,
                                 fontSize = 18.sp,
                                 lineHeight = 26.sp,
-                                color = DmColors.accent,
-                                fontWeight = FontWeight.SemiBold,
+                                color = dhikrContrastColor,
+                                fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
                         }
                         Text(
                             text = phaseCountText,
                             fontSize = 11.sp,
-                            color = DmColors.primary.copy(alpha = 0.78f),
-                            fontWeight = FontWeight.Medium
+                            color = DmColors.primary.copy(alpha = 0.85f),
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -584,9 +651,42 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                                 .fillMaxWidth(0.86f)
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp)),
-                            color = DmColors.accent,
+                            color = dhikrContrastColor,
                             trackColor = DmColors.primary.copy(alpha = 0.14f)
                         )
+                        if (selected.id == "tasbih_fatimah") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.86f)
+                                    .padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf(33, 66, 100).forEach { milestone ->
+                                    val reached = count >= milestone
+                                    val bg = when {
+                                        reached && milestone == 100 -> DmBrandColors.Success
+                                        reached -> DmColors.primary
+                                        else -> DmColors.primary.copy(alpha = 0.10f)
+                                    }
+                                    val fg = if (reached) Color.White else DmColors.onSurface.copy(alpha = 0.65f)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(bg)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (milestone == 100 && reached) "✓ 100" else "$milestone",
+                                            fontSize = 9.sp,
+                                            fontWeight = if (reached) FontWeight.Bold else FontWeight.Medium,
+                                            color = fg
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Row(
@@ -602,7 +702,11 @@ internal fun TasbihScreen(modifier: Modifier = Modifier) {
                             onClick = { toggleHaptics() }
                         )
                         TasbihTinyChip(
-                            label = if (bn) selectedWood.labelBn else selectedWood.labelEn,
+                            label = when (LocalDmLanguage.current) {
+                                "bn" -> selectedWood.labelBn
+                                "ur" -> selectedWood.labelUr
+                                else -> selectedWood.labelEn
+                            },
                             active = true,
                             onClick = { toggleWood() }
                         )
@@ -952,11 +1056,17 @@ private fun Tasbih3DThreadedStrand(
             val activeX = stringCurveX(activeY, centerX, activeY, bowX, h)
 
             // Subtle ambient studio warmth behind the pull gap
+            val ambientGlowColor = when (wood) {
+                BeadWood.OLIVE -> Color(0xFFD9AE6A)
+                BeadWood.EMERALD_GLASS -> Color(0xFF199B6D)
+                BeadWood.SAPPHIRE_GLASS -> Color(0xFF2872E0)
+                BeadWood.RUBY_GLASS -> Color(0xFFB82B4C)
+                else -> Color(0xFFB47A46)
+            }
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        (if (wood == BeadWood.OLIVE) Color(0xFFD9AE6A) else Color(0xFFB47A46))
-                            .copy(alpha = if (isDark) 0.14f else 0.11f),
+                        ambientGlowColor.copy(alpha = if (isDark) 0.16f else 0.12f),
                         Color.Transparent
                     ),
                     center = Offset(activeX, h * 0.48f),

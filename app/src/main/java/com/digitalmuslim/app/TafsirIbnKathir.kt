@@ -56,7 +56,7 @@ internal enum class TafsirLanguage(
         editionSlug = "bn-tafseer-ibn-e-kaseer",
         editionTitle = "Tafsir Ibn Kathir (তাফসীর ইবনে কাসীর)",
         attribution = "Hafiz Ibn Kathir · Tawheed Publication (Bengali Edition)",
-        sourceRef = "QUL Resource #31 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Tawheed Publication)",
         isRtl = false
     ),
     ENGLISH(
@@ -65,7 +65,7 @@ internal enum class TafsirLanguage(
         editionSlug = "en-tafisr-ibn-kathir",
         editionTitle = "Tafsir Ibn Kathir (Abridged)",
         attribution = "Hafiz Ibn Kathir · Darussalam Abridged English Edition",
-        sourceRef = "QUL Resource #35 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Darussalam Abridged)",
         isRtl = false
     ),
     URDU(
@@ -74,7 +74,7 @@ internal enum class TafsirLanguage(
         editionSlug = "tafseer-ibn-e-kaseer-urdu",
         editionTitle = "تفسیر ابنِ کثیر (اردو)",
         attribution = "Hafiz Ibn Kathir · Verified Urdu Translation (Tafsir al-Qur'an al-Azim)",
-        sourceRef = "QUL Resource #30 · spa5k/tafsir_api@v1.2.3",
+        sourceRef = "Source: Tafsir Ibn Kathir (Urdu Edition)",
         isRtl = true
     );
 
@@ -286,6 +286,55 @@ internal object TafsirIbnKathirRepository {
             file.writeText(raw, Charsets.UTF_8)
             synchronized(memoryCache) {
                 memoryCache["${edition.editionSlug}:$surah"] = parsed
+            }
+        }
+    }
+}
+
+/**
+ * Renders Tafsir text verbatim while applying the IndoPak Arabic font strictly
+ * to embedded Arabic Ayah and Hadith quotations in every language:
+ *  - Bengali / English: any contiguous Arabic-script span (including harakat and Quranic brackets).
+ *  - Urdu: Quranic bracketed quotes (﴿...﴾), or phrases containing Arabic diacritics (tashkeel)
+ *    or Arabic-only honorific ligatures (ﷺ, ﷻ, ؓ), so regular Urdu prose stays in Nastaleeq.
+ */
+internal fun formatTafsirWithIndoPakArabic(
+    text: String,
+    language: TafsirLanguage,
+    indoPakFont: FontFamily,
+    arabicTextColor: Color,
+    arabicFontSizeSp: Float
+): AnnotatedString {
+    val arabicRunRegex = Regex(
+        "([\\uFD3E﴿][\\s\\S]*?[\\uFD3F﴾]|[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF](?:[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\s.,;:!?'\"()\\-\\[\\]﴾﴿﴿]*[\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF﴾﴿])?)"
+    )
+    val quranicMarkerRegex = Regex("[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\uFD3E\\uFD3F﴿﴾ﷺﷻؓ]")
+    val indoPakStyle = SpanStyle(
+        fontFamily = indoPakFont,
+        color = arabicTextColor,
+        fontSize = (arabicFontSizeSp * 1.18f).sp,
+        fontWeight = FontWeight.Normal
+    )
+
+    return buildAnnotatedString {
+        append(text)
+        if (language == TafsirLanguage.URDU) {
+            // In Urdu, match bracketed Quranic quotes or vocalized Arabic Hadith/Ayah spans
+            val urduArabicQuoteRegex = Regex(
+                "([\\uFD3E﴿][\\s\\S]*?[\\uFD3F﴾]|(?:[\\u0600-\\u06FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF]+[\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]+[\\u0600-\\u06FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF\\s]*)+)"
+            )
+            urduArabicQuoteRegex.findAll(text).forEach { match ->
+                if (quranicMarkerRegex.containsMatchIn(match.value)) {
+                    addStyle(indoPakStyle, match.range.first, match.range.last + 1)
+                }
+            }
+        } else {
+            // In Bengali & English, preserve every Arabic segment verbatim in IndoPak font
+            arabicRunRegex.findAll(text).forEach { match ->
+                val trimmed = match.value.trim()
+                if (trimmed.any { ch -> ch in '\u0600'..'\u06FF' || ch in '\uFB50'..'\uFDFF' || ch in '\uFE70'..'\uFEFF' }) {
+                    addStyle(indoPakStyle, match.range.first, match.range.last + 1)
+                }
             }
         }
     }
@@ -809,9 +858,19 @@ internal fun TafsirIbnKathirDialog(
                                     )
                                 }
                             }
+                            val indoPakFont = remember { FontFamily(Font(R.font.digitalkhatt_indopak)) }
+                            val richTafsirText = remember(current.text, selectedEdition, textSizeSp, readingText) {
+                                formatTafsirWithIndoPakArabic(
+                                    text = current.text,
+                                    language = selectedEdition,
+                                    indoPakFont = indoPakFont,
+                                    arabicTextColor = readingText,
+                                    arabicFontSizeSp = textSizeSp
+                                )
+                            }
                             CompositionLocalProvider(LocalLayoutDirection provides tafsirDir) {
                                 Text(
-                                    text = current.text,
+                                    text = richTafsirText,
                                     fontFamily = tafsirFont,
                                     fontSize = textSizeSp.sp,
                                     lineHeight = effectiveLineHeight,
@@ -820,6 +879,29 @@ internal fun TafsirIbnKathirDialog(
                                     textAlign = if (selectedEdition.isRtl) TextAlign.Right else TextAlign.Start,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            HorizontalDivider(color = surfaceBorder, thickness = 0.7.dp)
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { if (currentAyah > 1) currentAyah-- },
+                                    enabled = currentAyah > 1,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(tx3("‹ Previous Ayah", "‹ আগের আয়াত", "‹ پچھلی آیت"), fontSize = 12.sp, maxLines = 1)
+                                }
+                                Button(
+                                    onClick = { if (currentAyah < surahTotalAyahs) currentAyah++ },
+                                    enabled = currentAyah < surahTotalAyahs,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(tx3("Next Ayah ›", "পরের আয়াত ›", "اگلی آیت ›"), fontSize = 12.sp, maxLines = 1)
+                                }
                             }
                         }
 

@@ -244,49 +244,90 @@ internal fun QuranTranslationDialog(
     val totalAyahs = remember(currentSurah) { getSurahTotalAyahs(currentSurah) }
 
     if (showSurahPicker) {
+        var searchQuery by remember { mutableStateOf("") }
+        val filteredSurahs = remember(searchQuery, surahList) {
+            val q = searchQuery.trim().lowercase()
+            if (q.isEmpty()) surahList
+            else surahList.filter { (num, name) ->
+                num.toString() == q ||
+                    name.lowercase().contains(q) ||
+                    getSurahArabicName(num).contains(searchQuery.trim())
+            }
+        }
         AlertDialog(
             onDismissRequest = { showSurahPicker = false },
-            title = { Text(tx3("Jump to Surah", "সূরা নির্বাচন করুন", "سورت منتخب کریں")) },
+            title = { Text(tx3("Select Surah", "সূরা নির্বাচন করুন", "سورت منتخب کریں"), fontWeight = FontWeight.Bold) },
             text = {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 360.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(surahList, key = { it.first }) { (num, name) ->
-                        val active = num == currentSurah
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) DmColors.primarySoft else Color.Transparent)
-                                .clickable {
-                                    currentSurah = num
-                                    showSurahPicker = false
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        placeholder = {
+                            Text(
+                                tx3("Search number or name...", "নম্বর বা নাম খুঁজুন...", "نمبر یا نام تلاش کریں..."),
+                                fontSize = 12.5.sp
+                            )
+                        }
+                    )
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 320.dp).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filteredSurahs, key = { it.first }) { (num, name) ->
+                            val active = num == currentSurah
+                            val ayahs = getSurahTotalAyahs(num)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) DmColors.primarySoft else Color.Transparent)
+                                    .clickable {
+                                        currentSurah = num
+                                        showSurahPicker = false
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (active) DmColors.primary else DmColors.primarySoft,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = num.toString(),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (active) Color.White else DmColors.primary
+                                        )
+                                    }
                                 }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = num.toString(),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = DmColors.primary,
-                                modifier = Modifier.width(26.dp)
-                            )
-                            Text(
-                                text = name,
-                                fontSize = 13.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                color = DmColors.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = getSurahArabicName(num),
-                                fontFamily = FontFamily(Font(R.font.amiri_regular)),
-                                fontSize = 16.sp,
-                                color = DmColors.primary
-                            )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = name,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = DmColors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = tx3("$ayahs Ayahs", "$ayahs আয়াত", "$ayahs آیات"),
+                                        fontSize = 10.5.sp,
+                                        color = DmColors.textMuted
+                                    )
+                                }
+                                Text(
+                                    text = getSurahArabicName(num),
+                                    fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                                    fontSize = 17.sp,
+                                    color = DmColors.primary
+                                )
+                            }
                         }
                     }
                 }
@@ -392,30 +433,46 @@ internal fun QuranTranslationDialog(
                             IconButton(onClick = onDismiss) {
                                 Icon(Icons.Outlined.Close, contentDescription = "Close", tint = readingText)
                             }
-                            Column(
+                            Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showSurahPicker = true }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = readingAccent.copy(alpha = 0.08f),
+                                border = BorderStroke(0.8.dp, readingAccent.copy(alpha = 0.25f)),
+                                onClick = { showSurahPicker = true }
                             ) {
-                                Text(
-                                    text = "$currentSurah. $surahName ▾",
-                                    fontFamily = FontFamily.Default,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = readingAccent,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${selectedEdition.shortLabel} · ${selectedEdition.nativeLang} · $totalAyahs Ayahs",
-                                    fontFamily = FontFamily.Default,
-                                    fontSize = 11.sp,
-                                    color = readingText.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "$currentSurah. $surahName",
+                                            fontFamily = FontFamily.Default,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                            color = readingAccent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${selectedEdition.shortLabel} · ${selectedEdition.nativeLang} · $totalAyahs Ayahs",
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 10.5.sp,
+                                            color = readingText.copy(alpha = 0.72f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Outlined.KeyboardArrowDown,
+                                        contentDescription = tx3("Select Surah", "সূরা নির্বাচন করুন", "سورت منتخب کریں"),
+                                        tint = readingAccent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                             IconButton(onClick = { showSettings = !showSettings }) {
                                 Icon(
@@ -769,16 +826,14 @@ internal fun QuranTranslationDialog(
                                             color = readingText.copy(alpha = 0.72f),
                                             textAlign = TextAlign.Center
                                         )
-                                        Text(
-                                            text = if (current.fromCache) {
-                                                "Source: AlQuran Cloud (${selectedEdition.id}) · Saved offline"
-                                            } else {
-                                                "Source: AlQuran Cloud (${selectedEdition.id})"
-                                            },
-                                            fontFamily = FontFamily.Default,
-                                            fontSize = 10.sp,
-                                            color = if (current.fromCache) DmBrandColors.Success else readingText.copy(alpha = 0.6f)
-                                        )
+                                        if (current.fromCache) {
+                                            Text(
+                                                text = tx3("Saved offline", "অফলাইনে সংরক্ষিত", "آف لائن محفوظ"),
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 10.sp,
+                                                color = DmBrandColors.Success
+                                            )
+                                        }
                                     }
                                 }
                             }
