@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -558,7 +561,7 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                     indication = null
                 ) { showControls = !showControls }
         ) {
-            // FULL-SCREEN RTL 3D PAGE-TURN PAGER — ZERO EMPTY WHITESPACE, ONLY THE MUSHAF PAGE
+            // FULL-SCREEN RTL REALISTIC PHYSICAL BOOK PAGE-TURN ANIMATION
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 HorizontalPager(
                     state = pagerState,
@@ -568,31 +571,60 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                     val pageNumber = pageIndex + 1
                     val pageOffset = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
                     val absOffset = abs(pageOffset).coerceIn(0f, 1f)
+                    // Incoming page sits directly underneath; outgoing page peels on top along the spine
+                    val isPeelingOut = pageOffset > 0f
+                    val isIncomingUnder = pageOffset < 0f
 
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .zIndex(if (isPeelingOut) 2f else if (isIncomingUnder) 0f else 1f)
                             .graphicsLayer {
-                                cameraDistance = 16f * density
-                                transformOrigin = if (pageOffset >= 0f) TransformOrigin(1f, 0.5f) else TransformOrigin(0f, 0.5f)
-                                rotationY = (pageOffset * -42f).coerceIn(-48f, 48f)
-                                val s = 1f - (absOffset * 0.04f)
-                                scaleX = s
-                                scaleY = s
-                                alpha = 1f - (absOffset * 0.18f)
+                                cameraDistance = 20f * density
+                                if (isIncomingUnder) {
+                                    // Keep incoming page stacked directly beneath the peeling page (no flat slide gap!)
+                                    translationX = -pageOffset * size.width
+                                    val depthScale = 0.985f + (1f - absOffset) * 0.015f
+                                    scaleX = depthScale
+                                    scaleY = depthScale
+                                    alpha = 1f
+                                } else {
+                                    // Anchor outgoing page to the right spine and peel it off naturally
+                                    transformOrigin = TransformOrigin(1f, 0.5f)
+                                    rotationY = (pageOffset * 82f).coerceIn(0f, 88f)
+                                    translationX = -pageOffset * size.width * 0.12f
+                                    shadowElevation = (18f * absOffset) * density
+                                    alpha = if (absOffset > 0.92f) ((1f - absOffset) / 0.08f).coerceIn(0f, 1f) else 1f
+                                }
                             }
                             .background(mushafPaperBg)
                     ) {
                         MushafPageContent(pageNumber = pageNumber, accentColor = mushafGreen, inkColor = mushafInk)
-                        if (absOffset > 0.01f) {
+
+                        if (isPeelingOut && absOffset > 0.01f) {
+                            // Soft curved paper sheen + right-edge spine crease + left-edge lift shadow
                             Box(
                                 modifier = Modifier.fillMaxSize().background(
                                     Brush.horizontalGradient(
-                                        colors = listOf(
-                                            Color.Black.copy(alpha = 0.14f * absOffset),
-                                            Color.White.copy(alpha = 0.06f * absOffset),
-                                            Color.Transparent,
-                                            Color.Black.copy(alpha = 0.16f * absOffset)
+                                        colorStops = arrayOf(
+                                            0.0f to Color.Black.copy(alpha = 0.18f * absOffset),
+                                            0.08f to Color.White.copy(alpha = 0.12f * absOffset),
+                                            0.45f to Color.Transparent,
+                                            0.88f to Color.Black.copy(alpha = 0.08f * absOffset),
+                                            1.0f to Color.Black.copy(alpha = 0.24f * absOffset)
+                                        )
+                                    )
+                                )
+                            )
+                        } else if (isIncomingUnder && absOffset > 0.01f) {
+                            // Dynamic shadow cast by the turning upper page onto the revealed page below
+                            Box(
+                                modifier = Modifier.fillMaxSize().background(
+                                    Brush.horizontalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.Black.copy(alpha = 0.34f * absOffset),
+                                            0.55f to Color.Black.copy(alpha = 0.18f * absOffset),
+                                            1.0f to Color.Black.copy(alpha = 0.04f * absOffset)
                                         )
                                     )
                                 )
@@ -703,7 +735,16 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
-                                onClick = { if (currentPage < INDOPAK_15_TOTAL_PAGES) scope.launch { pagerState.animateScrollToPage(currentPage) } },
+                                onClick = {
+                                    if (currentPage < INDOPAK_15_TOTAL_PAGES) {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(
+                                                page = currentPage,
+                                                animationSpec = tween(520, easing = FastOutSlowInEasing)
+                                            )
+                                        }
+                                    }
+                                },
                                 enabled = currentPage < INDOPAK_15_TOTAL_PAGES,
                                 colors = ButtonDefaults.buttonColors(containerColor = mushafGreen),
                                 modifier = Modifier.weight(1f)
@@ -715,7 +756,16 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                                 Text(tx3("Surah / Para", "সূরা / পারা", "سورت / پارہ"), fontSize = 11.5.sp, color = mushafGreen, maxLines = 1)
                             }
                             OutlinedButton(
-                                onClick = { if (currentPage > 1) scope.launch { pagerState.animateScrollToPage(currentPage - 2) } },
+                                onClick = {
+                                    if (currentPage > 1) {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(
+                                                page = currentPage - 2,
+                                                animationSpec = tween(520, easing = FastOutSlowInEasing)
+                                            )
+                                        }
+                                    }
+                                },
                                 enabled = currentPage > 1,
                                 modifier = Modifier.weight(1f)
                             ) { Text(tx3("Prev ›", "আগের পৃষ্ঠা ›", "پچھلا ›"), fontSize = 12.sp, maxLines = 1) }
