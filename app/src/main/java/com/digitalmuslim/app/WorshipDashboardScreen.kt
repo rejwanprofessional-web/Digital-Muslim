@@ -98,251 +98,12 @@ internal fun WorshipDashboardScreen(
     ) {
         item(key = "header") {
             DmScreenHeader(
-                title = tx("Ibadat", "ইবাদত"),
-                subtitle = tx("Daily prayers, tracking, and remembrance", "দৈনন্দিন নামাজ, হিসাব ও যিকির")
+                title = tx3("Ibadat", "ইবাদত", "عبادت"),
+                subtitle = tx3("Daily prayers, tracking, and remembrance", "দৈনন্দিন নামাজ, হিসাব ও যিকির", "روزانہ کی نمازیں، حساب اور ذکر")
             )
         }
 
-        // ── 1. Prayer Times Card ─────────────────────────────────────────────
-        item(key = "prayer_times_card") {
-            DmCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(DmSpacing.CardPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        DmIconBadge(icon = Icons.Outlined.AccessTime, size = 38.dp, iconSize = 19.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tx("Prayer Times", "নামাজের সময়"),
-                                color = DmColors.textPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${schedule.method} • ${if (schedule.hanafi) tx("Hanafi", "হানাফি") else tx("Standard", "সাধারণ")}",
-                                color = DmColors.textMuted,
-                                fontSize = 11.sp
-                            )
-                        }
-                        TextButton(
-                            onClick = onOpenPrayerTimes,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(tx("Settings", "সেটিংস"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
-                        }
-                    }
-
-                    if (nextPrayer != null) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = DmColors.heroContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = tx("NEXT PRAYER", "পরবর্তী ওয়াক্ত"),
-                                        color = DmColors.accent,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp
-                                    )
-                                    Text(
-                                        text = if (bn) nextPrayer.labelBn else nextPrayer.labelEn,
-                                        color = DmColors.onHero,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = nextPrayer.displayTime,
-                                        color = DmColors.onHero,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = tx(
-                                            "in ${PrayerScheduleHelper.formatCountdown(remainingMs)}",
-                                            "${PrayerScheduleHelper.formatCountdown(remainingMs)} পর"
-                                        ),
-                                        color = DmColors.onHeroMuted,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        schedule.entries.forEach { entry ->
-                            val isNext = nextPrayer?.key == entry.key && entry.key != "sunrise"
-                            val isCurrent = schedule.currentKey == entry.key && entry.key != "sunrise" && !isNext
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        when {
-                                            isNext -> DmColors.primarySoft
-                                            isCurrent -> DmColors.accentSoft.copy(alpha = 0.5f)
-                                            else -> DmColors.surface
-                                        }
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (bn) entry.labelBn else entry.labelEn,
-                                    color = if (isNext) DmColors.primary else if (entry.key == "sunrise") DmColors.textMuted else DmColors.textPrimary,
-                                    fontWeight = if (isNext || isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (isNext) {
-                                    DmStatusPill(
-                                        text = tx("Next", "পরবর্তী"),
-                                        containerColor = DmColors.primary.copy(alpha = 0.14f),
-                                        contentColor = DmColors.primary,
-                                        modifier = Modifier.padding(end = 8.dp)
-                                    )
-                                } else if (isCurrent) {
-                                    DmStatusPill(
-                                        text = tx("Now", "বর্তমান"),
-                                        containerColor = DmColors.accentSoft,
-                                        contentColor = DmColors.statusWarning,
-                                        modifier = Modifier.padding(end = 8.dp)
-                                    )
-                                }
-                                Text(
-                                    text = entry.displayTime,
-                                    color = if (isNext) DmColors.primary else DmColors.textSecondary,
-                                    fontWeight = if (isNext) FontWeight.Bold else FontWeight.SemiBold,
-                                    fontSize = 14.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ── 2. Prayer Tracker Card ───────────────────────────────────────────
-        item(key = "prayer_tracker_card") {
-            DmCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(DmSpacing.CardPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        DmIconBadge(icon = Icons.Outlined.FactCheck, size = 38.dp, iconSize = 19.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tx("Prayer Tracker", "নামাজের হিসাব"),
-                                color = DmColors.textPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = tx(
-                                    "$completedCount of 5 prayers completed today",
-                                    "আজ ৫টির মধ্যে $completedCount ওয়াক্ত আদায় হয়েছে"
-                                ),
-                                color = DmColors.textMuted,
-                                fontSize = 12.sp
-                            )
-                        }
-                        TextButton(
-                            onClick = onOpenPrayerTracker,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(tx("History", "বিস্তারিত"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
-                        }
-                    }
-
-                    LinearProgressIndicator(
-                        progress = { trackerProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = DmColors.primary,
-                        trackColor = DmColors.accent.copy(alpha = 0.42f)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        prayers.forEach { prayer ->
-                            val done = checkedMap[prayer] == true
-                            val pillBg by animateColorAsState(
-                                targetValue = if (done) DmColors.primary else DmColors.surfaceSubtle,
-                                animationSpec = tween(200),
-                                label = "prayer_pill_bg"
-                            )
-                            val label = if (!bn) prayer else when (prayer) {
-                                "Fajr" -> "ফজর"
-                                "Dhuhr" -> "যোহর"
-                                "Asr" -> "আসর"
-                                "Maghrib" -> "মাগরিব"
-                                else -> "ইশা"
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(pillBg)
-                                    .clickable {
-                                        val next = !done
-                                        checkedMap = checkedMap.toMutableMap().apply { put(prayer, next) }
-                                        trackerPrefs.edit().putBoolean("${todayKey}_$prayer", next).apply()
-                                    }
-                                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                                    contentDescription = label,
-                                    tint = if (done) DmColors.onPrimaryColor else DmColors.textMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = label,
-                                    color = if (done) DmColors.onPrimaryColor else DmColors.textPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ── 3. Tasbeeh Card (opens full 3D wooden bead TasbihScreen) ─────────
+        // ── 1. Tasbeeh Card (opens full 3D wooden bead TasbihScreen) ─────────
         item(key = "tasbeeh_card") {
             DmCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -369,13 +130,17 @@ internal fun WorshipDashboardScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = tx("Tasbeeh", "তাসবিহ"),
+                                text = tx3("Tasbeeh", "তাসবিহ", "تسبیح"),
                                 color = DmColors.textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = tx("3D wooden bead counter • $totalTasbihCount total", "কাঠের দানার তাসবিহ • মোট $totalTasbihCount"),
+                                text = tx3(
+                                    "3D wooden bead counter • $totalTasbihCount total",
+                                    "কাঠের দানার তাসবিহ • মোট $totalTasbihCount",
+                                    "لکڑی کے دانوں کی تسبیح • کل $totalTasbihCount"
+                                ),
                                 color = DmColors.textMuted,
                                 fontSize = 11.5.sp
                             )
@@ -448,16 +213,267 @@ internal fun WorshipDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = tx("10 Adhkar & Duas included", "১০টি যিকির ও দোয়া অন্তর্ভুক্ত"),
+                            text = tx3("10 Adhkar & Duas included", "১০টি যিকির ও দোয়া অন্তর্ভুক্ত", "10 اذکار اور دعائیں شامل ہیں"),
                             color = DmColors.textSecondary,
                             fontSize = 12.sp
                         )
                         Text(
-                            text = tx("Open Tasbeeh", "তাসবিহ খুলুন"),
+                            text = tx3("Open Tasbeeh", "তাসবিহ খুলুন", "تسبیح کھولیں"),
                             color = DmColors.primary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+            }
+        }
+
+        // ── 2. Prayer Times Card ─────────────────────────────────────────────
+        item(key = "prayer_times_card") {
+            DmCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(DmSpacing.CardPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DmIconBadge(icon = Icons.Outlined.AccessTime, size = 38.dp, iconSize = 19.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tx3("Prayer Times", "নামাজের সময়", "اوقاتِ نماز"),
+                                color = DmColors.textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${schedule.method} • ${if (schedule.hanafi) tx3("Hanafi", "হানাফি", "حنفی") else tx3("Standard", "সাধারণ", "عام")}",
+                                color = DmColors.textMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+                        TextButton(
+                            onClick = onOpenPrayerTimes,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(tx3("Settings", "সেটিংস", "ترتیبات"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
+                        }
+                    }
+
+                    if (nextPrayer != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = DmColors.heroContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = tx3("NEXT PRAYER", "পরবর্তী ওয়াক্ত", "اگلی نماز"),
+                                        color = DmColors.accent,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = if (LocalDmLanguage.current == "ur") 0.sp else 0.8.sp
+                                    )
+                                    Text(
+                                        text = prayerLabelForLanguage(nextPrayer.key, nextPrayer.labelEn, nextPrayer.labelBn, LocalDmLanguage.current),
+                                        color = DmColors.onHero,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = nextPrayer.displayTime,
+                                        color = DmColors.onHero,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = tx3(
+                                            "in ${PrayerScheduleHelper.formatCountdown(remainingMs)}",
+                                            "${PrayerScheduleHelper.formatCountdown(remainingMs)} পর",
+                                            "${PrayerScheduleHelper.formatCountdown(remainingMs)} بعد"
+                                        ),
+                                        color = DmColors.onHeroMuted,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        schedule.entries.forEach { entry ->
+                            val isNext = nextPrayer?.key == entry.key && entry.key != "sunrise"
+                            val isCurrent = schedule.currentKey == entry.key && entry.key != "sunrise" && !isNext
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        when {
+                                            isNext -> DmColors.primarySoft
+                                            isCurrent -> DmColors.accentSoft.copy(alpha = 0.5f)
+                                            else -> DmColors.surface
+                                        }
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = prayerLabelForLanguage(entry.key, entry.labelEn, entry.labelBn, LocalDmLanguage.current),
+                                    color = if (isNext) DmColors.primary else if (entry.key == "sunrise") DmColors.textMuted else DmColors.textPrimary,
+                                    fontWeight = if (isNext || isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isNext) {
+                                    DmStatusPill(
+                                        text = tx3("Next", "পরবর্তী", "اگلی"),
+                                        containerColor = DmColors.primary.copy(alpha = 0.14f),
+                                        contentColor = DmColors.primary,
+                                        modifier = Modifier.padding(end = 8.dp)
+                                    )
+                                } else if (isCurrent) {
+                                    DmStatusPill(
+                                        text = tx3("Now", "বর্তমান", "جاری"),
+                                        containerColor = DmColors.accentSoft,
+                                        contentColor = DmColors.statusWarning,
+                                        modifier = Modifier.padding(end = 8.dp)
+                                    )
+                                }
+                                Text(
+                                    text = entry.displayTime,
+                                    color = if (isNext) DmColors.primary else DmColors.textSecondary,
+                                    fontWeight = if (isNext) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── 3. Prayer Tracker Card ───────────────────────────────────────────
+        item(key = "prayer_tracker_card") {
+            DmCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(DmSpacing.CardPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        DmIconBadge(icon = Icons.Outlined.FactCheck, size = 38.dp, iconSize = 19.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tx3("Prayer Tracker", "নামাজের হিসাব", "نماز ٹریکر"),
+                                color = DmColors.textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = tx3(
+                                    "$completedCount of 5 prayers completed today",
+                                    "আজ ৫টির মধ্যে $completedCount ওয়াক্ত আদায় হয়েছে",
+                                    "آج 5 میں سے $completedCount نمازیں ادا کی گئیں"
+                                ),
+                                color = DmColors.textMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                        TextButton(
+                            onClick = onOpenPrayerTracker,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(tx3("History", "বিস্তারিত", "تفصیل"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = DmColors.primary)
+                        }
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { trackerProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(50)),
+                        color = DmColors.primary,
+                        trackColor = DmColors.accent.copy(alpha = 0.42f)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        prayers.forEach { prayer ->
+                            val done = checkedMap[prayer] == true
+                            val pillBg by animateColorAsState(
+                                targetValue = if (done) DmColors.primary else DmColors.surfaceSubtle,
+                                animationSpec = tween(200),
+                                label = "prayer_pill_bg"
+                            )
+                            val label = when (LocalDmLanguage.current) {
+                                "bn" -> when (prayer) {
+                                    "Fajr" -> "ফজর"
+                                    "Dhuhr" -> "যোহর"
+                                    "Asr" -> "আসর"
+                                    "Maghrib" -> "মাগরিব"
+                                    else -> "ইশা"
+                                }
+                                "ur" -> when (prayer) {
+                                    "Fajr" -> "فجر"
+                                    "Dhuhr" -> "ظہر"
+                                    "Asr" -> "عصر"
+                                    "Maghrib" -> "مغرب"
+                                    else -> "عشاء"
+                                }
+                                else -> prayer
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(pillBg)
+                                    .clickable {
+                                        val next = !done
+                                        checkedMap = checkedMap.toMutableMap().apply { put(prayer, next) }
+                                        trackerPrefs.edit().putBoolean("${todayKey}_$prayer", next).apply()
+                                    }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (done) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                    contentDescription = label,
+                                    tint = if (done) DmColors.onPrimaryColor else DmColors.textMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    color = if (done) DmColors.onPrimaryColor else DmColors.textPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

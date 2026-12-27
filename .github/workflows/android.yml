@@ -53,6 +53,9 @@ jobs:
           test -s app/src/main/assets/INDOPAK_NOTICE.txt
           test -s app/src/main/assets/font_licenses/AMIRI_OFL.txt
           test -s app/src/main/assets/font_licenses/SCHEHERAZADE_NEW_OFL.txt
+          test -s app/src/main/res/font/jameel_noori_nastaleeq_kasheeda.ttf
+          test -s app/src/main/assets/quran-uthmani-tajweed.txt
+          test -s app/src/main/assets/TAJWEED_NOTICE.txt
       - name: Build debug APK from repository source
         run: gradle :app:testDebugUnitTest :app:assembleDebug
       - name: Upload APK

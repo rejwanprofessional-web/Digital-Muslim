@@ -1,0 +1,6 @@
+Jameel Noori Nastaleeq Kasheeda
+Embedded font name table notice:
+"This Font Is Free Of Charge For Urdu Lovers"
+"First And Only Noori Nastaleeq Font With Kasheeda"
+SHA-256: 2ca1db01487aa4dc9d60c170e8349e43ad4650b40e4a87fd40f6b2e98614b8c0
+Source mirror: https://github.com/hafizrahmat786/jameel-noori-nastaleeq-kasheeda
