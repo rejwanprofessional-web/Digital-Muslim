@@ -20,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -880,6 +881,7 @@ private fun PrayerTrackerScreen(modifier: Modifier = Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("prayer_tracker", android.content.Context.MODE_PRIVATE) }
     val prayers = listOf("Fajr", "Dhuhr", "Asr", "Maghrib", "Isha")
+    @Composable
     fun prayerLabel(p: String): String = when (p) {
         "Fajr" -> tx3("Fajr", "ফজর", "فجر")
         "Dhuhr" -> tx3("Dhuhr", "যোহর", "ظہر")
