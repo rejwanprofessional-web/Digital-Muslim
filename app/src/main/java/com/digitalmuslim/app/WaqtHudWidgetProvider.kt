@@ -64,12 +64,24 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         Log.d(TAG, "onUpdate ids=${appWidgetIds.joinToString()}")
+        // Immediately push cached/offline RemoteViews synchronously so third-party
+        // launchers (e.g. Lynx Launcher) never drop the widget while waiting on network.
+        runCatching {
+            updateWidgets(
+                context.applicationContext,
+                appWidgetManager,
+                appWidgetIds,
+                forceWeatherRefresh = false,
+                allowNetwork = false
+            )
+        }.onFailure { Log.e(TAG, "Immediate cached onUpdate failed", it) }
+
         val pendingResult = goAsync()
         Thread {
             try {
-                updateWidgets(context.applicationContext, appWidgetManager, appWidgetIds, forceWeatherRefresh = false)
+                updateWidgets(context.applicationContext, appWidgetManager, appWidgetIds, forceWeatherRefresh = false, allowNetwork = true)
             } catch (e: Exception) {
-                Log.e(TAG, "Error during onUpdate", e)
+                Log.e(TAG, "Error during async onUpdate", e)
             } finally {
                 pendingResult.finish()
             }
@@ -84,22 +96,16 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         Log.d(TAG, "onAppWidgetOptionsChanged id=$appWidgetId")
-        val pendingResult = goAsync()
-        Thread {
-            try {
-                updateWidgets(
-                    context.applicationContext,
-                    appWidgetManager,
-                    intArrayOf(appWidgetId),
-                    forceWeatherRefresh = false,
-                    allowNetwork = false
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "Error handling resize for widgetId=$appWidgetId", e)
-            } finally {
-                pendingResult.finish()
-            }
-        }.start()
+        runCatching {
+            updateWidgets(
+                context = context.applicationContext,
+                manager = appWidgetManager,
+                appWidgetIds = intArrayOf(appWidgetId),
+                forceWeatherRefresh = false,
+                allowNetwork = false,
+                optionsOverride = mapOf(appWidgetId to newOptions)
+            )
+        }.onFailure { Log.e(TAG, "Error handling resize for widgetId=$appWidgetId", it) }
     }
 
     override fun onEnabled(context: Context) {
@@ -157,7 +163,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             manager: AppWidgetManager,
             appWidgetIds: IntArray,
             forceWeatherRefresh: Boolean,
-            allowNetwork: Boolean = true
+            allowNetwork: Boolean = true,
+            optionsOverride: Map<Int, Bundle> = emptyMap()
         ) {
             if (appWidgetIds.isEmpty()) return
 
@@ -218,13 +225,13 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
 
             for (id in appWidgetIds) {
                 try {
-                    val options = manager.getAppWidgetOptions(id)
+                    val options = optionsOverride[id] ?: manager.getAppWidgetOptions(id)
                     val (widthDp, heightDp) = extractBoundsDp(context, options)
                     val mode = WaqtHudPrayerCalculator.resolveSizeMode(widthDp, heightDp)
                     val ringDp = WaqtHudPrayerCalculator.ringDiameterDp(mode, widthDp, heightDp)
-                    val ringPx = WaqtHudRenderer.dpToPx(context, ringDp)
+                    val ringPx = WaqtHudRenderer.dpToPx(context, ringDp).coerceIn(120, 360)
 
-                    Log.d(TAG, "Rendering id=$id bounds=${widthDp}x${heightDp}dp mode=$mode ring=${ringDp}dp hasLoc=${settings != null}")
+                    Log.d(TAG, "Rendering id=$id bounds=${widthDp}x${heightDp}dp mode=$mode ring=${ringDp}dp (${ringPx}px) hasLoc=${settings != null}")
 
                     val views = buildRemoteViews(
                         context = context,
@@ -260,13 +267,12 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
 
         private fun extractBoundsDp(context: Context, options: Bundle?): Pair<Int, Int> {
             if (options == null) return 320 to 200
-            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-            val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW)
-            val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
-            val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH)
+            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).takeIf { it > 0 } ?: 250
+            val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW).takeIf { it > 0 } ?: minW
+            val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110).takeIf { it > 0 } ?: 110
+            val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH).takeIf { it > 0 } ?: minH
             val isLandscape = context.resources.configuration.orientation ==
                 android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            // In Android AppWidgetManager: portrait uses (MIN_WIDTH, MAX_HEIGHT); landscape uses (MAX_WIDTH, MIN_HEIGHT).
             val width = maxOf(140, if (isLandscape) maxW else minW)
             val height = maxOf(80, if (isLandscape) minH else maxH)
             return width to height
