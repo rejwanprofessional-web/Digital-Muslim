@@ -1,0 +1,24 @@
+Quran English Transliteration (Diacritic-Based, Hafs)
+======================================================
+
+File: quran-transliteration-en.json
+Edition: transliteration_en (from risan/quran-json)
+Source: https://quran.datatins.com/transliteration/en/quran.json
+Repository: https://github.com/risan/quran-json
+Arabic Base Text: Mushaf Standar Indonesia (Indonesian Ministry of Religious
+  Affairs, Kemenag - https://quran.kemenag.go.id/), no copyright under
+  PMA 44/2016, Pasal 8(1).
+License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+Coverage & Verification:
+- 114 Surahs, 6,236 Ayahs (Hafs numbering)
+- Verified against quran-data.xml: 0 missing, 0 duplicates, 0 empty entries.
+- Uses scholarly Latin diacritics: ā, ī, ū, ē, ḥ, ṣ, ḍ, ṭ, ẓ, ʿ, ʾ, and
+  digraphs gh, kh, th, dh, sh, following Hafs connected-reading and pausal rules.
+
+Important Notice:
+- This transliteration is rule-based / machine-generated and has not yet been
+  reviewed by a qualified Qari/scholar.
+- Transliteration is a reading aid only and is NOT a replacement for learning
+  Quranic Arabic pronunciation, Tajweed, or Makharij from a qualified teacher.

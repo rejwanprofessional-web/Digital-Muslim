@@ -274,9 +274,17 @@ internal fun QuranTranslationDialog(
                 ?: defaultTranslationForLanguage(appLang)
         )
     }
-    // Default is Arabic + Translation as requested; user can switch to Translation Only with one tap
-    var showArabic by remember { mutableStateOf(prefs.getBoolean("show_arabic", true)) }
+    // Preserve legacy show_arabic preference when migrating to the new reading modes
+    val legacyShowArabic = remember { prefs.getBoolean("show_arabic", true) }
+    var readingMode by remember {
+        mutableStateOf(QuranReadingMode.fromPrefs(prefs.getString("reading_mode", null), legacyShowArabic))
+    }
+    var showTransliteration by remember { mutableStateOf(prefs.getBoolean("show_transliteration", true)) }
+    val showArabic = readingMode.showsArabic
+    val showTransliterationEffective = readingMode.showsTransliterationByMode && showTransliteration
+    val showTranslation = readingMode.showsTranslation
     var textSizeSp by remember { mutableFloatStateOf(prefs.getFloat("text_size", 16f).coerceIn(13f, 26f)) }
+    var transliterationSizeSp by remember { mutableFloatStateOf(prefs.getFloat("transliteration_size", 14.5f).coerceIn(11f, 24f)) }
     var arabicSizeSp by remember { mutableFloatStateOf(prefs.getFloat("arabic_size", 24f).coerceIn(18f, 38f)) }
     var showSettings by remember { mutableStateOf(false) }
     var showOfflinePanel by remember { mutableStateOf(false) }
@@ -284,6 +292,7 @@ internal fun QuranTranslationDialog(
     var showSurahPicker by remember { mutableStateOf(false) }
 
     var state by remember { mutableStateOf<TranslationLoadState>(TranslationLoadState.Loading) }
+    var transliterationAyahs by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
     var retryTick by remember { mutableIntStateOf(0) }
     var surahCached by remember { mutableStateOf(false) }
     var cachedCount by remember { mutableIntStateOf(0) }
@@ -395,10 +404,15 @@ internal fun QuranTranslationDialog(
         )
     }
 
-    LaunchedEffect(selectedEdition, currentSurah, retryTick) {
-        state = TranslationLoadState.Loading
+    LaunchedEffect(currentSurah) {
+        transliterationAyahs = QuranTransliterationRepository.loadSurah(context, currentSurah)
+    }
+
+    LaunchedEffect(selectedEdition, currentSurah, retryTick, showTranslation) {
         surahCached = QuranTranslationRepository.isSurahCached(context, selectedEdition.id, currentSurah)
         cachedCount = QuranTranslationRepository.cachedSurahCount(context, selectedEdition.id)
+        if (!showTranslation) return@LaunchedEffect
+        state = TranslationLoadState.Loading
         state = QuranTranslationRepository.loadSurah(context, selectedEdition, currentSurah)
         surahCached = QuranTranslationRepository.isSurahCached(context, selectedEdition.id, currentSurah)
         cachedCount = QuranTranslationRepository.cachedSurahCount(context, selectedEdition.id)
@@ -513,7 +527,11 @@ internal fun QuranTranslationDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${selectedEdition.shortLabel} · ${selectedEdition.nativeLang} · $totalAyahs Ayahs",
+                                            text = when (readingMode) {
+                                                QuranReadingMode.ARABIC_ONLY -> "Arabic Only · $totalAyahs Ayahs"
+                                                QuranReadingMode.ARABIC_TRANSLITERATION -> "Arabic + Transliteration · $totalAyahs Ayahs"
+                                                else -> "${selectedEdition.shortLabel} · ${selectedEdition.nativeLang} · $totalAyahs Ayahs"
+                                            },
                                             fontFamily = FontFamily.Default,
                                             fontSize = 10.5.sp,
                                             color = readingText.copy(alpha = 0.72f),
@@ -545,119 +563,116 @@ internal fun QuranTranslationDialog(
                             }
                         }
 
-                        // Arabic + Translation / Translation Only toggle
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 2.dp),
+                        // Reading Mode selector (3 primary modes + legacy Translation Only)
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FilterChip(
-                                selected = showArabic,
-                                onClick = {
-                                    showArabic = true
-                                    prefs.edit().putBoolean("show_arabic", true).apply()
-                                },
-                                label = {
-                                    Text(
-                                        tx3("Arabic + Translation", "আরবি + অনুবাদ", "عربی + ترجمہ"),
-                                        fontSize = 11.5.sp,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                },
-                                modifier = Modifier.weight(1f)
+                            val modes = listOf(
+                                QuranReadingMode.ARABIC_ONLY to tx3("Arabic Only", "শুধু আরবি", "صرف عربی"),
+                                QuranReadingMode.ARABIC_TRANSLITERATION to tx3("Arabic + Transliteration", "আরবি + উচ্চারণ", "عربی + تلفظ"),
+                                QuranReadingMode.ARABIC_TRANSLITERATION_TRANSLATION to tx3("Arabic + Transliteration + Translation", "আরবি + উচ্চারণ + অনুবাদ", "عربی + تلفظ + ترجمہ"),
+                                QuranReadingMode.TRANSLATION_ONLY to tx3("Translation Only", "শুধু অনুবাদ", "صرف ترجمہ")
                             )
-                            FilterChip(
-                                selected = !showArabic,
-                                onClick = {
-                                    showArabic = false
-                                    prefs.edit().putBoolean("show_arabic", false).apply()
-                                },
-                                label = {
-                                    Text(
-                                        tx3("Translation Only", "শুধু অনুবাদ", "صرف ترجمہ"),
-                                        fontSize = 11.5.sp,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        // Language Switcher
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf("bn" to "বাংলা", "en" to "English", "ur" to "اردو").forEach { (code, label) ->
-                                val active = selectedEdition.langCode == code
+                            items(modes, key = { it.first.prefValue }) { (mode, label) ->
                                 FilterChip(
-                                    selected = active,
+                                    selected = readingMode == mode,
                                     onClick = {
-                                        if (!active) {
-                                            val savedForLang = prefs.getString("edition_id_$code", null)
-                                            val ed = DmTranslationEditions.firstOrNull { it.id == savedForLang && it.langCode == code }
-                                                ?: defaultTranslationForLanguage(code)
-                                            selectedEdition = ed
-                                            prefs.edit().putString("edition_id_${ed.langCode}", ed.id).apply()
+                                        readingMode = mode
+                                        val editor = prefs.edit()
+                                            .putString("reading_mode", mode.prefValue)
+                                            .putBoolean("show_arabic", mode.showsArabic)
+                                        if (mode == QuranReadingMode.ARABIC_TRANSLITERATION) {
+                                            showTransliteration = true
+                                            editor.putBoolean("show_transliteration", true)
                                         }
+                                        editor.apply()
                                     },
                                     label = {
                                         Text(
                                             text = label,
-                                            fontFamily = when (code) {
-                                                "bn" -> UrduKalpurushFont
-                                                "ur" -> UrduDisplayFont
-                                                else -> FontFamily.Default
-                                            },
-                                            fontSize = if (code == "ur") 14.sp else 12.sp,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth()
+                                            fontSize = 11.5.sp,
+                                            maxLines = 1
                                         )
-                                    },
-                                    modifier = Modifier.weight(1f)
+                                    }
                                 )
                             }
                         }
 
-                        // Translator Edition selector chips for active language
-                        val langEditions = remember(selectedEdition.langCode) {
-                            DmTranslationEditions.filter { it.langCode == selectedEdition.langCode }
-                        }
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            items(langEditions) { ed ->
-                                val active = selectedEdition.id == ed.id
-                                AssistChip(
-                                    onClick = {
-                                        selectedEdition = ed
-                                        prefs.edit().putString("edition_id_${ed.langCode}", ed.id).apply()
-                                    },
-                                    label = {
-                                        Text(
-                                            ed.shortLabel,
-                                            fontFamily = FontFamily.Default,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (active) readingAccent else readingText.copy(alpha = 0.78f)
-                                        )
-                                    },
-                                    border = BorderStroke(
-                                        if (active) 1.2.dp else 0.7.dp,
-                                        if (active) readingAccent else borderColor
+                        // Language Switcher & Translator Edition selector (when Translation is visible)
+                        if (showTranslation) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf("bn" to "বাংলা", "en" to "English", "ur" to "اردو").forEach { (code, label) ->
+                                    val active = selectedEdition.langCode == code
+                                    FilterChip(
+                                        selected = active,
+                                        onClick = {
+                                            if (!active) {
+                                                val savedForLang = prefs.getString("edition_id_$code", null)
+                                                val ed = DmTranslationEditions.firstOrNull { it.id == savedForLang && it.langCode == code }
+                                                    ?: defaultTranslationForLanguage(code)
+                                                selectedEdition = ed
+                                                prefs.edit().putString("edition_id_${ed.langCode}", ed.id).apply()
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                fontFamily = when (code) {
+                                                    "bn" -> UrduKalpurushFont
+                                                    "ur" -> UrduDisplayFont
+                                                    else -> FontFamily.Default
+                                                },
+                                                fontSize = if (code == "ur") 14.sp else 12.sp,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f)
                                     )
-                                )
+                                }
+                            }
+
+                            val langEditions = remember(selectedEdition.langCode) {
+                                DmTranslationEditions.filter { it.langCode == selectedEdition.langCode }
+                            }
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                items(langEditions) { ed ->
+                                    val active = selectedEdition.id == ed.id
+                                    AssistChip(
+                                        onClick = {
+                                            selectedEdition = ed
+                                            prefs.edit().putString("edition_id_${ed.langCode}", ed.id).apply()
+                                        },
+                                        label = {
+                                            Text(
+                                                ed.shortLabel,
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (active) readingAccent else readingText.copy(alpha = 0.78f)
+                                            )
+                                        },
+                                        border = BorderStroke(
+                                            if (active) 1.2.dp else 0.7.dp,
+                                            if (active) readingAccent else borderColor
+                                        )
+                                    )
+                                }
                             }
                         }
 
-                        // Settings Panel (text sizes)
+                        // Settings Panel (transliteration visibility + text sizes)
                         AnimatedVisibility(visible = showSettings) {
                             Surface(
                                 modifier = Modifier
@@ -671,21 +686,39 @@ internal fun QuranTranslationDialog(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        "Translation size · ${textSizeSp.toInt()} sp",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = readingText
-                                    )
-                                    Slider(
-                                        value = textSizeSp,
-                                        onValueChange = {
-                                            textSizeSp = it
-                                            prefs.edit().putFloat("text_size", it).apply()
-                                        },
-                                        valueRange = 13f..26f,
-                                        steps = 12
-                                    )
+                                    if (readingMode.showsTransliterationByMode) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    tx3("Show Transliteration", "ইংরেজি উচ্চারণ দেখান", "انگریزی تلفظ دکھائیں"),
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = readingText
+                                                )
+                                                Text(
+                                                    if (showTransliteration) {
+                                                        tx3("Enabled · diacritic-based (offline)", "চালু · ডায়াক্রিটিক ভিত্তিক (অফলাইন)", "فعال · اعرابی تلفظ (آف لائن)")
+                                                    } else {
+                                                        tx3("Hidden", "লুকানো", "چھپا ہوا")
+                                                    },
+                                                    fontSize = 10.5.sp,
+                                                    color = readingText.copy(alpha = 0.68f)
+                                                )
+                                            }
+                                            Switch(
+                                                checked = showTransliteration,
+                                                onCheckedChange = { enabled ->
+                                                    showTransliteration = enabled
+                                                    prefs.edit().putBoolean("show_transliteration", enabled).apply()
+                                                }
+                                            )
+                                        }
+                                        HorizontalDivider(color = borderColor, thickness = 0.6.dp)
+                                    }
                                     if (showArabic) {
                                         Text(
                                             "Arabic size · ${arabicSizeSp.toInt()} sp",
@@ -701,6 +734,40 @@ internal fun QuranTranslationDialog(
                                             },
                                             valueRange = 18f..38f,
                                             steps = 10
+                                        )
+                                    }
+                                    if (showTransliterationEffective) {
+                                        Text(
+                                            "Transliteration size · ${transliterationSizeSp.toInt()} sp",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = readingText
+                                        )
+                                        Slider(
+                                            value = transliterationSizeSp,
+                                            onValueChange = {
+                                                transliterationSizeSp = it
+                                                prefs.edit().putFloat("transliteration_size", it).apply()
+                                            },
+                                            valueRange = 11f..24f,
+                                            steps = 12
+                                        )
+                                    }
+                                    if (showTranslation) {
+                                        Text(
+                                            "Translation size · ${textSizeSp.toInt()} sp",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = readingText
+                                        )
+                                        Slider(
+                                            value = textSizeSp,
+                                            onValueChange = {
+                                                textSizeSp = it
+                                                prefs.edit().putFloat("text_size", it).apply()
+                                            },
+                                            valueRange = 13f..26f,
+                                            steps = 12
                                         )
                                     }
                                 }
@@ -800,8 +867,10 @@ internal fun QuranTranslationDialog(
                 }
 
                 // ── Main Content ─────────────────────────────────────────────
-                when (val current = state) {
-                    is TranslationLoadState.Loading -> {
+                val current = state
+                val shouldBlockOnTranslation = showTranslation && current !is TranslationLoadState.Success
+                when {
+                    shouldBlockOnTranslation && current is TranslationLoadState.Loading -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -817,7 +886,7 @@ internal fun QuranTranslationDialog(
                         }
                     }
 
-                    is TranslationLoadState.Error -> {
+                    shouldBlockOnTranslation && current is TranslationLoadState.Error -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -841,7 +910,9 @@ internal fun QuranTranslationDialog(
                         }
                     }
 
-                    is TranslationLoadState.Success -> {
+                    else -> {
+                        val successState = current as? TranslationLoadState.Success
+                        val translationAyahs = successState?.ayahs.orEmpty()
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -876,16 +947,28 @@ internal fun QuranTranslationDialog(
                                             fontWeight = FontWeight.SemiBold,
                                             color = readingText
                                         )
-                                        Text(
-                                            text = "Translator: ${selectedEdition.translatorName}",
-                                            fontFamily = FontFamily.Default,
-                                            fontSize = 10.5.sp,
-                                            color = readingText.copy(alpha = 0.72f),
-                                            textAlign = TextAlign.Center
-                                        )
-                                        if (selectedEdition.isBundledOffline || current.fromCache) {
+                                        if (showTranslation) {
                                             Text(
-                                                text = if (selectedEdition.isBundledOffline) {
+                                                text = "Translator: ${selectedEdition.translatorName}",
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 10.5.sp,
+                                                color = readingText.copy(alpha = 0.72f),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                        if (showTransliterationEffective) {
+                                            Text(
+                                                text = "Transliteration: ${QuranTransliterationRepository.SOURCE_LABEL} · Rule-based reading aid; not a substitute for Arabic, Tajweed, or Makharij.",
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 10.sp,
+                                                lineHeight = 14.sp,
+                                                color = readingText.copy(alpha = 0.68f),
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                        if (!showTranslation || selectedEdition.isBundledOffline || successState?.fromCache == true) {
+                                            Text(
+                                                text = if (!showTranslation || selectedEdition.isBundledOffline) {
                                                     tx3("Available offline", "অফলাইনে সংরক্ষিত", "آف لائن دستیاب")
                                                 } else {
                                                     tx3("Saved offline", "অফলাইনে সংরক্ষিত", "آف لائن محفوظ")
@@ -899,9 +982,10 @@ internal fun QuranTranslationDialog(
                                 }
                             }
 
-                            // Ayah-by-Ayah Cards (Arabic + Translation or Translation Only)
+                            // Ayah-by-Ayah Cards (1. Arabic -> 2. Transliteration -> 3. Translation)
                             items((1..totalAyahs).toList(), key = { "tr_${currentSurah}_$it" }) { ayahNum ->
-                                val trText = current.ayahs[ayahNum]
+                                val trText = if (showTranslation) translationAyahs[ayahNum] else null
+                                val translitText = if (showTransliterationEffective) transliterationAyahs[ayahNum] else null
                                 val arText = if (showArabic) getAyahArabic(currentSurah, ayahNum) else ""
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
@@ -950,6 +1034,7 @@ internal fun QuranTranslationDialog(
                                                 )
                                             }
                                         }
+                                        // 1. Original Arabic Quranic Text (RTL)
                                         if (showArabic && arText.isNotBlank()) {
                                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                                 Text(
@@ -962,28 +1047,57 @@ internal fun QuranTranslationDialog(
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
-                                            HorizontalDivider(color = borderColor, thickness = 0.6.dp)
+                                            if (showTransliterationEffective || showTranslation) {
+                                                HorizontalDivider(color = borderColor, thickness = 0.6.dp)
+                                            }
                                         }
-                                        if (!trText.isNullOrBlank()) {
-                                            CompositionLocalProvider(LocalLayoutDirection provides translationDir) {
+                                        // 2. English Transliteration (Diacritic-Based, LTR, subtle distinct style)
+                                        if (showTransliterationEffective && !translitText.isNullOrBlank()) {
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                Surface(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = readingAccent.copy(alpha = 0.06f),
+                                                    border = BorderStroke(0.6.dp, readingAccent.copy(alpha = 0.16f))
+                                                ) {
+                                                    Text(
+                                                        text = translitText,
+                                                        fontFamily = FontFamily.SansSerif,
+                                                        fontSize = transliterationSizeSp.sp,
+                                                        lineHeight = (transliterationSizeSp * 1.55f).sp,
+                                                        letterSpacing = 0.1.sp,
+                                                        color = readingAccent.copy(alpha = 0.90f),
+                                                        textAlign = TextAlign.Start,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        // 3. Existing Translation (LTR/RTL per edition)
+                                        if (showTranslation) {
+                                            if (!trText.isNullOrBlank()) {
+                                                CompositionLocalProvider(LocalLayoutDirection provides translationDir) {
+                                                    Text(
+                                                        text = if (selectedEdition.langCode == "ur") stripUrduKashida(trText) else trText,
+                                                        fontFamily = translationFont,
+                                                        fontSize = textSizeSp.sp,
+                                                        lineHeight = translationLineHeight,
+                                                        letterSpacing = 0.sp,
+                                                        color = readingText.copy(alpha = 0.92f),
+                                                        textAlign = if (selectedEdition.isRtl) TextAlign.Right else TextAlign.Start,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            } else {
                                                 Text(
-                                                    text = if (selectedEdition.langCode == "ur") stripUrduKashida(trText) else trText,
-                                                    fontFamily = translationFont,
-                                                    fontSize = textSizeSp.sp,
-                                                    lineHeight = translationLineHeight,
-                                                    letterSpacing = 0.sp,
-                                                    color = readingText.copy(alpha = 0.92f),
-                                                    textAlign = if (selectedEdition.isRtl) TextAlign.Right else TextAlign.Start,
-                                                    modifier = Modifier.fillMaxWidth()
+                                                    "Translation unavailable for $currentSurah:$ayahNum in ${selectedEdition.shortLabel}.",
+                                                    fontFamily = FontFamily.Default,
+                                                    fontSize = 12.sp,
+                                                    color = readingText.copy(alpha = 0.6f)
                                                 )
                                             }
-                                        } else {
-                                            Text(
-                                                "Translation unavailable for $currentSurah:$ayahNum in ${selectedEdition.shortLabel}.",
-                                                fontFamily = FontFamily.Default,
-                                                fontSize = 12.sp,
-                                                color = readingText.copy(alpha = 0.6f)
-                                            )
                                         }
                                     }
                                 }
