@@ -56,7 +56,29 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.withFrameNanos
 
 private const val QURAN_BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
-private const val INDOPAK_BASMALA = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ"
+internal const val INDOPAK_BASMALA = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ"
+
+/**
+ * Aligns DigitalKhatt IndoPak Surah 1 (where Basmala is unnumbered and the final verse is
+ * split into 6+7) to the standard Hafs/Kufi 1:1..1:7 numbering used by quran-uthmani.txt,
+ * transliteration, translations (EN/BN/UR), and Tafsir Ibn Kathir. Surahs 2..114 match 1:1.
+ */
+internal fun hafsAlignedIndopakArabic(
+    surah: Int,
+    ayah: Int,
+    lookupIndopak: (Int, Int) -> String
+): String {
+    if (surah != 1) return lookupIndopak(surah, ayah)
+    return when (ayah) {
+        1 -> INDOPAK_BASMALA
+        in 2..6 -> lookupIndopak(1, ayah - 1)
+        7 -> listOf(lookupIndopak(1, 6), lookupIndopak(1, 7))
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        else -> ""
+    }
+}
+
 private data class QuranVerse(val surah: Int, val ayah: Int, val text: String, val indopakText: String)
 private data class QuranSurah(val index: Int, val arabicName: String, val transliteration: String, val englishName: String, val verses: Int, val revelation: String, val start: Int)
 private data class QuranJuz(val index: Int, val surah: Int, val ayah: Int)
@@ -355,9 +377,13 @@ fun QuranScreen(modifier: Modifier = Modifier) {
             getSurahTotalAyahs = { landingSurahMap[it]?.verses ?: 0 },
             getAyahArabic = { s, a ->
                 val v = landingVerseMap["$s:$a"]
-                if (v == null) "" else if (quranScript == "IndoPak") v.indopakText
-                else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
-                else v.text
+                if (v == null) "" else if (quranScript == "IndoPak") {
+                    hafsAlignedIndopakArabic(s, a) { ss, aa -> landingVerseMap["$ss:$aa"]?.indopakText.orEmpty() }
+                } else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) {
+                    v.text.removePrefix(QURAN_BASMALA).trimStart()
+                } else {
+                    v.text
+                }
             },
             arabicFontFamily = landingFont,
             readingBg = bgCol,
@@ -385,7 +411,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 surahTotalAyahs = sMeta.verses,
                 initialAyah = a,
                 getAyahArabic = { ayahNum ->
-                    landingVerseMap["$s:$ayahNum"]?.indopakText.orEmpty()
+                    hafsAlignedIndopakArabic(s, ayahNum) { ss, aa -> landingVerseMap["$ss:$aa"]?.indopakText.orEmpty() }
                 },
                 arabicFontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
                 readingBg = bgCol,
@@ -1091,7 +1117,7 @@ private fun QuranReaderScreen(
                 surahTotalAyahs = sMeta.verses,
                 initialAyah = tAyah,
                 getAyahArabic = { ayahNum ->
-                    verseByKey["$tSurah:$ayahNum"]?.indopakText.orEmpty()
+                    hafsAlignedIndopakArabic(tSurah, ayahNum) { ss, aa -> verseByKey["$ss:$aa"]?.indopakText.orEmpty() }
                 },
                 arabicFontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
                 readingBg = palette.first,
@@ -1110,9 +1136,13 @@ private fun QuranReaderScreen(
             getSurahTotalAyahs = { surahByIndex[it]?.verses ?: 0 },
             getAyahArabic = { s, a ->
                 val v = verseByKey["$s:$a"]
-                if (v == null) "" else if (effectiveScript == "IndoPak") v.indopakText
-                else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) v.text.removePrefix(QURAN_BASMALA).trimStart()
-                else v.text
+                if (v == null) "" else if (effectiveScript == "IndoPak") {
+                    hafsAlignedIndopakArabic(s, a) { ss, aa -> verseByKey["$ss:$aa"]?.indopakText.orEmpty() }
+                } else if (v.ayah == 1 && v.surah != 1 && v.surah != 9) {
+                    v.text.removePrefix(QURAN_BASMALA).trimStart()
+                } else {
+                    v.text
+                }
             },
             arabicFontFamily = arabicFamily,
             readingBg = palette.first,

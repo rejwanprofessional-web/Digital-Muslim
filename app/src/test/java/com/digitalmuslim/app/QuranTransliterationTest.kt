@@ -95,4 +95,29 @@ class QuranTransliterationTest {
         assertTrue(QuranReadingMode.ARABIC_TRANSLITERATION.showsTransliterationByMode)
         assertFalse(QuranReadingMode.ARABIC_TRANSLITERATION.showsTranslation)
     }
+
+    @Test
+    fun hafsAlignedIndopakArabicMapsSurah1ToMatchTransliterationAndTranslation() {
+        val sampleIndopak = mapOf(
+            "1:1" to "اَلْحَمْدُ لِلّٰهِ رَبِّ الْعٰلَمِيْنَۙ",
+            "1:2" to "الرَّحْمٰنِ الرَّحِيْمِۙ",
+            "1:3" to "مٰلِكِ يَوْمِ الدِّيْنِؕ",
+            "1:4" to "اِيَّاكَ نَعْبُدُ وَاِيَّاكَ نَسْتَعِيْنُؕ",
+            "1:5" to "اِهْدِنَا الصِّرَاطَ الْمُسْتَقِيْمَۙ",
+            "1:6" to "صِرَاطَ الَّذِيْنَ اَنْعَمْتَ عَلَيْهِمْ",
+            "1:7" to "غَيْرِ الْمَغْضُوْبِ عَلَيْهِمْ وَلَا الضَّالِّيْنَ",
+            "2:1" to "الم"
+        )
+        val lookup: (Int, Int) -> String = { s, a -> sampleIndopak["$s:$a"].orEmpty() }
+
+        assertEquals(INDOPAK_BASMALA, hafsAlignedIndopakArabic(1, 1, lookup))
+        assertEquals(sampleIndopak["1:1"], hafsAlignedIndopakArabic(1, 2, lookup))
+        assertEquals(sampleIndopak["1:2"], hafsAlignedIndopakArabic(1, 3, lookup))
+        assertEquals(sampleIndopak["1:3"], hafsAlignedIndopakArabic(1, 4, lookup))
+        assertEquals(sampleIndopak["1:4"], hafsAlignedIndopakArabic(1, 5, lookup))
+        assertEquals(sampleIndopak["1:5"], hafsAlignedIndopakArabic(1, 6, lookup))
+        assertEquals("${sampleIndopak["1:6"]} ${sampleIndopak["1:7"]}", hafsAlignedIndopakArabic(1, 7, lookup))
+        // Surahs 2..114 pass through unchanged
+        assertEquals("الم", hafsAlignedIndopakArabic(2, 1, lookup))
+    }
 }
