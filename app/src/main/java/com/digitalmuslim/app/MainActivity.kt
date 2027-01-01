@@ -73,6 +73,11 @@ class MainActivity : ComponentActivity() {
         PrayerNotificationScheduler.scheduleNext(this)
         WaqtHudWidgetProvider.requestRefresh(this)
     }
+
+    override fun onResume() {
+        super.onResume()
+        WaqtHudWidgetProvider.requestRefresh(this)
+    }
 }
 
 internal data class AppModule(val title: String, val subtitle: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val group: String)

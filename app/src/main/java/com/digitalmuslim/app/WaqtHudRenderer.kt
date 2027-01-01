@@ -64,7 +64,8 @@ internal object WaqtHudRenderer {
         remainingText: String,
         progress: Float,
         isEmergency: Boolean,
-        showZawalWarningSegment: Boolean = false
+        showZawalWarningSegment: Boolean = false,
+        statusSubLabel: String = ""
     ): Bitmap {
         val size = diameterPx.coerceIn(MIN_RING_PX, MAX_RING_PX)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -217,6 +218,7 @@ internal object WaqtHudRenderer {
 
         // 7. Center HUD Typography (NO PERCENTAGE!)
         val prayerText = prayerNameEnglish.uppercase()
+        val subText = statusSubLabel.trim().uppercase()
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = mainColor
             textAlign = Paint.Align.CENTER
@@ -234,13 +236,26 @@ internal object WaqtHudRenderer {
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             fontFeatureSettings = "tnum"
-            textSize = size * if (remainingText.length >= 6) 0.140f else 0.178f
+            textSize = size * if (remainingText.length >= 6) 0.136f else 0.172f
+        }
+
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isEmergency) 0xCCFF9AA4.toInt() else TEXT_SUBTLE
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            letterSpacing = 0.06f
+            textSize = size * if (subText.length >= 10) 0.050f else 0.056f
         }
 
         val labelMetrics = labelPaint.fontMetrics
         val timeMetrics = timePaint.fontMetrics
-        val gap = size * 0.025f
-        val totalHeight = (labelMetrics.descent - labelMetrics.ascent) + gap + (timeMetrics.descent - timeMetrics.ascent)
+        val gap = size * 0.020f
+        val showSub = subText.isNotEmpty() && size >= 150
+        val subMetrics = if (showSub) subPaint.fontMetrics else null
+        val subGap = if (showSub) size * 0.018f else 0f
+        val subHeight = if (subMetrics != null) (subMetrics.descent - subMetrics.ascent) + subGap else 0f
+        val totalHeight = (labelMetrics.descent - labelMetrics.ascent) + gap +
+            (timeMetrics.descent - timeMetrics.ascent) + subHeight
         val topY = cy - totalHeight / 2f
 
         val labelBaseline = topY - labelMetrics.ascent
@@ -248,6 +263,10 @@ internal object WaqtHudRenderer {
 
         canvas.drawText(prayerText, cx, labelBaseline, labelPaint)
         canvas.drawText(remainingText, cx, timeBaseline, timePaint)
+        if (showSub && subMetrics != null) {
+            val subBaseline = timeBaseline + timeMetrics.descent + subGap - subMetrics.ascent
+            canvas.drawText(subText, cx, subBaseline, subPaint)
+        }
 
         return bitmap
     }

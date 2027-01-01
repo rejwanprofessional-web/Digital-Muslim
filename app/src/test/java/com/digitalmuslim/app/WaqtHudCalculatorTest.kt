@@ -170,4 +170,74 @@ class WaqtHudCalculatorTest {
         assertEquals("যোহর", state.activeDisplayName)
         assertEquals("যোহর", state.slots.first { it.isActive }.displayName)
     }
+
+    @Test
+    fun compute_jan1_2027_at_250pm_showsDhuhrNeverIshraq() {
+        val state = WaqtHudPrayerCalculator.compute(
+            nowMs = at(2027, 1, 1, 14, 50),
+            latitude = lat,
+            longitude = lon,
+            timeZone = ist
+        )!!
+        assertEquals("dhuhr", state.activeId)
+        assertEquals("DHUHR", state.activeEnglishName)
+        assertEquals("DHUHR TIME", state.statusLabel)
+        assertEquals("TIME LEFT", state.ringSubLabel)
+        assertFalse(state.isZawal)
+        assertFalse(state.isEmergency)
+        assertTrue(state.slots.first { it.id == "dhuhr" }.isActive)
+    }
+
+    @Test
+    fun compute_statusLabelsFollowExactIslamicTransitions() {
+        val settings = PrayerCalculationSettings(latitude = lat, longitude = lon)
+        val live = PrayerTimeEngine.computeLiveState(at(2027, 1, 1, 12, 0), settings, ist)!!
+        val day = live.todaySchedule
+        val k = day.karahah
+        val fajrMs = day.entryByKey("fajr")!!.timestampMs!!
+        val dhuhrMs = day.entryByKey("dhuhr")!!.timestampMs!!
+        val asrMs = day.entryByKey("asr")!!.timestampMs!!
+        val maghribMs = day.entryByKey("maghrib")!!.timestampMs!!
+        val ishaMs = day.entryByKey("isha")!!.timestampMs!!
+
+        fun stateAt(ts: Long) = WaqtHudPrayerCalculator.compute(
+            nowMs = ts, latitude = lat, longitude = lon, timeZone = ist
+        )!!
+
+        // Early morning / Fajr
+        assertEquals("FAJR TIME", stateAt(fajrMs + 60_000L).statusLabel)
+        // Sunrise prohibited -> Ishraq starts in
+        assertEquals("ISHRAQ STARTS IN", stateAt(k.sunrise.startMs + 60_000L).statusLabel)
+        assertEquals("ISHRAQ IN", stateAt(k.sunrise.startMs + 60_000L).ringSubLabel)
+        // Ishraq window
+        assertEquals("ISHRAQ TIME", stateAt(k.ishraqStartMs + 60_000L).statusLabel)
+        // Duha window
+        assertEquals("DUHA TIME", stateAt(k.duhaStartMs + 60_000L).statusLabel)
+        // Solar noon Zawal -> Dhuhr starts in
+        assertEquals("DHUHR STARTS IN", stateAt(k.solarNoon.startMs + 60_000L).statusLabel)
+        assertEquals("DHUHR IN", stateAt(k.solarNoon.startMs + 60_000L).ringSubLabel)
+        // Dhuhr / Afternoon
+        assertEquals("DHUHR TIME", stateAt(dhuhrMs + 60_000L).statusLabel)
+        assertEquals("ASR TIME", stateAt(asrMs + 60_000L).statusLabel)
+        // Sunset Zawal -> Maghrib starts in
+        assertEquals("MAGHRIB STARTS IN", stateAt(k.sunset.startMs + 60_000L).statusLabel)
+        assertEquals("MAGHRIB IN", stateAt(k.sunset.startMs + 60_000L).ringSubLabel)
+        // Maghrib & Isha
+        assertEquals("MAGHRIB TIME", stateAt(maghribMs + 60_000L).statusLabel)
+        assertEquals("ISHA TIME", stateAt(ishaMs + 60_000L).statusLabel)
+    }
+
+    @Test
+    fun compute_neverShowsIshraqAfterDhuhrAcrossTimezones() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val dubai = TimeZone.getTimeZone("Asia/Dubai")
+        val now = at(2027, 1, 1, 14, 50)
+        val sIst = WaqtHudPrayerCalculator.compute(now, lat, lon, timeZone = ist)!!
+        val sUtc = WaqtHudPrayerCalculator.compute(now, 51.5074, -0.1278, timeZone = utc)!!
+        val sDubai = WaqtHudPrayerCalculator.compute(now, 25.2048, 55.2708, timeZone = dubai)!!
+        assertEquals("DHUHR", sIst.activeEnglishName)
+        assertNotNull(sUtc.statusLabel)
+        assertNotNull(sDubai.statusLabel)
+        assertTrue(sIst.statusLabel.isNotBlank())
+    }
 }

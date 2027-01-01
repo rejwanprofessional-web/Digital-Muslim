@@ -45,16 +45,26 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 PrayerTimeEngine.invalidateCache()
             }
             val forceWeather = (action == ACTION_REFRESH)
-            val pendingResult = goAsync()
-            Thread {
-                try {
-                    refreshAllWidgets(context.applicationContext, forceWeatherRefresh = forceWeather)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error handling broadcast action=$action", e)
-                } finally {
-                    pendingResult.finish()
-                }
-            }.start()
+            val appCtx = context.applicationContext
+            // Immediately render cached/offline RemoteViews and re-arm the alarm BEFORE
+            // any network call so slow Geocoder/HTTP or goAsync() timeouts can never freeze the ring.
+            runCatching {
+                refreshAllWidgets(appCtx, forceWeatherRefresh = false, allowNetwork = false)
+            }.onFailure {
+                Log.e(TAG, "Immediate offline refresh failed for action=$action", it)
+            }
+            if (forceWeather || shouldRefreshNetworkMetadata(appCtx)) {
+                val pendingResult = goAsync()
+                Thread {
+                    try {
+                        refreshAllWidgets(appCtx, forceWeatherRefresh = forceWeather, allowNetwork = true)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error handling async broadcast action=$action", e)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }.start()
+            }
         }
     }
 
@@ -125,6 +135,7 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
         private const val CACHE_PREFS = "waqt_hud_cache"
         private const val ALARM_REQUEST_CODE = 88421
         private const val WEATHER_TTL_MS = 20L * 60L * 1000L // 20 minutes
+        private const val WEATHER_RETRY_COOLDOWN_MS = 5L * 60L * 1000L // 5 minutes after failed fetch
         private const val TICK_INTERVAL_MS = 60_000L
 
         const val ACTION_TICK = "com.digitalmuslim.app.ACTION_WAQT_HUD_TICK"
@@ -137,7 +148,8 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_DATE_CHANGED
+            Intent.ACTION_DATE_CHANGED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         )
 
         /**
@@ -148,14 +160,35 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             context.sendBroadcast(intent)
         }
 
-        private fun refreshAllWidgets(context: Context, forceWeatherRefresh: Boolean) {
+        private fun shouldRefreshNetworkMetadata(context: Context): Boolean {
+            val settings = PrayerTimeEngine.loadSettingsOrNull(context) ?: return false
+            val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+            val appPrefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+            val lang = appPrefs.getString("language", "en") ?: "en"
+            val locKey = String.format(Locale.US, "%.2f,%.2f|%s", settings.latitude, settings.longitude, lang)
+            val coordKey = String.format(Locale.US, "%.2f,%.2f", settings.latitude, settings.longitude)
+            val locMissing = prefs.getString("loc_key", "") != locKey || prefs.getString("loc_name", "").isNullOrBlank()
+            val now = System.currentTimeMillis()
+            val lastAttempt = prefs.getLong("weather_attempt_at", 0L)
+            val lastSuccess = prefs.getLong("weather_at", 0L)
+            val weatherStale = prefs.getString("weather_key", "") != coordKey ||
+                (now - lastSuccess) !in 0L..WEATHER_TTL_MS
+            val retryAllowed = (now - lastAttempt) !in 0L..WEATHER_RETRY_COOLDOWN_MS
+            return (locMissing || weatherStale) && retryAllowed
+        }
+
+        private fun refreshAllWidgets(
+            context: Context,
+            forceWeatherRefresh: Boolean,
+            allowNetwork: Boolean = true
+        ) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, WaqtHudWidgetProvider::class.java))
             if (ids.isEmpty()) {
                 cancelScheduledTick(context)
                 return
             }
-            updateWidgets(context, manager, ids, forceWeatherRefresh)
+            updateWidgets(context, manager, ids, forceWeatherRefresh, allowNetwork = allowNetwork)
         }
 
         private fun updateWidgets(
@@ -223,45 +256,47 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            for (id in appWidgetIds) {
-                try {
-                    val options = optionsOverride[id] ?: manager.getAppWidgetOptions(id)
-                    val (widthDp, heightDp) = extractBoundsDp(context, options)
-                    val mode = WaqtHudPrayerCalculator.resolveSizeMode(widthDp, heightDp)
-                    val ringDp = WaqtHudPrayerCalculator.ringDiameterDp(mode, widthDp, heightDp)
-                    val ringPx = WaqtHudRenderer.dpToPx(context, ringDp).coerceIn(120, 360)
+            try {
+                for (id in appWidgetIds) {
+                    try {
+                        val options = optionsOverride[id] ?: manager.getAppWidgetOptions(id)
+                        val (widthDp, heightDp) = extractBoundsDp(context, options)
+                        val mode = WaqtHudPrayerCalculator.resolveSizeMode(widthDp, heightDp)
+                        val ringDp = WaqtHudPrayerCalculator.ringDiameterDp(mode, widthDp, heightDp)
+                        val ringPx = WaqtHudRenderer.dpToPx(context, ringDp).coerceIn(120, 360)
 
-                    Log.d(TAG, "Rendering id=$id bounds=${widthDp}x${heightDp}dp mode=$mode ring=${ringDp}dp (${ringPx}px) hasLoc=${settings != null}")
+                        Log.d(TAG, "Rendering id=$id bounds=${widthDp}x${heightDp}dp mode=$mode ring=${ringDp}dp (${ringPx}px) hasLoc=${settings != null}")
 
-                    val views = buildRemoteViews(
-                        context = context,
-                        mode = mode,
-                        ringPx = ringPx,
-                        state = state,
-                        gregorianText = gregorianText,
-                        hijriText = hijriText,
-                        locationName = locationName,
-                        weather = weather,
-                        lang = lang,
-                        hasLocation = settings != null,
-                        clickIntent = openAppIntent
-                    )
-                    manager.updateAppWidget(id, views)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed updating widget id=$id, applying safe fallback", e)
-                    runCatching {
-                        val fallback = RemoteViews(context.packageName, R.layout.waqt_hud_widget_medium)
-                        fallback.setImageViewResource(R.id.waqt_hud_ring, R.drawable.waqt_hud_ring_placeholder)
-                        fallback.setOnClickPendingIntent(R.id.waqt_hud_root, openAppIntent)
-                        manager.updateAppWidget(id, fallback)
+                        val views = buildRemoteViews(
+                            context = context,
+                            mode = mode,
+                            ringPx = ringPx,
+                            state = state,
+                            gregorianText = gregorianText,
+                            hijriText = hijriText,
+                            locationName = locationName,
+                            weather = weather,
+                            lang = lang,
+                            hasLocation = settings != null,
+                            clickIntent = openAppIntent
+                        )
+                        manager.updateAppWidget(id, views)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed updating widget id=$id, applying safe fallback", e)
+                        runCatching {
+                            val fallback = RemoteViews(context.packageName, R.layout.waqt_hud_widget_medium)
+                            fallback.setImageViewResource(R.id.waqt_hud_ring, R.drawable.waqt_hud_ring_placeholder)
+                            fallback.setOnClickPendingIntent(R.id.waqt_hud_root, openAppIntent)
+                            manager.updateAppWidget(id, fallback)
+                        }
                     }
                 }
-            }
-
-            if (state != null) {
-                scheduleNextTick(context, nowMs, state)
-            } else {
-                cancelScheduledTick(context)
+            } finally {
+                if (state != null) {
+                    scheduleNextTick(context, nowMs, state)
+                } else {
+                    cancelScheduledTick(context)
+                }
             }
         }
 
@@ -605,12 +640,15 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 )
             }
 
+            // Record attempt time first so offline failures back off for WEATHER_RETRY_COOLDOWN_MS
+            prefs.edit().putLong("weather_attempt_at", now).apply()
+
             // Fetch live Open-Meteo data (same source as app's WeatherScreen)
             val fetched = runCatching {
                 val url = URL("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m&timezone=auto")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 6000
-                    readTimeout = 6000
+                    connectTimeout = 4000
+                    readTimeout = 4000
                 }
                 try {
                     val body = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })

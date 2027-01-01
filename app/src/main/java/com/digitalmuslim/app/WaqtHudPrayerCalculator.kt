@@ -42,7 +42,9 @@ internal data class WaqtHudIntervalState(
     val prohibitedType: ProhibitedPeriodType? = null,
     val intervalStartMs: Long,
     val intervalEndMs: Long,
-    val slots: List<WaqtHudPrayerSlot>  // Always 5 items: Fajr, Dhuhr, Asr, Maghrib, Isha
+    val slots: List<WaqtHudPrayerSlot>, // Always 5 items: Fajr, Dhuhr, Asr, Maghrib, Isha
+    val statusLabel: String = "",       // Explicit status text, e.g. "ISHRAQ STARTS IN", "ISHRAQ TIME", "DHUHR STARTS IN", "DHUHR TIME"
+    val ringSubLabel: String = ""       // Concise dial caption, e.g. "ISHRAQ IN", "DHUHR IN", "TIME LEFT"
 )
 
 /**
@@ -178,8 +180,13 @@ internal object WaqtHudPrayerCalculator {
         val activeProhibited = karahah.activePeriod(nowMs)
 
         val isInFajr = nowMs in fajrMs until karahah.sunrise.startMs
-        val isInIshraq = activeProhibited == null && nowMs in karahah.ishraqStartMs until karahah.duhaStartMs
-        val isInDuha = activeProhibited == null && nowMs in karahah.duhaStartMs until karahah.solarNoon.startMs
+        val isInIshraq = activeProhibited == null &&
+            nowMs < karahah.solarNoon.startMs &&
+            nowMs < dhuhrMs &&
+            nowMs in karahah.ishraqStartMs until karahah.duhaStartMs
+        val isInDuha = activeProhibited == null &&
+            nowMs < dhuhrMs &&
+            nowMs in karahah.duhaStartMs until karahah.solarNoon.startMs
         val isInAsrBeforeSunsetZawal = activeProhibited == null && nowMs in asrMs until karahah.sunset.startMs
 
         val activeSlotId = when {
@@ -221,6 +228,8 @@ internal object WaqtHudPrayerCalculator {
         val ringStartMs: Long
         val ringEndMs: Long
         val forceRed: Boolean
+        val statusLabel: String
+        val ringSubLabel: String
 
         when {
             activeProhibited != null -> {
@@ -230,6 +239,20 @@ internal object WaqtHudPrayerCalculator {
                 ringStartMs = activeProhibited.startMs
                 ringEndMs = activeProhibited.endMs
                 forceRed = true
+                when (activeProhibited.type) {
+                    ProhibitedPeriodType.SUNRISE -> {
+                        statusLabel = "ISHRAQ STARTS IN"
+                        ringSubLabel = "ISHRAQ IN"
+                    }
+                    ProhibitedPeriodType.SOLAR_NOON -> {
+                        statusLabel = "DHUHR STARTS IN"
+                        ringSubLabel = "DHUHR IN"
+                    }
+                    ProhibitedPeriodType.SUNSET -> {
+                        statusLabel = "MAGHRIB STARTS IN"
+                        ringSubLabel = "MAGHRIB IN"
+                    }
+                }
             }
             isInFajr -> {
                 ringId = "fajr"
@@ -238,6 +261,8 @@ internal object WaqtHudPrayerCalculator {
                 ringStartMs = fajrMs
                 ringEndMs = karahah.sunrise.startMs
                 forceRed = false
+                statusLabel = "FAJR TIME"
+                ringSubLabel = "TIME LEFT"
             }
             isInIshraq -> {
                 ringId = "ishraq"
@@ -250,6 +275,8 @@ internal object WaqtHudPrayerCalculator {
                 ringStartMs = karahah.ishraqStartMs
                 ringEndMs = karahah.duhaStartMs
                 forceRed = false
+                statusLabel = "ISHRAQ TIME"
+                ringSubLabel = "TIME LEFT"
             }
             isInDuha -> {
                 ringId = "duha"
@@ -262,6 +289,8 @@ internal object WaqtHudPrayerCalculator {
                 ringStartMs = karahah.duhaStartMs
                 ringEndMs = karahah.solarNoon.startMs
                 forceRed = false
+                statusLabel = "DUHA TIME"
+                ringSubLabel = "TIME LEFT"
             }
             isInAsrBeforeSunsetZawal -> {
                 ringId = "asr"
@@ -270,6 +299,8 @@ internal object WaqtHudPrayerCalculator {
                 ringStartMs = asrMs
                 ringEndMs = karahah.sunset.startMs
                 forceRed = false
+                statusLabel = "ASR TIME"
+                ringSubLabel = "TIME LEFT"
             }
             else -> {
                 val activeEntry = today.entryByKey(state.currentKey) ?: fajr
@@ -279,6 +310,8 @@ internal object WaqtHudPrayerCalculator {
                 ringStartMs = state.intervalStartMs
                 ringEndMs = state.intervalEndMs
                 forceRed = false
+                statusLabel = "$ringEnglishName TIME"
+                ringSubLabel = "TIME LEFT"
             }
         }
 
@@ -300,7 +333,9 @@ internal object WaqtHudPrayerCalculator {
             prohibitedType = activeProhibited?.type,
             intervalStartMs = ringStartMs,
             intervalEndMs = ringEndMs,
-            slots = slots
+            slots = slots,
+            statusLabel = statusLabel,
+            ringSubLabel = ringSubLabel
         )
     }
 
