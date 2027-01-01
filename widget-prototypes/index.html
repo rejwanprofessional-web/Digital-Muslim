@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Digital Muslim — 5 Widget Prototypes Preview Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="studio">
+    <header class="studio-header">
+      <div class="studio-title">
+        <h1>Digital Muslim · Widget Prototype Studio <span class="pill cyan">ISOLATED</span></h1>
+        <p>Five new Android Home Screen Widget concepts inspired by your notebook sketch &amp; neon HUD references. Zero production files modified.</p>
+      </div>
+      <div class="badge-row">
+        <span class="pill amber">SIMULATED WEATHER &amp; PLAYBACK</span>
+        <span class="pill purple">NO MERGE · NO PUSH</span>
+      </div>
+    </header>
+
+    <section class="controls" aria-label="Simulation controls">
+      <div class="ctrl-group">
+        <div class="ctrl-label">
+          <span>Simulated Time (Jan 1, 2027)</span>
+          <span id="timeReadout" class="mono" style="color:#22F3E4;">2:50 PM</span>
+        </div>
+        <input id="timeSlider" type="range" min="0" max="1439" value="890" />
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label"><span>Jump to Period</span><span>Playback</span></div>
+        <div class="ctrl-row">
+          <select id="presetSelect" aria-label="Jump to prayer period" style="flex:1;">
+            <option value="320">05:20 AM · Fajr</option>
+            <option value="380">06:20 AM · Sunrise Zawal (Alert)</option>
+            <option value="419">06:59 AM · Ishraq (Voluntary)</option>
+            <option value="570">09:30 AM · Duha (Voluntary)</option>
+            <option value="696">11:36 AM · Solar Noon Zawal (Alert)</option>
+            <option value="890" selected>02:50 PM · Dhuhr (Obligatory)</option>
+            <option value="960">04:00 PM · Asr</option>
+            <option value="1005">04:45 PM · Sunset Zawal (Alert)</option>
+            <option value="1050">05:30 PM · Maghrib</option>
+            <option value="1260">09:00 PM · Isha</option>
+          </select>
+          <button id="playBtn" class="ctrl-btn" type="button">▶ Play 60×</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label"><span>Widget Size</span><span>AppWidget Tier</span></div>
+        <div class="ctrl-row" id="sizeBtns">
+          <button class="ctrl-btn" data-size="small" type="button">2×2 Small</button>
+          <button class="ctrl-btn active" data-size="medium" type="button">4×2 Medium</button>
+          <button class="ctrl-btn" data-size="large" type="button">4×4 Large</button>
+          <button class="ctrl-btn" data-size="wide" type="button">5×2 Wide</button>
+        </div>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label"><span>Location &amp; Text Stress Test</span></div>
+        <div class="ctrl-row">
+          <select id="locSelect" aria-label="Sample location" style="flex:1;">
+            <option value="jaynagar" selected>Jaynagar Mazilpur, WB</option>
+            <option value="delhi">New Delhi, India</option>
+            <option value="makkah">Makkah al-Mukarramah</option>
+          </select>
+          <select id="textMode" aria-label="Text length test">
+            <option value="normal" selected>Normal</option>
+            <option value="short">Short</option>
+            <option value="long">Long Text</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <nav class="tabs" id="viewTabs" aria-label="Widget concept switcher">
+      <button class="tab-btn active" data-view="compare" type="button">Compare All 5</button>
+      <button class="tab-btn" data-view="w1" type="button">1. Circular Prayer Ring</button>
+      <button class="tab-btn" data-view="w2" type="button">2. Prayer &amp; Location Dashboard</button>
+      <button class="tab-btn" data-view="w3" type="button">3. Five Prayer Timeline</button>
+      <button class="tab-btn" data-view="w4" type="button">4. Multi-Ring Prayer Tracker</button>
+      <button class="tab-btn" data-view="w5" type="button">5. Advanced Prayer Analytics</button>
+    </nav>
+
+    <main id="stage" class="stage"></main>
+
+    <section class="compat-note">
+      <h3>Simulated vs. Engine Reference · Android Home Screen Compatibility</h3>
+      <ul>
+        <li><strong>Prayer time equations (reference):</strong> Read-only JS replica of <code>PrayerTimeEngine.kt</code> (Karachi 18°/18°, Hanafi Asr 2×, +4.5° spear height, 2-min Dhuhr safety offset).</li>
+        <li><strong>Simulated in this preview:</strong> Weather readings (temperature/humidity/condition), playback clock, Hijri month grid layout, and smooth CSS ring transitions.</li>
+        <li><strong>Islamic distinctions preserved:</strong> Five obligatory prayers (<em>Fajr, Dhuhr, Asr, Maghrib, Isha</em>) are strictly separated from <em>Sunrise</em>, <em>Ishraq (voluntary)</em>, <em>Duha (voluntary)</em>, and the three <em>Zawal</em> prohibited windows. Widget 4 never implies a prayer was performed.</li>
+        <li><strong>Android AppWidget production plan:</strong> Render circular rings, concentric tracks, daylight waves, and duration bars to capped <code>Canvas</code> Bitmaps inside <code>RemoteViews</code> with native <code>&lt;TextClock&gt;</code> and offline-first <code>AlarmManager</code> ticks.</li>
+      </ul>
+    </section>
+  </div>
+
+  <script src="prayer-data.js"></script>
+  <script src="widgets.js"></script>
+  <script>
+    (function () {
+      const D = window.WidgetPrototypeData;
+      const R = window.WidgetPrototypeRenderers;
+      let activeView = 'compare';
+      let activeSize = 'medium';
+      let playTimer = null;
+
+      const slider = document.getElementById('timeSlider');
+      const readout = document.getElementById('timeReadout');
+      const preset = document.getElementById('presetSelect');
+      const locSelect = document.getElementById('locSelect');
+      const textMode = document.getElementById('textMode');
+      const playBtn = document.getElementById('playBtn');
+      const stage = document.getElementById('stage');
+
+      function renderAll() {
+        const nowMin = parseInt(slider.value, 10);
+        const schedule = D.calculateDaySchedule(locSelect.value);
+        const st = D.evaluateState(schedule, nowMin);
+        readout.textContent = D.fmt12(nowMin, true);
+
+        const list = activeView === 'compare'
+          ? R.WIDGET_CATALOG
+          : R.WIDGET_CATALOG.filter((w) => w.id === activeView);
+
+        const cls = activeView === 'compare' ? 'compare-grid' : '';
+        stage.innerHTML = `<div class="${cls}">` + list.map((w) => {
+          const sizesToShow = activeView === 'compare'
+            ? [activeSize]
+            : ['small', 'medium', 'large', 'wide'];
+          const mats = sizesToShow.map((sz) => `
+            <div style="display:flex;flex-direction:column;gap:6px;align-items:center;">
+              <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.08em;color:#64748B;">${sz === 'small' ? '2×2 Small' : (sz === 'medium' ? '4×2 Medium' : (sz === 'large' ? '4×4 Large' : '5×2 Wide'))}</div>
+              <div class="device-mat" style="width:100%;">
+                <div class="wx-frame sz-${sz}">
+                  ${R.renderWidget(w.id, schedule, st, sz, textMode.value)}
+                </div>
+              </div>
+            </div>`).join('');
+
+          return `
+            <article class="showcase-card">
+              <div class="showcase-head">
+                <div>
+                  <h2>${w.title}</h2>
+                  <p>${w.subtitle}</p>
+                </div>
+                <span class="pill" style="border-color:${w.accent}66;color:${w.accent};">${st.isProhibited ? 'ZAWAL ALERT' : (st.isVoluntary ? 'VOLUNTARY' : st.ringName)}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:${activeView === 'compare' ? '1fr' : 'repeat(auto-fit, minmax(360px, 1fr))'};gap:12px;">
+                ${mats}
+              </div>
+              <div class="wx-meta-bar">
+                <span><strong>Next Obligatory:</strong> ${st.nextPrayer.label} in ${D.fmtDur(st.nextPrayer.remaining)}</span>
+                <span><strong>Native Android:</strong> ${w.androidNote}</span>
+              </div>
+            </article>`;
+        }).join('') + `</div>`;
+      }
+
+      slider.addEventListener('input', renderAll);
+      locSelect.addEventListener('change', renderAll);
+      textMode.addEventListener('change', renderAll);
+      preset.addEventListener('change', () => {
+        slider.value = preset.value;
+        renderAll();
+      });
+
+      document.getElementById('sizeBtns').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-size]');
+        if (!btn) return;
+        activeSize = btn.dataset.size;
+        document.querySelectorAll('#sizeBtns button').forEach((b) => b.classList.toggle('active', b === btn));
+        renderAll();
+      });
+
+      document.getElementById('viewTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-view]');
+        if (!btn) return;
+        activeView = btn.dataset.view;
+        document.querySelectorAll('#viewTabs button').forEach((b) => b.classList.toggle('active', b === btn));
+        renderAll();
+      });
+
+      playBtn.addEventListener('click', () => {
+        if (playTimer) {
+          clearInterval(playTimer);
+          playTimer = null;
+          playBtn.textContent = '▶ Play 60×';
+          playBtn.classList.remove('active');
+        } else {
+          playBtn.textContent = '⏸ Pause';
+          playBtn.classList.add('active');
+          playTimer = setInterval(() => {
+            slider.value = (parseInt(slider.value, 10) + 1) % 1440;
+            renderAll();
+          }, 120);
+        }
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
