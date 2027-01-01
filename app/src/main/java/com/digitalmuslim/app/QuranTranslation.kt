@@ -564,18 +564,18 @@ internal fun QuranTranslationDialog(
                         }
 
                         // Reading Mode selector (3 primary modes + legacy Translation Only)
+                        val readingModes = listOf(
+                            QuranReadingMode.ARABIC_ONLY to tx3("Arabic Only", "শুধু আরবি", "صرف عربی"),
+                            QuranReadingMode.ARABIC_TRANSLITERATION to tx3("Arabic + Transliteration", "আরবি + উচ্চারণ", "عربی + تلفظ"),
+                            QuranReadingMode.ARABIC_TRANSLITERATION_TRANSLATION to tx3("Arabic + Transliteration + Translation", "আরবি + উচ্চারণ + অনুবাদ", "عربی + تلفظ + ترجمہ"),
+                            QuranReadingMode.TRANSLATION_ONLY to tx3("Translation Only", "শুধু অনুবাদ", "صرف ترجمہ")
+                        )
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val modes = listOf(
-                                QuranReadingMode.ARABIC_ONLY to tx3("Arabic Only", "শুধু আরবি", "صرف عربی"),
-                                QuranReadingMode.ARABIC_TRANSLITERATION to tx3("Arabic + Transliteration", "আরবি + উচ্চারণ", "عربی + تلفظ"),
-                                QuranReadingMode.ARABIC_TRANSLITERATION_TRANSLATION to tx3("Arabic + Transliteration + Translation", "আরবি + উচ্চারণ + অনুবাদ", "عربی + تلفظ + ترجمہ"),
-                                QuranReadingMode.TRANSLATION_ONLY to tx3("Translation Only", "শুধু অনুবাদ", "صرف ترجمہ")
-                            )
-                            items(modes, key = { it.first.prefValue }) { (mode, label) ->
+                            items(readingModes, key = { it.first.prefValue }) { (mode, label) ->
                                 FilterChip(
                                     selected = readingMode == mode,
                                     onClick = {
