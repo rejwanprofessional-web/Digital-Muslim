@@ -30,6 +30,90 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/waqt_hud_widget_info" />
         </receiver>
+        <receiver android:name=".AlienHudAstrolabeWidgetProvider" android:exported="true" android:label="@string/alien_hud_01_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_TICK_01" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/alien_hud_01_info" />
+        </receiver>
+        <receiver android:name=".AlienHudTelemetryWidgetProvider" android:exported="true" android:label="@string/alien_hud_02_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_TICK_02" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/alien_hud_02_info" />
+        </receiver>
+        <receiver android:name=".AlienHudRailWidgetProvider" android:exported="true" android:label="@string/alien_hud_03_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_TICK_03" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/alien_hud_03_info" />
+        </receiver>
+        <receiver android:name=".AlienHudQuantumWidgetProvider" android:exported="true" android:label="@string/alien_hud_04_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_TICK_04" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/alien_hud_04_info" />
+        </receiver>
+        <receiver android:name=".AlienHudObservatoryWidgetProvider" android:exported="true" android:label="@string/alien_hud_05_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_TICK_05" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/alien_hud_05_info" />
+        </receiver>
+        <receiver android:name=".AlienHudVisorWidgetProvider" android:exported="true" android:label="@string/alien_hud_06_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_TICK_06" />
+                <action android:name="com.digitalmuslim.app.ACTION_ALIEN_HUD_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/alien_hud_06_info" />
+        </receiver>
         <service android:name=".AdhanPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".PrayerAlarmReceiver" android:exported="false" />
         <receiver android:name=".PrayerBootReceiver" android:enabled="true" android:exported="false">

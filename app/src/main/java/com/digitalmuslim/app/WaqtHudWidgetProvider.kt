@@ -158,6 +158,7 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
         fun requestRefresh(context: Context) {
             val intent = Intent(context, WaqtHudWidgetProvider::class.java).setAction(ACTION_REFRESH)
             context.sendBroadcast(intent)
+            AlienHudWidgets.requestRefreshAll(context)
         }
 
         private fun shouldRefreshNetworkMetadata(context: Context): Boolean {

@@ -3,4 +3,17 @@
     <string name="widget_description">Prayer times, next prayer countdown, date, temperature and humidity</string>
     <string name="waqt_hud_label">Waqt HUD</string>
     <string name="waqt_hud_description">Futuristic adaptive prayer clock, circular Waqt ring, weather and 5-prayer timetable</string>
+    <string name="alien_hud_canvas_desc">Digital Muslim prayer time HUD widget</string>
+    <string name="alien_hud_01_label">HUD #01 · Astrolabe Core</string>
+    <string name="alien_hud_01_desc">Frosted-glass astrolabe dial, keyhole pill, dates, weather, sunrise/sunset and Qibla</string>
+    <string name="alien_hud_02_label">HUD #02 · Telemetry Bridge</string>
+    <string name="alien_hud_02_desc">Frosted chamfered deck, radar ring, solar telemetry, weather and 5-prayer strip</string>
+    <string name="alien_hud_03_label">HUD #03 · Phase-Lock Rail</string>
+    <string name="alien_hud_03_desc">Frosted timeline rail, active prayer conduit, dates, weather and 3 mini-rings</string>
+    <string name="alien_hud_04_label">HUD #04 · Quantum Ring Array</string>
+    <string name="alien_hud_04_desc">Five broken arcs and time-window status pods (time only, not prayer completion)</string>
+    <string name="alien_hud_05_label">HUD #05 · Exo-Solar Observatory</string>
+    <string name="alien_hud_05_desc">True solar altitude curve, 5-Fard duration bars, weather and Hijri calendar grid</string>
+    <string name="alien_hud_06_label">HUD #06 · Keyhole Visor</string>
+    <string name="alien_hud_06_desc">Slim frosted visor bar with clock, dates, weather, location and floating countdown reticle</string>
 </resources>
