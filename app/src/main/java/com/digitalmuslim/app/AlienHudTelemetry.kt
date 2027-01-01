@@ -18,7 +18,7 @@ import kotlin.math.tan
  * The 6 Alien-Tech frosted-glass HUD Home Screen widget designs added alongside
  * the existing Waqt HUD widget (7 total widgets in the Android launcher picker).
  */
-internal enum class AlienHudDesign(
+enum class AlienHudDesign(
     val number: String,
     val titleEn: String,
     val titleBn: String,
