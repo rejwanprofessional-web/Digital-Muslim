@@ -197,6 +197,30 @@ internal object AlienHudRenderer {
         return TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
     }
 
+    /**
+     * Scales textSize down cleanly so numeric dates, times, ALT and Qibla fit without
+     * chopping mid-value, only falling back to ellipsis below [minSizePx].
+     */
+    private fun drawFittedText(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        paint: TextPaint,
+        maxWidth: Float,
+        minSizePx: Float = 8f
+    ) {
+        if (maxWidth <= 4f || text.isEmpty()) return
+        val savedSize = paint.textSize
+        var size = savedSize
+        while (size > minSizePx && paint.measureText(text) > maxWidth) {
+            size = max(minSizePx, size - 1f)
+            paint.textSize = size
+        }
+        canvas.drawText(ellipsize(text, paint, maxWidth), x, y, paint)
+        paint.textSize = savedSize
+    }
+
     private fun drawChamferedShell(canvas: Canvas, w: Float, h: Float, accent: Int, pad: Float = 3f) {
         val cut = min(w, h) * 0.085f
         val left = pad
@@ -307,7 +331,7 @@ internal object AlienHudRenderer {
             val oct = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 1f
-                color = 0x331CF7E8
+                color = 0x1D1CF7E8
             }
             for (offset in listOf(0.0, 45.0)) {
                 val path = Path()
@@ -469,19 +493,19 @@ internal object AlienHudRenderer {
 
         if (w / h > 1.35f) {
             // Horizontal Keyhole Pill + Overlapping Astrolabe Dial
-            val dialR = min(h * 0.45f, w * 0.22f)
-            val dialCx = w - dialR - 8f
+            val dialR = min(h * 0.44f, w * 0.21f)
+            val dialCx = w - dialR - 6f
             val dialCy = h / 2f
-            val pillRight = dialCx - dialR * 0.2f
-            val pillTop = h * 0.14f
-            val pillBottom = h * 0.86f
-            val cut = (pillBottom - pillTop) * 0.28f
+            val pillRight = dialCx - dialR * 0.15f
+            val pillTop = h * 0.10f
+            val pillBottom = h * 0.90f
+            val cut = (pillBottom - pillTop) * 0.24f
             val pill = Path().apply {
                 moveTo(cut, pillTop)
                 lineTo(pillRight, pillTop)
                 lineTo(pillRight, pillBottom)
                 lineTo(cut, pillBottom)
-                lineTo(4f, (pillTop + pillBottom) / 2f)
+                lineTo(3f, (pillTop + pillBottom) / 2f)
                 close()
             }
             c.drawPath(pill, Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -491,18 +515,19 @@ internal object AlienHudRenderer {
                 style = Paint.Style.STROKE; strokeWidth = 1.5f; color = (acc and 0x00FFFFFF) or 0x77000000
             })
 
-            val x = cut * 0.92f
-            val maxTxtW = max(60f, dialCx - dialR - x - 6f)
+            val x = cut * 0.62f
+            val maxTxtW = max(70f, dialCx - dialR - x - 8f)
             val tp1 = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = acc; typeface = uiTypeface(ctx, m.lang, true); textSize = h * 0.088f }
-            val tp2 = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXT_WHITE; typeface = uiTypeface(ctx, m.lang, true); textSize = h * 0.105f }
-            val tp3 = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXT_MUTED; typeface = uiTypeface(ctx, m.lang, false); textSize = h * 0.078f }
-            val tp4 = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = SECONDARY; typeface = Typeface.MONOSPACE; textSize = h * 0.072f }
+            val tp2 = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXT_WHITE; typeface = uiTypeface(ctx, m.lang, true); textSize = h * 0.10f }
+            val tp3 = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXT_MUTED; typeface = uiTypeface(ctx, m.lang, false); textSize = h * 0.076f }
+            val tp4 = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = SECONDARY; typeface = Typeface.MONOSPACE; textSize = h * 0.070f }
+            val pH = pillBottom - pillTop
 
-            c.drawText(ellipsize("${m.hijriFull} · ${m.gregShort}", tp1, maxTxtW), x, pillTop + (pillBottom - pillTop) * 0.24f, tp1)
-            c.drawText(ellipsize(loc, tp2, maxTxtW), x, pillTop + (pillBottom - pillTop) * 0.45f, tp2)
-            c.drawText(ellipsize("${tempHumCompact(m)} · ${locLabel(m, "sr")} ${m.sunriseText} · ${locLabel(m, "ss")} ${m.sunsetText}", tp3, maxTxtW), x, pillTop + (pillBottom - pillTop) * 0.67f, tp3)
+            drawFittedText(c, "${m.hijriFull} · ${m.gregShort}", x, pillTop + pH * 0.24f, tp1, maxTxtW, 9f)
+            drawFittedText(c, loc, x, pillTop + pH * 0.46f, tp2, maxTxtW, 9.5f)
+            drawFittedText(c, "${tempHumCompact(m)} · ${locLabel(m, "sr")} ${m.sunriseText} · ${locLabel(m, "ss")} ${m.sunsetText}", x, pillTop + pH * 0.67f, tp3, maxTxtW, 8.5f)
             val altStr = m.solarAltDeg?.let { String.format("ALT %+.1f° · ", it) } ?: ""
-            c.drawText(ellipsize("${locLabel(m, "ish")} ${m.ishraqText} · ${altStr}QBL ${m.qiblaText}", tp4, maxTxtW), x, pillTop + (pillBottom - pillTop) * 0.87f, tp4)
+            drawFittedText(c, "${locLabel(m, "ish")} ${m.ishraqText} · ${altStr}QBL ${m.qiblaText}", x, pillTop + pH * 0.86f, tp4, maxTxtW, 8f)
 
             drawDialCore(c, ctx, dialCx, dialCy, dialR, m, acc, showClockCenter = true, withOctagram = true)
             return
@@ -894,9 +919,9 @@ internal object AlienHudRenderer {
             c.drawText(WaqtHudPrayerCalculator.localizeDigits(m.clockText, bn), x, bTop + (bBot - bTop) * 0.30f, cp)
             val wp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = TEXT_MUTED; textAlign = Paint.Align.RIGHT; typeface = Typeface.MONOSPACE; textSize = (bBot - bTop) * 0.13f }
             c.drawText(tempHumCompact(m), cx - r - 10f, bTop + (bBot - bTop) * 0.25f, wp)
-            c.drawText(ellipsize("${m.gregShort} · ${m.hijriFull}", dp, mw), x, bTop + (bBot - bTop) * 0.50f, dp)
-            c.drawText(ellipsize(loc, lp, mw), x, bTop + (bBot - bTop) * 0.69f, lp)
-            c.drawText(ellipsize("${locLabel(m, "sr")} ${m.sunriseText} · ${locLabel(m, "ss")} ${m.sunsetText} · ${m.nextObligatoryLabel} -${WaqtHudPrayerCalculator.localizeDigits(m.nextObligatoryRemText, bn)}", mp, mw), x, bTop + (bBot - bTop) * 0.88f, mp)
+            drawFittedText(c, "${m.gregShort} · ${m.hijriFull}", x, bTop + (bBot - bTop) * 0.50f, dp, mw, 8.5f)
+            drawFittedText(c, loc, x, bTop + (bBot - bTop) * 0.69f, lp, mw, 8.5f)
+            drawFittedText(c, "${locLabel(m, "sr")} ${m.sunriseText} · ${locLabel(m, "ss")} ${m.sunsetText} · ${m.nextObligatoryLabel} -${WaqtHudPrayerCalculator.localizeDigits(m.nextObligatoryRemText, bn)}", x, bTop + (bBot - bTop) * 0.88f, mp, mw, 8f)
 
             drawDialCore(c, ctx, cx, cy, r, m, acc, showClockCenter = false)
             return

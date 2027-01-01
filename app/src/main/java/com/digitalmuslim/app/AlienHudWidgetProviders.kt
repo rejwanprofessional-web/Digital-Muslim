@@ -8,10 +8,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.widget.RemoteViews
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -91,7 +95,15 @@ internal object AlienHudWidgets {
         val cachedLoc = if (locKey.isNotEmpty() && cachePrefs.getString("loc_key", "") == locKey) {
             cachePrefs.getString("loc_name", "").orEmpty().trim()
         } else ""
-        val locationName = cachedLoc.ifBlank { savedLabel }
+        val locationName = cachedLoc.ifBlank { savedLabel }.ifBlank {
+            if (settings != null) {
+                when (lang) {
+                    "bn" -> "নির্বাচিত অবস্থান"
+                    "ur" -> "منتخب مقام"
+                    else -> "Selected location"
+                }
+            } else ""
+        }
 
         val hasWeather = coordKey.isNotEmpty() &&
             cachePrefs.getString("weather_key", "") == coordKey &&
@@ -219,14 +231,18 @@ internal object AlienHudWidgets {
                     )
                     val bmp = AlienHudRenderer.render(context, model)
                     val views = RemoteViews(context.packageName, R.layout.alien_hud_widget)
-                    views.setImageViewBitmap(R.id.alien_hud_canvas, bmp)
+                    attachHudBitmap(views, bmp, design, id)
+                    views.setViewVisibility(R.id.alien_hud_canvas, View.VISIBLE)
+                    views.setViewVisibility(R.id.alien_hud_fallback_box, View.GONE)
                     views.setOnClickPendingIntent(R.id.alien_hud_root, openAppIntent)
                     manager.updateAppWidget(id, views)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed rendering HUD #${design.number} id=$id", e)
                     runCatching {
                         val fallback = RemoteViews(context.packageName, R.layout.alien_hud_widget)
-                        fallback.setImageViewResource(R.id.alien_hud_canvas, R.drawable.alien_hud_preview_bg)
+                        fallback.setViewVisibility(R.id.alien_hud_canvas, View.GONE)
+                        fallback.setViewVisibility(R.id.alien_hud_fallback_box, View.VISIBLE)
+                        fallback.setTextViewText(R.id.alien_hud_fallback_label, "HUD #${design.number} · ${design.titleEn}")
                         fallback.setOnClickPendingIntent(R.id.alien_hud_root, openAppIntent)
                         manager.updateAppWidget(id, fallback)
                     }
@@ -239,6 +255,42 @@ internal object AlienHudWidgets {
                 cancelScheduledTick(context, design, providerClass)
             }
         }
+    }
+
+    /**
+     * Compresses the transparent frosted-glass Bitmap to PNG (~20-45 KB) and sends it via
+     * [Icon.createWithData] so third-party launchers (e.g. Lynx Launcher) never drop oversized
+     * 700+ KB raw ARGB_8888 RemoteViews Binder transactions.
+     */
+    private fun attachHudBitmap(views: RemoteViews, bmp: Bitmap, design: AlienHudDesign, widgetId: Int) {
+        val pngBytes = runCatching {
+            ByteArrayOutputStream().use { out ->
+                if (bmp.compress(Bitmap.CompressFormat.PNG, 92, out)) out.toByteArray() else null
+            }
+        }.getOrNull()
+
+        if (pngBytes != null && pngBytes.isNotEmpty() && pngBytes.size <= 180_000) {
+            Log.d(TAG, "HUD #${design.number} id=$widgetId ${bmp.width}x${bmp.height} PNG=${pngBytes.size / 1024}KB")
+            views.setImageViewIcon(R.id.alien_hud_canvas, Icon.createWithData(pngBytes, 0, pngBytes.size))
+            return
+        }
+
+        // Safe raw Bitmap fallback strictly capped under ~250 KB (matching WaqtHudRenderer's working ring cap)
+        val maxFallbackPx = 62_500
+        val rawPixels = bmp.width.toLong() * bmp.height.toLong()
+        val safeBmp = if (rawPixels > maxFallbackPx) {
+            val scale = kotlin.math.sqrt(maxFallbackPx.toDouble() / rawPixels.toDouble())
+            Bitmap.createScaledBitmap(
+                bmp,
+                max(160, (bmp.width * scale).toInt()),
+                max(80, (bmp.height * scale).toInt()),
+                true
+            )
+        } else {
+            bmp
+        }
+        Log.d(TAG, "HUD #${design.number} id=$widgetId fallback raw ${safeBmp.width}x${safeBmp.height}")
+        views.setImageViewBitmap(R.id.alien_hud_canvas, safeBmp)
     }
 
     private fun extractBoundsDp(context: Context, options: Bundle?): Pair<Int, Int> {
@@ -352,17 +404,48 @@ abstract class AlienHudBaseWidgetProvider(
         runCatching {
             AlienHudWidgets.updateDesignWidgets(appCtx, manager, design, this::class.java, ids)
         }
+        if (WaqtHudWidgetProvider.shouldRefreshNetworkMetadata(appCtx)) {
+            val pending = goAsync()
+            Thread {
+                try {
+                    if (WaqtHudWidgetProvider.ensureSharedMetadataCached(appCtx)) {
+                        AlienHudWidgets.updateDesignWidgets(appCtx, manager, design, this::class.java, ids)
+                    }
+                } finally {
+                    pending.finish()
+                }
+            }.start()
+        }
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        val appCtx = context.applicationContext
         runCatching {
             AlienHudWidgets.updateDesignWidgets(
-                context.applicationContext,
+                appCtx,
                 appWidgetManager,
                 design,
                 this::class.java,
                 appWidgetIds
             )
+        }
+        if (WaqtHudWidgetProvider.shouldRefreshNetworkMetadata(appCtx)) {
+            val pending = goAsync()
+            Thread {
+                try {
+                    if (WaqtHudWidgetProvider.ensureSharedMetadataCached(appCtx)) {
+                        AlienHudWidgets.updateDesignWidgets(
+                            appCtx,
+                            appWidgetManager,
+                            design,
+                            this::class.java,
+                            appWidgetIds
+                        )
+                    }
+                } finally {
+                    pending.finish()
+                }
+            }.start()
         }
     }
 

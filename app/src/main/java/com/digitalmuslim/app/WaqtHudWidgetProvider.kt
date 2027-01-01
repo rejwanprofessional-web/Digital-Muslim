@@ -161,7 +161,7 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
             AlienHudWidgets.requestRefreshAll(context)
         }
 
-        private fun shouldRefreshNetworkMetadata(context: Context): Boolean {
+        internal fun shouldRefreshNetworkMetadata(context: Context): Boolean {
             val settings = PrayerTimeEngine.loadSettingsOrNull(context) ?: return false
             val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
             val appPrefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
@@ -176,6 +176,19 @@ class WaqtHudWidgetProvider : AppWidgetProvider() {
                 (now - lastSuccess) !in 0L..WEATHER_TTL_MS
             val retryAllowed = (now - lastAttempt) !in 0L..WEATHER_RETRY_COOLDOWN_MS
             return (locMissing || weatherStale) && retryAllowed
+        }
+
+        internal fun ensureSharedMetadataCached(context: Context): Boolean {
+            val settings = PrayerTimeEngine.loadSettingsOrNull(context) ?: return false
+            val appPrefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+            val lang = appPrefs.getString("language", "en") ?: "en"
+            val beforeLoc = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE).getString("loc_name", "")
+            val beforeTemp = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE).getFloat("weather_temp", Float.NaN)
+            val resolvedLoc = resolveLocationName(context, settings.latitude, settings.longitude, lang, false, allowNetwork = true)
+            val resolvedWeather = resolveWeather(context, settings.latitude, settings.longitude, false, allowNetwork = true)
+            val afterTemp = resolvedWeather.tempC?.toFloat() ?: Float.NaN
+            return (resolvedLoc.isNotBlank() && resolvedLoc != beforeLoc) ||
+                (afterTemp.isFinite() && afterTemp != beforeTemp)
         }
 
         private fun refreshAllWidgets(
