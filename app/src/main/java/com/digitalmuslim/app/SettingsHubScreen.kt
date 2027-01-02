@@ -150,7 +150,7 @@ internal fun SettingsHubScreen(
                 DmIconBadge(icon = Icons.Outlined.Info, size = 36.dp, iconSize = 18.dp)
                 Column {
                     Text(tx3("Digital Muslim", "ডিজিটাল মুসলিম", "ڈیجیٹل مسلم"), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = DmColors.textPrimary)
-                    Text("Version 1.3.0 · com.digitalmuslim.app", fontSize = 11.5.sp, color = DmColors.textMuted)
+                    Text("Version 1.4.0 · com.digitalmuslim.app", fontSize = 11.5.sp, color = DmColors.textMuted)
                 }
             }
         }
