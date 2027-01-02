@@ -387,7 +387,7 @@ internal fun QuranTranslationDialog(
                                 }
                                 Text(
                                     text = getSurahArabicName(num),
-                                    fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                                    fontFamily = AppFonts.Amiri,
                                     fontSize = 17.sp,
                                     color = DmColors.primary
                                 )
@@ -488,6 +488,7 @@ internal fun QuranTranslationDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
     ) {
+        DmSheetEntrance {
         Surface(modifier = Modifier.fillMaxSize(), color = readingBg) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // ── Header Bar ───────────────────────────────────────────────
@@ -934,7 +935,7 @@ internal fun QuranTranslationDialog(
                                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                             Text(
                                                 text = surahArabic,
-                                                fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                                                fontFamily = AppFonts.Amiri,
                                                 fontSize = 26.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = readingAccent
@@ -1186,6 +1187,7 @@ internal fun QuranTranslationDialog(
                     }
                 }
             }
+        }
         }
     }
 }

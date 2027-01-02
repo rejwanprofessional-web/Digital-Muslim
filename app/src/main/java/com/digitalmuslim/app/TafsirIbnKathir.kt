@@ -1,14 +1,23 @@
 package com.digitalmuslim.app
 
 import android.content.Context
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -112,6 +121,21 @@ internal object TafsirIbnKathirRepository {
 
     private fun cacheFile(context: Context, slug: String, surah: Int): File =
         File(cacheDir(context, slug), "$surah.json")
+
+    fun peekCachedAyah(edition: TafsirLanguage, surah: Int, ayah: Int): TafsirLoadState? {
+        val cached = synchronized(memoryCache) { memoryCache["${edition.editionSlug}:$surah"] } ?: return null
+        val text = cached[ayah]
+        return if (!text.isNullOrBlank()) {
+            TafsirLoadState.Success(text, fromOfflineCache = true)
+        } else {
+            TafsirLoadState.Unavailable(
+                "Verified Tafsir Ibn Kathir text is unavailable for Surah $surah, Ayah $ayah in ${edition.editionTitle}."
+            )
+        }
+    }
+
+    internal fun splitParagraphs(text: String): List<String> =
+        text.split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
 
     fun isSurahCached(context: Context, edition: TafsirLanguage, surah: Int): Boolean {
         val f = cacheFile(context, edition.editionSlug, surah)
@@ -337,16 +361,62 @@ internal fun TafsirIbnKathirDialog(
     var bulkJob by remember { mutableStateOf<Job?>(null) }
     var bulkProgress by remember { mutableIntStateOf(0) }
 
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
+    var lastDirection by remember { mutableIntStateOf(1) }
+    var parsedParagraphs by remember { mutableStateOf<List<AnnotatedString>>(emptyList()) }
+
+    // Scan disk cache count off the main thread only when edition/surah changes
+    LaunchedEffect(selectedEdition, surahNumber) {
+        val (cached, count) = withContext(Dispatchers.IO) {
+            TafsirIbnKathirRepository.isSurahCached(context, selectedEdition, surahNumber) to
+                TafsirIbnKathirRepository.cachedSurahCount(context, selectedEdition)
+        }
+        surahCached = cached
+        cachedCount = count
+    }
 
     LaunchedEffect(selectedEdition, surahNumber, currentAyah, retryTick) {
-        state = TafsirLoadState.Loading
-        scrollState.scrollTo(0)
-        surahCached = TafsirIbnKathirRepository.isSurahCached(context, selectedEdition, surahNumber)
-        cachedCount = TafsirIbnKathirRepository.cachedSurahCount(context, selectedEdition)
-        state = TafsirIbnKathirRepository.loadAyah(context, selectedEdition, surahNumber, currentAyah)
-        surahCached = TafsirIbnKathirRepository.isSurahCached(context, selectedEdition, surahNumber)
-        cachedCount = TafsirIbnKathirRepository.cachedSurahCount(context, selectedEdition)
+        val instant = if (retryTick == 0) {
+            TafsirIbnKathirRepository.peekCachedAyah(selectedEdition, surahNumber, currentAyah)
+        } else null
+        if (instant != null) {
+            state = instant
+        } else {
+            state = TafsirLoadState.Loading
+            parsedParagraphs = emptyList()
+            val loaded = TafsirIbnKathirRepository.loadAyah(context, selectedEdition, surahNumber, currentAyah)
+            state = loaded
+            if (loaded is TafsirLoadState.Success && !surahCached) {
+                val (cached, count) = withContext(Dispatchers.IO) {
+                    TafsirIbnKathirRepository.isSurahCached(context, selectedEdition, surahNumber) to
+                        TafsirIbnKathirRepository.cachedSurahCount(context, selectedEdition)
+                }
+                surahCached = cached
+                cachedCount = count
+            }
+        }
+        listState.scrollToItem(0)
+    }
+
+    // Parse heavy Arabic/Urdu typography runs on Dispatchers.Default so UI stays 60fps
+    LaunchedEffect(state, selectedEdition, textSizeSp) {
+        val success = state as? TafsirLoadState.Success ?: run {
+            parsedParagraphs = emptyList()
+            return@LaunchedEffect
+        }
+        val edition = selectedEdition
+        val sizeSp = textSizeSp
+        val blocks = withContext(Dispatchers.Default) {
+            TafsirIbnKathirRepository.splitParagraphs(success.text).map { para ->
+                TafsirTypographySegmenter.buildAnnotated(
+                    rawText = para,
+                    language = edition,
+                    indopakFont = AppFonts.IndoPak,
+                    arabicSizeSp = sizeSp * 1.16f
+                )
+            }
+        }
+        parsedParagraphs = blocks
     }
 
     DisposableEffect(Unit) {
@@ -425,6 +495,7 @@ internal fun TafsirIbnKathirDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
     ) {
+        DmSheetEntrance {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = readingBg
@@ -677,269 +748,292 @@ internal fun TafsirIbnKathirDialog(
                     }
                 }
 
-                // ── Main Scrollable Content ──────────────────────────────────
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    // Surah & Original Arabic Ayah Card
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = subtleSurface,
-                        border = BorderStroke(0.8.dp, surfaceBorder)
+                // ── Main Scrollable Content (LazyColumn + smooth directional transition) ──
+                AnimatedContent(
+                    targetState = Triple(selectedEdition, currentAyah, state),
+                    transitionSpec = {
+                        val dir = if (lastDirection >= 0) 1 else -1
+                        (slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { w -> dir * (w / 10) } + fadeIn(tween(180)))
+                            .togetherWith(slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { w -> -dir * (w / 12) } + fadeOut(tween(130)))
+                    },
+                    contentKey = { (ed, ayah, st) -> "${ed.code}:$ayah:${st::class.simpleName}" },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    label = "tafsir_ayah_transition"
+                ) { (edition, ayah, current) ->
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "$surahTransliteration ($surahNumber:$currentAyah)",
-                                    fontFamily = FontFamily.Default,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = readingAccent
-                                )
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text(
-                                        text = surahArabicName,
-                                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
-                                        fontSize = 18.sp,
-                                        color = readingAccent,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                Text(
-                                    text = ayahArabic,
-                                    fontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
-                                    fontSize = 25.sp,
-                                    lineHeight = 46.sp,
-                                    color = readingText,
-                                    textAlign = TextAlign.Right,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-                    }
-
-                    // Source Attribution Banner
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = readingAccent.copy(alpha = 0.08f),
-                        border = BorderStroke(0.6.dp, readingAccent.copy(alpha = 0.25f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = selectedEdition.editionTitle,
-                                fontFamily = tafsirFont,
-                                fontSize = if (selectedEdition == TafsirLanguage.URDU) 15.sp else 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = readingAccent
-                            )
-                            Text(
-                                text = selectedEdition.attribution,
-                                fontFamily = FontFamily.Default,
-                                fontSize = 11.sp,
-                                color = readingText.copy(alpha = 0.78f)
-                            )
-                            Text(
-                                text = selectedEdition.sourceRef,
-                                fontFamily = FontFamily.Default,
-                                fontSize = 10.sp,
-                                color = readingText.copy(alpha = 0.62f)
-                            )
-                        }
-                    }
-
-                    // Tafsir Body State
-                    when (val current = state) {
-                        is TafsirLoadState.Loading -> {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 36.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CircularProgressIndicator(color = readingAccent, strokeWidth = 2.5.dp)
-                                Text(
-                                    text = tx3(
-                                        "Loading verified Tafsir Ibn Kathir…",
-                                        "তাফসীর ইবনে কাসীর লোড হচ্ছে…",
-                                        "تفسیر ابنِ کثیر لوڈ ہو رہی ہے…"
-                                    ),
-                                    fontSize = 13.sp,
-                                    color = readingText.copy(alpha = 0.72f)
-                                )
-                            }
-                        }
-
-                        is TafsirLoadState.Success -> {
-                            val indoPakFont = remember { FontFamily(Font(R.font.digitalkhatt_indopak)) }
-                            val annotatedBody = remember(current.text, selectedEdition, textSizeSp, indoPakFont, tafsirFont) {
-                                TafsirTypographySegmenter.buildAnnotated(
-                                    rawText = current.text,
-                                    language = selectedEdition,
-                                    indopakFont = indoPakFont,
-                                    arabicSizeSp = textSizeSp * 1.16f
-                                )
-                            }
-                            if (current.fromOfflineCache) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.OfflinePin,
-                                        contentDescription = null,
-                                        tint = DmBrandColors.Success,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        tx3("Loaded from offline cache", "অফলাইন ক্যাশ থেকে লোড হয়েছে", "آف لائن کیش سے لوڈ ہوا"),
-                                        fontFamily = if (selectedEdition == TafsirLanguage.URDU) UrduDisplayFont else FontFamily.Default,
-                                        fontSize = 10.5.sp,
-                                        color = DmBrandColors.Success,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                            CompositionLocalProvider(LocalLayoutDirection provides tafsirDir) {
-                                Text(
-                                    text = annotatedBody,
-                                    fontFamily = tafsirFont,
-                                    fontSize = textSizeSp.sp,
-                                    lineHeight = effectiveLineHeight,
-                                    letterSpacing = 0.sp,
-                                    color = readingText,
-                                    textAlign = if (selectedEdition.isRtl) TextAlign.Right else TextAlign.Start,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            HorizontalDivider(color = surfaceBorder, thickness = 0.7.dp)
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedButton(
-                                    onClick = { if (currentAyah > 1) currentAyah-- },
-                                    enabled = currentAyah > 1,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(tx3("‹ Previous Ayah", "‹ আগের আয়াত", "‹ پچھلی آیت"), fontSize = 12.sp, maxLines = 1)
-                                }
-                                Button(
-                                    onClick = { if (currentAyah < surahTotalAyahs) currentAyah++ },
-                                    enabled = currentAyah < surahTotalAyahs,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(tx3("Next Ayah ›", "পরের আয়াত ›", "اگلی آیت ›"), fontSize = 12.sp, maxLines = 1)
-                                }
-                            }
-                        }
-
-                        is TafsirLoadState.Unavailable -> {
+                        // Surah & Original Arabic Ayah Card
+                        item(key = "ayah_card_$ayah") {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = subtleSurface,
-                                border = BorderStroke(0.8.dp, DmBrandColors.Warning.copy(alpha = 0.4f))
+                                border = BorderStroke(0.8.dp, surfaceBorder)
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            Icons.Outlined.Info,
-                                            contentDescription = null,
-                                            tint = DmBrandColors.Warning,
-                                            modifier = Modifier.size(18.dp)
-                                        )
                                         Text(
-                                            "Content Unavailable",
+                                            text = "$surahTransliteration ($surahNumber:$ayah)",
                                             fontFamily = FontFamily.Default,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            color = readingText
+                                            color = readingAccent
+                                        )
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                            Text(
+                                                text = surahArabicName,
+                                                fontFamily = AppFonts.Amiri,
+                                                fontSize = 18.sp,
+                                                color = readingAccent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Text(
+                                            text = ayahArabic,
+                                            fontFamily = AppFonts.IndoPak,
+                                            fontSize = 25.sp,
+                                            lineHeight = 46.sp,
+                                            color = readingText,
+                                            textAlign = TextAlign.Right,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                     }
-                                    Text(
-                                        text = current.reason,
-                                        fontFamily = FontFamily.Default,
-                                        fontSize = 12.5.sp,
-                                        color = readingText.copy(alpha = 0.8f),
-                                        lineHeight = 19.sp
-                                    )
-                                    Text(
-                                        text = "Per our authenticity policy, Digital Muslim never generates or substitutes missing Tafsir commentary.",
-                                        fontFamily = FontFamily.Default,
-                                        fontSize = 11.5.sp,
-                                        color = readingText.copy(alpha = 0.62f),
-                                        lineHeight = 17.sp
-                                    )
                                 }
                             }
                         }
 
-                        is TafsirLoadState.Error -> {
+                        // Source Attribution Banner
+                        item(key = "attribution") {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                color = subtleSurface,
-                                border = BorderStroke(0.8.dp, DmBrandColors.Error.copy(alpha = 0.4f))
+                                shape = RoundedCornerShape(12.dp),
+                                color = readingAccent.copy(alpha = 0.08f),
+                                border = BorderStroke(0.6.dp, readingAccent.copy(alpha = 0.25f))
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
-                                        "Could not load Tafsir",
-                                        fontFamily = FontFamily.Default,
+                                        text = edition.editionTitle,
+                                        fontFamily = tafsirFont,
+                                        fontSize = if (edition == TafsirLanguage.URDU) 15.sp else 12.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = readingText
+                                        color = readingAccent
                                     )
                                     Text(
-                                        current.message,
+                                        text = edition.attribution,
                                         fontFamily = FontFamily.Default,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 11.sp,
                                         color = readingText.copy(alpha = 0.78f)
                                     )
-                                    OutlinedButton(onClick = { retryTick++ }) {
-                                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(tx3("Retry", "আবার চেষ্টা করুন", "دوبارہ کوشش کریں"))
+                                    Text(
+                                        text = edition.sourceRef,
+                                        fontFamily = FontFamily.Default,
+                                        fontSize = 10.sp,
+                                        color = readingText.copy(alpha = 0.62f)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Tafsir Body State
+                        when (current) {
+                            is TafsirLoadState.Loading -> {
+                                item(key = "skeleton") {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        DmReadingShimmerSkeleton(baseColor = readingText)
+                                        Text(
+                                            text = tx3(
+                                                "Loading verified Tafsir Ibn Kathir…",
+                                                "তাফসীর ইবনে কাসীর লোড হচ্ছে…",
+                                                "تفسیر ابنِ کثیر لوڈ ہو رہی ہے…"
+                                            ),
+                                            fontSize = 12.sp,
+                                            color = readingText.copy(alpha = 0.62f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            is TafsirLoadState.Success -> {
+                                if (current.fromOfflineCache) {
+                                    item(key = "cache_badge") {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.OfflinePin,
+                                                contentDescription = null,
+                                                tint = DmBrandColors.Success,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                tx3("Loaded from offline cache", "অফলাইন ক্যাশ থেকে লোড হয়েছে", "آف لائن کیش سے لوڈ ہوا"),
+                                                fontFamily = if (edition == TafsirLanguage.URDU) UrduDisplayFont else FontFamily.Default,
+                                                fontSize = 10.5.sp,
+                                                color = DmBrandColors.Success,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                                if (parsedParagraphs.isEmpty()) {
+                                    item(key = "parsing_skeleton") {
+                                        DmReadingShimmerSkeleton(baseColor = readingText)
+                                    }
+                                } else {
+                                    itemsIndexed(
+                                        items = parsedParagraphs,
+                                        key = { idx, _ -> "p_${edition.code}_${ayah}_$idx" }
+                                    ) { _, para ->
+                                        CompositionLocalProvider(LocalLayoutDirection provides tafsirDir) {
+                                            Text(
+                                                text = para,
+                                                fontFamily = tafsirFont,
+                                                fontSize = textSizeSp.sp,
+                                                lineHeight = effectiveLineHeight,
+                                                letterSpacing = 0.sp,
+                                                color = readingText,
+                                                textAlign = if (edition.isRtl) TextAlign.Right else TextAlign.Start,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+                                }
+                                item(key = "inline_nav") {
+                                    Column {
+                                        Spacer(Modifier.height(6.dp))
+                                        HorizontalDivider(color = surfaceBorder, thickness = 0.7.dp)
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = { if (currentAyah > 1) { lastDirection = -1; currentAyah-- } },
+                                                enabled = currentAyah > 1,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(tx3("‹ Previous Ayah", "‹ আগের আয়াত", "‹ پچھلی آیت"), fontSize = 12.sp, maxLines = 1)
+                                            }
+                                            Button(
+                                                onClick = { if (currentAyah < surahTotalAyahs) { lastDirection = 1; currentAyah++ } },
+                                                enabled = currentAyah < surahTotalAyahs,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(tx3("Next Ayah ›", "পরের আয়াত ›", "اگلی آیت ›"), fontSize = 12.sp, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            is TafsirLoadState.Unavailable -> {
+                                item(key = "unavail") {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = subtleSurface,
+                                        border = BorderStroke(0.8.dp, DmBrandColors.Warning.copy(alpha = 0.4f))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.Info,
+                                                    contentDescription = null,
+                                                    tint = DmBrandColors.Warning,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    "Content Unavailable",
+                                                    fontFamily = FontFamily.Default,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.sp,
+                                                    color = readingText
+                                                )
+                                            }
+                                            Text(
+                                                text = current.reason,
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 12.5.sp,
+                                                color = readingText.copy(alpha = 0.8f),
+                                                lineHeight = 19.sp
+                                            )
+                                            Text(
+                                                text = "Per our authenticity policy, Digital Muslim never generates or substitutes missing Tafsir commentary.",
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 11.5.sp,
+                                                color = readingText.copy(alpha = 0.62f),
+                                                lineHeight = 17.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            is TafsirLoadState.Error -> {
+                                item(key = "error") {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = subtleSurface,
+                                        border = BorderStroke(0.8.dp, DmBrandColors.Error.copy(alpha = 0.4f))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                "Could not load Tafsir",
+                                                fontFamily = FontFamily.Default,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                color = readingText
+                                            )
+                                            Text(
+                                                current.message,
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 12.5.sp,
+                                                color = readingText.copy(alpha = 0.78f)
+                                            )
+                                            OutlinedButton(onClick = { retryTick++ }) {
+                                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(tx3("Retry", "আবার চেষ্টা করুন", "دوبارہ کوشش کریں"))
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Spacer(Modifier.height(10.dp))
+                        item(key = "bottom_pad") { Spacer(Modifier.height(10.dp)) }
+                    }
                 }
 
                 // ── Bottom Ayah Navigation Bar ───────────────────────────────
@@ -958,7 +1052,7 @@ internal fun TafsirIbnKathirDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedButton(
-                                onClick = { if (currentAyah > 1) currentAyah-- },
+                                onClick = { if (currentAyah > 1) { lastDirection = -1; currentAyah-- } },
                                 enabled = currentAyah > 1,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -972,7 +1066,7 @@ internal fun TafsirIbnKathirDialog(
                                 color = readingAccent
                             )
                             Button(
-                                onClick = { if (currentAyah < surahTotalAyahs) currentAyah++ },
+                                onClick = { if (currentAyah < surahTotalAyahs) { lastDirection = 1; currentAyah++ } },
                                 enabled = currentAyah < surahTotalAyahs,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -982,6 +1076,7 @@ internal fun TafsirIbnKathirDialog(
                     }
                 }
             }
+        }
         }
     }
 }

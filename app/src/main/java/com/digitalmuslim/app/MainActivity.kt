@@ -11,8 +11,10 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.animateColorAsState
@@ -363,7 +365,9 @@ private fun DigitalMuslimApp() {
                 AnimatedContent(
                     targetState = selected,
                     transitionSpec = {
-                        fadeIn(tween(180)).togetherWith(fadeOut(tween(130)))
+                        (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                            slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 28 })
+                            .togetherWith(fadeOut(tween(130)))
                     },
                     label = "screen_transition"
                 ) { screen ->

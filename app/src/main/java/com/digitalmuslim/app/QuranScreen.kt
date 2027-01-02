@@ -363,8 +363,8 @@ fun QuranScreen(modifier: Modifier = Modifier) {
         HifzMushafDialog(onDismiss = { showHifzMushaf = false })
     }
     if (showLandingTranslation) {
-        val landingFont = if (quranScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak))
-            else FontFamily(Font(R.font.amiri_regular))
+        val landingFont = if (quranScript == "IndoPak") AppFonts.IndoPak
+            else AppFonts.Amiri
         val landingVerseMap = remember(data.verses) { data.verses.associateBy { "${it.surah}:${it.ayah}" } }
         val landingSurahMap = remember(data.surahs) { data.surahs.associateBy { it.index } }
         val bgCol = if (readingTheme == "Night") DmBrandColors.DarkBackground else DmColors.background
@@ -398,8 +398,8 @@ fun QuranScreen(modifier: Modifier = Modifier) {
     landingTafsirTarget?.let { (s, a) ->
         val sMeta = data.surahs.firstOrNull { it.index == s }
         if (sMeta != null) {
-            val landingFont = if (quranScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak))
-                else FontFamily(Font(R.font.amiri_regular))
+            val landingFont = if (quranScript == "IndoPak") AppFonts.IndoPak
+                else AppFonts.Amiri
             val landingVerseMap = remember(data.verses) { data.verses.associateBy { "${it.surah}:${it.ayah}" } }
             val bgCol = if (readingTheme == "Night") DmBrandColors.DarkBackground else DmColors.background
             val txtCol = if (readingTheme == "Night") DmBrandColors.DarkMainText else DmColors.textPrimary
@@ -413,7 +413,7 @@ fun QuranScreen(modifier: Modifier = Modifier) {
                 getAyahArabic = { ayahNum ->
                     hafsAlignedIndopakArabic(s, ayahNum) { ss, aa -> landingVerseMap["$ss:$aa"]?.indopakText.orEmpty() }
                 },
-                arabicFontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
+                arabicFontFamily = AppFonts.IndoPak,
                 readingBg = bgCol,
                 readingText = txtCol,
                 readingAccent = accCol,
@@ -484,7 +484,7 @@ private fun QuranLandingScreen(
                                     fontSize = 42.sp,
                                     color = DmColors.primary,
                                     fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily(Font(R.font.reem_kufi_variable)),
+                                    fontFamily = AppFonts.ReemKufi,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1
                                 )
@@ -752,7 +752,7 @@ private fun SurahBrowseCard(modifier: Modifier, onClick: () -> Unit) {
                     )
                     Text(
                         text = "سُورَة",
-                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                        fontFamily = AppFonts.Amiri,
                         color = DmColors.accent,
                         fontSize = 24.sp,
                         lineHeight = 26.sp
@@ -811,7 +811,7 @@ private fun JuzBrowseCard(modifier: Modifier, onClick: () -> Unit) {
                     )
                     Text(
                         text = "الْجُزْء",
-                        fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                        fontFamily = AppFonts.Amiri,
                         color = DmColors.primary,
                         fontSize = 24.sp,
                         lineHeight = 26.sp
@@ -865,7 +865,7 @@ private fun SurahIndexScreen(modifier: Modifier, surahs: List<QuranSurah>, mode:
                                 }
                             }
                         }
-                        Text(surah.arabicName, fontSize = 25.sp, color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily(Font(R.font.amiri_regular)), fontWeight = FontWeight.Medium)
+                        Text(surah.arabicName, fontSize = 25.sp, color = MaterialTheme.colorScheme.primary, fontFamily = AppFonts.Amiri, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -900,7 +900,7 @@ private fun JuzIndexScreen(modifier: Modifier, data: QuranData, progress: Map<In
                                 Text("Juz $number", fontWeight = FontWeight.SemiBold)
                                 Text("$total Ayahs", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text("الْجُزْءُ $number", fontFamily = FontFamily(Font(R.font.amiri_regular)), color = MaterialTheme.colorScheme.primary, fontSize = 21.sp)
+                            Text("الْجُزْءُ $number", fontFamily = AppFonts.Amiri, color = MaterialTheme.colorScheme.primary, fontSize = 21.sp)
                         }
                         if (read > 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             LinearProgressIndicator(progress = { read.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.weight(1f).height(4.dp))
@@ -1040,12 +1040,12 @@ private fun QuranReaderScreen(
     }
     val isDarkReading = readingTheme == "Night"
     val effectiveScript = if (tajweedEnabled) "Uthmani" else quranScript
-    val arabicFamily = if (effectiveScript == "IndoPak") FontFamily(Font(R.font.digitalkhatt_indopak)) else when (arabicFont) {
-        "Amiri" -> FontFamily(Font(R.font.amiri_regular))
-        "Scheherazade" -> FontFamily(Font(R.font.scheherazade_new_regular))
+    val arabicFamily = if (effectiveScript == "IndoPak") AppFonts.IndoPak else when (arabicFont) {
+        "Amiri" -> AppFonts.Amiri
+        "Scheherazade" -> AppFonts.Scheherazade
         "System Sans" -> FontFamily.SansSerif
         "System Arabic" -> FontFamily.Default
-        else -> FontFamily(Font(R.font.amiri_regular))
+        else -> AppFonts.Amiri
     }
     val surahByIndex = remember(surahs) { surahs.associateBy { it.index } }
     val verseByKey = remember(allVerses) { allVerses.associateBy { "${it.surah}:${it.ayah}" } }
@@ -1119,7 +1119,7 @@ private fun QuranReaderScreen(
                 getAyahArabic = { ayahNum ->
                     hafsAlignedIndopakArabic(tSurah, ayahNum) { ss, aa -> verseByKey["$ss:$aa"]?.indopakText.orEmpty() }
                 },
-                arabicFontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
+                arabicFontFamily = AppFonts.IndoPak,
                 readingBg = palette.first,
                 readingText = palette.second,
                 readingAccent = palette.third,
@@ -1281,7 +1281,7 @@ private fun QuranReaderScreen(
                             append(" ")
                             withStyle(
                                 SpanStyle(
-                                    fontFamily = FontFamily(Font(R.font.digitalkhatt_indopak)),
+                                    fontFamily = AppFonts.IndoPak,
                                     fontSize = (arabicSize * .88f).sp,
                                     color = palette.third
                                 )
@@ -1310,7 +1310,7 @@ private fun QuranReaderScreen(
                             surah.arabicName,
                             color = palette.third,
                             fontSize = 27.sp,
-                            fontFamily = FontFamily(Font(R.font.amiri_regular)),
+                            fontFamily = AppFonts.Amiri,
                             fontWeight = FontWeight.Bold
                         )
                         if (chunk.showHeader) Text(surah.transliteration, color = palette.second.copy(alpha = .65f), fontSize = 11.sp)

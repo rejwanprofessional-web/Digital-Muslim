@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -48,7 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,9 +64,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 internal const val INDOPAK_15_TOTAL_PAGES = 610
 
@@ -550,8 +558,37 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            decorFitsSystemWindows = false
+        )
     ) {
+        // True edge-to-edge immersive reading: hide status & navigation bars when controls are tucked away
+        val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(dialogWindow, showControls) {
+            if (dialogWindow != null) {
+                WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+                val controller = WindowInsetsControllerCompat(dialogWindow, dialogView)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (showControls) {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+        DisposableEffect(dialogWindow) {
+            onDispose {
+                if (dialogWindow != null) {
+                    WindowInsetsControllerCompat(dialogWindow, dialogView)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+
+        val pageGlideEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -561,7 +598,7 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                     indication = null
                 ) { showControls = !showControls }
         ) {
-            // FULL-SCREEN RTL REALISTIC PHYSICAL BOOK PAGE-TURN ANIMATION
+            // FULL-SCREEN RTL REALISTIC CURVED 3D BOOK PAGE-TURN ANIMATION
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 HorizontalPager(
                     state = pagerState,
@@ -571,7 +608,9 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                     val pageNumber = pageIndex + 1
                     val pageOffset = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
                     val absOffset = abs(pageOffset).coerceIn(0f, 1f)
-                    // Incoming page sits directly underneath; outgoing page peels on top along the spine
+                    val eased = FastOutSlowInEasing.transform(absOffset)
+                    val curve = sin(absOffset * PI).toFloat()
+                    // Right-bound Arabic Mushaf: outgoing page peels from LEFT edge over the RIGHT spine
                     val isPeelingOut = pageOffset > 0f
                     val isIncomingUnder = pageOffset < 0f
 
@@ -580,21 +619,23 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                             .fillMaxSize()
                             .zIndex(if (isPeelingOut) 2f else if (isIncomingUnder) 0f else 1f)
                             .graphicsLayer {
-                                cameraDistance = 20f * density
+                                cameraDistance = 14f * density
                                 if (isIncomingUnder) {
-                                    // Keep incoming page stacked directly beneath the peeling page (no flat slide gap!)
+                                    // Keep the revealed next page centered directly beneath the lifting sheet
                                     translationX = -pageOffset * size.width
-                                    val depthScale = 0.985f + (1f - absOffset) * 0.015f
+                                    val depthScale = 0.962f + (1f - eased) * 0.038f
                                     scaleX = depthScale
                                     scaleY = depthScale
-                                    alpha = 1f
+                                    alpha = 0.88f + (1f - eased) * 0.12f
                                 } else {
-                                    // Anchor outgoing page to the right spine and peel it off naturally
+                                    // Anchor to the right spine; swing left edge TOWARD viewer (negative rotationY)
                                     transformOrigin = TransformOrigin(1f, 0.5f)
-                                    rotationY = (pageOffset * 82f).coerceIn(0f, 88f)
-                                    translationX = -pageOffset * size.width * 0.12f
-                                    shadowElevation = (18f * absOffset) * density
-                                    alpha = if (absOffset > 0.92f) ((1f - absOffset) / 0.08f).coerceIn(0f, 1f) else 1f
+                                    rotationY = -(eased * 96f).coerceIn(0f, 96f)
+                                    translationX = pageOffset * size.width * 0.08f
+                                    // Subtle physical paper lift/arch distortion at mid-turn
+                                    scaleY = 1f - (0.035f * curve)
+                                    shadowElevation = (24f * curve) * density
+                                    alpha = if (absOffset > 0.88f) ((1f - absOffset) / 0.12f).coerceIn(0f, 1f) else 1f
                                 }
                             }
                             .background(mushafPaperBg)
@@ -602,29 +643,29 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                         MushafPageContent(pageNumber = pageNumber, accentColor = mushafGreen, inkColor = mushafInk)
 
                         if (isPeelingOut && absOffset > 0.01f) {
-                            // Soft curved paper sheen + right-edge spine crease + left-edge lift shadow
+                            // Soft curved paper sheen + right spine crease + lifted outer edge shadow
                             Box(
                                 modifier = Modifier.fillMaxSize().background(
                                     Brush.horizontalGradient(
                                         colorStops = arrayOf(
-                                            0.0f to Color.Black.copy(alpha = 0.18f * absOffset),
-                                            0.08f to Color.White.copy(alpha = 0.12f * absOffset),
-                                            0.45f to Color.Transparent,
-                                            0.88f to Color.Black.copy(alpha = 0.08f * absOffset),
-                                            1.0f to Color.Black.copy(alpha = 0.24f * absOffset)
+                                            0.0f to Color.Black.copy(alpha = 0.22f * curve),
+                                            0.12f to Color.White.copy(alpha = 0.18f * curve),
+                                            0.42f to Color.White.copy(alpha = 0.05f * curve),
+                                            0.78f to Color.Black.copy(alpha = 0.08f * eased),
+                                            1.0f to Color.Black.copy(alpha = 0.28f * eased)
                                         )
                                     )
                                 )
                             )
                         } else if (isIncomingUnder && absOffset > 0.01f) {
-                            // Dynamic shadow cast by the turning upper page onto the revealed page below
+                            // Dynamic feathered shadow cast by the turning sheet onto the revealed page
                             Box(
                                 modifier = Modifier.fillMaxSize().background(
                                     Brush.horizontalGradient(
                                         colorStops = arrayOf(
-                                            0.0f to Color.Black.copy(alpha = 0.34f * absOffset),
-                                            0.55f to Color.Black.copy(alpha = 0.18f * absOffset),
-                                            1.0f to Color.Black.copy(alpha = 0.04f * absOffset)
+                                            0.0f to Color.Black.copy(alpha = 0.42f * absOffset),
+                                            0.48f to Color.Black.copy(alpha = 0.20f * absOffset),
+                                            1.0f to Color.Black.copy(alpha = 0.03f * absOffset)
                                         )
                                     )
                                 )
@@ -634,15 +675,15 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                 }
             }
 
-            // Overlay TOP Bar (shown on tap — zero permanent wasted height!)
+            // Overlay TOP Bar (shown on tap — respects status bar padding when visible)
             AnimatedVisibility(
                 visible = showControls,
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { -it },
+                exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it },
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
                 Surface(color = overlayBg, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column {
+                    Column(modifier = Modifier.statusBarsPadding()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -703,15 +744,15 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                 }
             }
 
-            // Overlay BOTTOM Bar (shown on tap — quick slider + Surah/Para + Prev/Next Page!)
+            // Overlay BOTTOM Bar (shown on tap — respects navigation bar padding)
             AnimatedVisibility(
                 visible = showControls,
-                enter = fadeIn() + slideInVertically { it },
-                exit = fadeOut() + slideOutVertically { it },
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it },
+                exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it },
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 Surface(color = overlayBg, shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column {
+                    Column(modifier = Modifier.navigationBarsPadding()) {
                         HorizontalDivider(color = mushafBorder, thickness = 0.8.dp)
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                             Slider(
@@ -740,7 +781,7 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                                         scope.launch {
                                             pagerState.animateScrollToPage(
                                                 page = currentPage,
-                                                animationSpec = tween(520, easing = FastOutSlowInEasing)
+                                                animationSpec = tween(620, easing = pageGlideEasing)
                                             )
                                         }
                                     }
@@ -761,7 +802,7 @@ internal fun HifzMushafDialog(onDismiss: () -> Unit) {
                                         scope.launch {
                                             pagerState.animateScrollToPage(
                                                 page = currentPage - 2,
-                                                animationSpec = tween(520, easing = FastOutSlowInEasing)
+                                                animationSpec = tween(620, easing = pageGlideEasing)
                                             )
                                         }
                                     }
@@ -817,8 +858,12 @@ private fun MushafPageContent(pageNumber: Int, accentColor: Color, inkColor: Col
                 }
             }
             else -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(color = accentColor, strokeWidth = 2.5.dp, modifier = Modifier.size(32.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    DmReadingShimmerSkeleton(baseColor = inkColor)
                     Text(tx3("Loading page $pageNumber...", "পৃষ্ঠা $pageNumber লোড হচ্ছে...", "صفحہ $pageNumber لوڈ ہو رہا ہے..."), fontSize = 12.sp, color = inkColor.copy(alpha = 0.65f))
                 }
             }
